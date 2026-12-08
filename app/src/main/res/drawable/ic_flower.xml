@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- красная вышитая рамка-ромб -->
+    <path android:fillColor="#00000000" android:strokeColor="#A8231D" android:strokeWidth="3"
+        android:pathData="M54,22 L86,54 L54,86 L22,54 Z" />
+    <!-- пять лепестков цветка льна -->
+    <group android:pivotX="54" android:pivotY="54">
+        <path android:fillColor="#4F72B8" android:pathData="M54,54 C46,46 47,33 54,30 C61,33 62,46 54,54 Z" />
+    </group>
+    <group android:pivotX="54" android:pivotY="54" android:rotation="72">
+        <path android:fillColor="#5B80C6" android:pathData="M54,54 C46,46 47,33 54,30 C61,33 62,46 54,54 Z" />
+    </group>
+    <group android:pivotX="54" android:pivotY="54" android:rotation="144">
+        <path android:fillColor="#4F72B8" android:pathData="M54,54 C46,46 47,33 54,30 C61,33 62,46 54,54 Z" />
+    </group>
+    <group android:pivotX="54" android:pivotY="54" android:rotation="216">
+        <path android:fillColor="#5B80C6" android:pathData="M54,54 C46,46 47,33 54,30 C61,33 62,46 54,54 Z" />
+    </group>
+    <group android:pivotX="54" android:pivotY="54" android:rotation="288">
+        <path android:fillColor="#4F72B8" android:pathData="M54,54 C46,46 47,33 54,30 C61,33 62,46 54,54 Z" />
+    </group>
+    <path android:fillColor="#F2D46B" android:pathData="M54,50 a4,4 0 1,0 0.01,0 Z" />
+</vector>

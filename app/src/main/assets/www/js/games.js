@@ -1,0 +1,902 @@
+/* Лён — мини-игры. Каждая — конструктор, возвращающий объект с layout/update/draw/down/move/up. */
+(function () {
+  var G = window.G, C = G.C;
+  var TOP = 64, BOT = 70;
+
+  function lerp(a, b, t) { return a + (b - a) * t; }
+  function hexMix(a, b, t) {
+    var pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+    var r = Math.round(lerp(pa >> 16, pb >> 16, t)), g = Math.round(lerp((pa >> 8) & 255, (pb >> 8) & 255, t)), bl = Math.round(lerp(pa & 255, pb & 255, t));
+    return 'rgb(' + r + ',' + g + ',' + bl + ')';
+  }
+  /* детерминированный «случай» для неподвижных узоров */
+  function hash(n) { var x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+
+  function woodBg(c, W, H) {
+    var g = c.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, '#3a2b21'); g.addColorStop(1, '#241a14');
+    c.fillStyle = g; c.fillRect(0, 0, W, H);
+    c.strokeStyle = 'rgba(0,0,0,.25)'; c.lineWidth = 1;
+    for (var y = 30; y < H; y += 46) { c.beginPath(); c.moveTo(0, y); c.lineTo(W, y + 4); c.stroke(); }
+  }
+  function soilBg(c, x, y, w, h) {
+    c.fillStyle = C.soil; c.fillRect(x, y, w, h);
+    for (var yy = y + 6, i = 0; yy < y + h; yy += 13, i++) {
+      c.fillStyle = i % 2 ? 'rgba(0,0,0,.14)' : 'rgba(255,230,200,.05)';
+      c.fillRect(x, yy, w, 6);
+    }
+  }
+
+  /* ================= ПОСЕВ ================= */
+  G.Sow = function (opts) {
+    var g = { done: false, score: 0, hint: '' };
+    var cols = 6, rows = 9, throws = opts.throws, thrown = 0;
+    var dens = []; for (var i = 0; i < cols * rows; i++) dens.push(0);
+    var dots = [], flying = [], path = null, trail = [], f = {};
+    var fl = new G.Floaters();
+
+    g.layout = function (W, H) { f = { x: 14, y: TOP + 8, w: W - 28, h: H - TOP - BOT - 16 }; };
+    g.progress = function () { return thrown / throws; };
+    g.down = function (p) { path = [p]; };
+    g.move = function (p) {
+      if (!path) return;
+      var l = path[path.length - 1];
+      if (Math.hypot(p.x - l.x, p.y - l.y) > 5) path.push(p);
+    };
+    g.up = function () {
+      if (!path || thrown >= throws) { path = null; return; }
+      var pts = path; path = null;
+      var L = 0;
+      for (var i = 1; i < pts.length; i++) L += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+      if (L < 60) { fl.add(pts[0].x, pts[0].y, 'Шире взмах!', C.straw2); return; }
+      /* равномерная выборка точек вдоль пути */
+      var cw = f.w / cols, step = cw * 0.45, samples = [], acc = 0;
+      samples.push(pts[0]);
+      for (i = 1; i < pts.length; i++) {
+        var d = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
+        acc += d;
+        while (acc >= step) {
+          acc -= step;
+          var t = 1 - acc / d;
+          samples.push({ x: lerp(pts[i - 1].x, pts[i].x, t), y: lerp(pts[i - 1].y, pts[i].y, t) });
+        }
+      }
+      var per = (cols * rows) / throws / samples.length;
+      samples.forEach(function (s) {
+        var u = (s.x - f.x) / f.w * cols, v = (s.y - f.y) / f.h * rows;
+        var ws = [], sum = 0;
+        for (var r = 0; r < rows; r++) for (var c2 = 0; c2 < cols; c2++) {
+          var dd = Math.pow(c2 + 0.5 - u, 2) + Math.pow(r + 0.5 - v, 2);
+          var w = dd < 4 ? Math.exp(-dd / (2 * 0.6 * 0.6)) : 0;
+          ws.push(w); sum += w;
+        }
+        /* норма с «потерей» за краем: семя за межой пропадает */
+        var full = 0; for (var k = -3; k <= 3; k++) for (var m = -3; m <= 3; m++) full += Math.exp(-(k * k + m * m) / (2 * 0.36));
+        if (sum > 0) ws.forEach(function (w, idx) { dens[idx] += per * w / Math.max(sum, full * 0.55); });
+        for (var n = 0; n < 4; n++) {
+          flying.push({ x0: s.x, y0: s.y, x1: s.x + G.rand(-cw * 0.7, cw * 0.7), y1: s.y + G.rand(-cw * 0.7, cw * 0.7), t: 0, dur: G.rand(0.2, 0.45) });
+        }
+      });
+      trail = pts.map(function (p) { return { x: p.x, y: p.y }; }); trail.life = 0.5;
+      thrown++;
+      G.sfx('swish', 0.6);
+      if (thrown >= throws) {
+        var dev = 0; dens.forEach(function (d) { dev += Math.abs(d - 1); });
+        dev /= dens.length;
+        g.score = G.clamp(1 - dev * 0.85, 0, 1);
+      }
+    };
+    g.update = function (dt) {
+      fl.update(dt);
+      if (trail.life) trail.life -= dt;
+      for (var i = flying.length - 1; i >= 0; i--) {
+        var s = flying[i]; s.t += dt;
+        if (s.t >= s.dur) {
+          if (s.x1 > f.x && s.x1 < f.x + f.w && s.y1 > f.y && s.y1 < f.y + f.h && dots.length < 3000)
+            dots.push({ u: (s.x1 - f.x) / f.w, v: (s.y1 - f.y) / f.h, a: Math.random() * 3 });
+          flying.splice(i, 1);
+        }
+      }
+      g.hint = thrown >= throws ? 'Посев окончен — заборониваем.' : 'Осталось горстей: ' + (throws - thrown) + '. Веди пальцем по пашне широким взмахом.';
+      if (thrown >= throws && !flying.length) g.done = true;
+    };
+    g.draw = function (c, W, H) {
+      c.fillStyle = '#5f7a3a'; c.fillRect(0, 0, W, H);
+      soilBg(c, f.x, f.y, f.w, f.h);
+      var cw = f.w / cols, ch = f.h / rows;
+      if (thrown > 0) for (var r = 0; r < rows; r++) for (var k = 0; k < cols; k++) {
+        var d = dens[r * cols + k];
+        if (d < 0.45) { c.fillStyle = 'rgba(240,225,190,' + (0.16 - d * 0.25) + ')'; c.fillRect(f.x + k * cw, f.y + r * ch, cw, ch); }
+        else if (d > 1.6) { c.fillStyle = 'rgba(20,10,5,' + Math.min(0.3, (d - 1.6) * 0.3) + ')'; c.fillRect(f.x + k * cw, f.y + r * ch, cw, ch); }
+      }
+      c.fillStyle = '#d8b878';
+      dots.forEach(function (d) {
+        c.save(); c.translate(f.x + d.u * f.w, f.y + d.v * f.h); c.rotate(d.a);
+        c.fillRect(-1, -1.6, 2, 3.2); c.restore();
+      });
+      c.fillStyle = '#ead39a';
+      flying.forEach(function (s) {
+        var t = s.t / s.dur, x = lerp(s.x0, s.x1, t), y = lerp(s.y0, s.y1, t) - Math.sin(t * Math.PI) * 18;
+        c.fillRect(x - 1, y - 1, 2.4, 2.4);
+      });
+      if (path && path.length > 1 || (trail.life > 0)) {
+        var pts = path || trail;
+        c.strokeStyle = 'rgba(244,239,228,' + (path ? 0.5 : trail.life) + ')';
+        c.lineWidth = 3; c.lineCap = 'round'; c.beginPath();
+        pts.forEach(function (p, i) { if (i) c.lineTo(p.x, p.y); else c.moveTo(p.x, p.y); });
+        c.stroke();
+      }
+      /* лукошко с горстями */
+      c.font = G.font(14, 700); c.textAlign = 'right'; c.fillStyle = C.white;
+      c.fillText('горстей: ' + (throws - thrown), W - 20, H - BOT - 18);
+      fl.draw(c);
+    };
+    return g;
+  };
+
+  /* ================= ПРОПОЛКА ================= */
+  G.Weed = function () {
+    var g = { done: false, score: 0, hint: 'Выдёргивай сорняки — широколистные кустики. Не тронь лён!' };
+    var time = 0, DUR = 22, spawnT = 0.4, seedl = [], weeds = [], pulled = 0, spawned = 0, mistakes = 0, f = {};
+    var fl = new G.Floaters(), pt = new G.Particles();
+    for (var r = 0; r < 7; r++) for (var i = 0; i < 16; i++) seedl.push({ u: 0.04 + i / 16 + hash(r * 31 + i) * 0.03, v: 0.08 + r / 7 + hash(i * 7 + r) * 0.02 });
+
+    g.layout = function (W, H) { f = { x: 10, y: TOP + 8, w: W - 20, h: H - TOP - BOT - 16 }; };
+    g.progress = function () { return time / DUR; };
+    function P(u, v) { return { x: f.x + u * f.w, y: f.y + v * f.h }; }
+    g.down = function (p) {
+      var best = null, bd = 34;
+      weeds.forEach(function (w) {
+        if (w.state) return;
+        var q = P(w.u, w.v), d = Math.hypot(q.x - p.x, q.y - p.y);
+        if (d < bd) { bd = d; best = w; }
+      });
+      if (best) {
+        best.state = 'pulled'; best.t = 0; pulled++;
+        var q = P(best.u, best.v);
+        for (var k = 0; k < 10; k++) pt.add(q.x, q.y, G.rand(-90, 90), G.rand(-260, -80), 0.6, k % 2 ? '#7c9a5c' : C.soil3, 3);
+        G.sfx('swish', 0.4);
+        return;
+      }
+      for (var s = 0; s < seedl.length; s++) {
+        var q2 = P(seedl[s].u, seedl[s].v);
+        if (Math.hypot(q2.x - p.x, q2.y - p.y) < 14) {
+          mistakes++; seedl[s].hurt = 1;
+          fl.add(p.x, p.y - 10, 'Лён помяла!', C.madder2); G.sfx('bad', 0.6); G.buzz(40);
+          return;
+        }
+      }
+    };
+    g.update = function (dt, ended) {
+      fl.update(dt); pt.update(dt);
+      if (ended) return;
+      time += dt;
+      spawnT -= dt;
+      if (spawnT <= 0 && time < DUR - 2.5) {
+        spawnT = G.rand(0.55, 0.95);
+        weeds.push({ u: G.rand(0.06, 0.94), v: G.rand(0.08, 0.94), age: 0, life: 3.4, kind: Math.random() < 0.5 ? 0 : 1, state: null });
+        spawned++;
+      }
+      weeds.forEach(function (w) {
+        if (w.state === 'pulled') { w.t += dt; return; }
+        w.age += dt;
+        if (!w.state && w.age > w.life) { w.state = 'grown'; var q = P(w.u, w.v); fl.add(q.x, q.y - 16, 'Заглушил', C.straw2); }
+      });
+      if (time >= DUR) {
+        g.score = spawned ? G.clamp(pulled / spawned - mistakes * 0.06, 0, 1) : 1;
+        g.done = true;
+      }
+      g.hint = 'Выдернуто: ' + pulled + ' из ' + spawned + '. Нажимай на широколистные сорняки, лён не трогай.';
+    };
+    function drawSeedling(c, x, y, hurt) {
+      c.strokeStyle = hurt ? '#8a7a40' : C.green3; c.lineWidth = 1.4;
+      c.beginPath(); c.moveTo(x, y + 8); c.lineTo(x, y - 8); c.stroke();
+      for (var k = 0; k < 3; k++) {
+        var yy = y + 4 - k * 5;
+        c.beginPath(); c.moveTo(x, yy); c.lineTo(x - 4, yy - 3); c.moveTo(x, yy); c.lineTo(x + 4, yy - 3); c.stroke();
+      }
+    }
+    function drawWeed(c, x, y, s, kind, grown) {
+      c.save(); c.translate(x, y); c.scale(s, s);
+      var leaf = kind ? '#7c9a5c' : '#6f8f6a';
+      for (var k = 0; k < 5; k++) {
+        c.save(); c.rotate(k / 5 * Math.PI * 2 + kind);
+        c.fillStyle = leaf; c.beginPath(); c.ellipse(0, -9, 6, 9, 0, 0, Math.PI * 2); c.fill();
+        c.strokeStyle = 'rgba(0,0,0,.2)'; c.lineWidth = 1; c.beginPath(); c.moveTo(0, -2); c.lineTo(0, -15); c.stroke();
+        c.restore();
+      }
+      c.fillStyle = kind ? '#8a5a7a' : '#a9b98a'; c.beginPath(); c.arc(0, 0, 3.5, 0, Math.PI * 2); c.fill();
+      if (grown) { c.fillStyle = 'rgba(40,30,20,.25)'; c.beginPath(); c.arc(0, 0, 16, 0, Math.PI * 2); c.fill(); }
+      c.restore();
+    }
+    g.draw = function (c, W, H) {
+      c.fillStyle = '#5f7a3a'; c.fillRect(0, 0, W, H);
+      soilBg(c, f.x, f.y, f.w, f.h);
+      seedl.forEach(function (s) { var q = P(s.u, s.v); drawSeedling(c, q.x, q.y, s.hurt); });
+      weeds.forEach(function (w) {
+        var q = P(w.u, w.v);
+        if (w.state === 'pulled') {
+          if (w.t < 0.5) { c.globalAlpha = 1 - w.t * 2; drawWeed(c, q.x, q.y - w.t * 120, 1, w.kind); c.globalAlpha = 1; }
+          return;
+        }
+        var s = w.state === 'grown' ? 1.25 : G.clamp(w.age / 1.2, 0.3, 1) * (1 + w.age * 0.06);
+        drawWeed(c, q.x, q.y, s, w.kind, w.state === 'grown');
+      });
+      pt.draw(c); fl.draw(c);
+    };
+    return g;
+  };
+
+  /* ================= ТЕРЕБЛЕНИЕ ================= */
+  G.Pull = function (opts) {
+    var g = { done: false, score: 0, hint: '' };
+    var total = opts.clusters || 12, per = 6, pulledN = 0, good = 0, bad = 0, wave = 0, clusters = [], start = null, groundY = 0, W0 = 0, H0 = 0;
+    var fl = new G.Floaters(), pt = new G.Particles(), flyers = [], nextT = 0, time = 0;
+    var col = { green: ['#7a9a3e', '#5f8a30'], early: ['#bdb04c', '#9fa640'], yellow: ['#d6b24c', '#c29a3a'], brown: ['#9a7040', '#7a5530'] }[opts.stage] || ['#bdb04c', '#9fa640'];
+    function makeRow() {
+      clusters = [];
+      for (var i = 0; i < per; i++) {
+        var stems = [];
+        for (var k = 0; k < 9; k++) stems.push({ dx: G.rand(-14, 14), h: G.rand(0.82, 1), ph: Math.random() * 6 });
+        clusters.push({ i: i, stems: stems, gone: false });
+      }
+      wave++;
+    }
+    makeRow();
+    g.layout = function (W, H) { W0 = W; H0 = H; groundY = H * 0.72; };
+    g.progress = function () { return pulledN / total; };
+    function cx(i) { var w = (W0 - 40) / per; return 20 + w * (i + 0.5); }
+    g.down = function (p) { start = p; };
+    g.up = function (p) {
+      if (!start) return;
+      var s = start; start = null;
+      if (p.y - s.y > -H0 * 0.12) { fl.add(s.x, s.y, 'Тяни вверх!', C.straw2); return; }
+      var w = (W0 - 40) / per, idx = Math.floor((s.x - 20) / w);
+      var cl = clusters[idx];
+      if (!cl || cl.gone) { fl.add(s.x, s.y, 'Здесь уже чисто', C.linen); return; }
+      cl.gone = true; pulledN++;
+      var root = s.y > groundY - H0 * 0.11;
+      if (root) { good++; fl.add(cx(idx), groundY - H0 * 0.42, 'С корнем!', C.white); G.sfx('swish', 0.7); }
+      else { bad++; fl.add(cx(idx), s.y, 'Сорвала верхушки', C.madder2); G.sfx('bad', 0.5); G.buzz(30); }
+      flyers.push({ x: cx(idx), y: 0, t: 0, root: root, stems: cl.stems });
+      for (var k = 0; k < 8; k++) pt.add(cx(idx) + G.rand(-12, 12), groundY, G.rand(-60, 60), G.rand(-200, -60), 0.7, C.soil3, 3);
+      if (clusters.every(function (c) { return c.gone; }) && pulledN < total) nextT = 0.5;
+    };
+    g.update = function (dt) {
+      time += dt; fl.update(dt); pt.update(dt);
+      flyers.forEach(function (f) { f.t += dt; });
+      flyers = flyers.filter(function (f) { return f.t < 0.8; });
+      if (nextT > 0) { nextT -= dt; if (nextT <= 0) makeRow(); }
+      g.hint = 'Хватай пучок у самого корня и тяни вверх. Осталось пучков: ' + (total - pulledN);
+      if (pulledN >= total && !flyers.length) { g.score = good / Math.max(1, good + bad); g.done = true; }
+    };
+    function drawStems(c, x, base, stems, sc, broken) {
+      stems.forEach(function (s) {
+        var h = (groundY - TOP - 40) * s.h * sc;
+        var sw = Math.sin(time * 1.6 + s.ph) * 4;
+        c.strokeStyle = col[0]; c.lineWidth = 1.6;
+        c.beginPath(); c.moveTo(x + s.dx, base); c.quadraticCurveTo(x + s.dx + sw * 0.5, base - h * 0.5, x + s.dx + sw, base - h); c.stroke();
+        if (!broken) {
+          c.fillStyle = col[1];
+          for (var k = 0; k < 3; k++) { c.beginPath(); c.arc(x + s.dx + sw + (k - 1) * 4, base - h - 2 - (k % 2) * 4, 2.6, 0, Math.PI * 2); c.fill(); }
+        }
+      });
+    }
+    g.draw = function (c, W, H) {
+      var sky = c.createLinearGradient(0, 0, 0, groundY);
+      sky.addColorStop(0, '#9fb7cf'); sky.addColorStop(1, '#e8dcc0');
+      c.fillStyle = sky; c.fillRect(0, 0, W, groundY);
+      c.fillStyle = '#6e7d58'; c.beginPath(); c.moveTo(0, groundY - 40);
+      for (var x = 0; x <= W; x += 30) c.lineTo(x, groundY - 40 - hash(x) * 22);
+      c.lineTo(W, groundY); c.lineTo(0, groundY); c.fill();
+      c.fillStyle = C.soil; c.fillRect(0, groundY, W, H - groundY);
+      c.fillStyle = 'rgba(244,239,228,.14)'; c.fillRect(0, groundY - H * 0.11, W, H * 0.11);
+      c.strokeStyle = 'rgba(244,239,228,.5)'; c.setLineDash([6, 6]); c.lineWidth = 1.5;
+      c.beginPath(); c.moveTo(0, groundY - H * 0.11); c.lineTo(W, groundY - H * 0.11); c.stroke(); c.setLineDash([]);
+      c.fillStyle = 'rgba(244,239,228,.85)'; c.font = G.font(15, 700); c.textAlign = 'center';
+      c.fillText('хватай здесь, у корня, — и тяни вверх', W / 2, groundY + 30);
+      clusters.forEach(function (cl) { if (!cl.gone) drawStems(c, cx(cl.i), groundY, cl.stems, 1); });
+      flyers.forEach(function (f) {
+        var t = f.t / 0.8;
+        c.save(); c.globalAlpha = 1 - t;
+        var x = lerp(f.x, 40, t), y = groundY - t * 120;
+        c.translate(x, y); c.rotate(-t * 1.2);
+        drawStems(c, 0, 0, f.stems, f.root ? 1 : 0.6, !f.root);
+        if (f.root) { c.strokeStyle = C.soil3; c.beginPath(); c.moveTo(-6, 0); c.lineTo(0, 10); c.lineTo(6, 0); c.stroke(); }
+        c.restore();
+      });
+      /* сноп-бабка из вытеребленного */
+      var sheaves = Math.floor(pulledN / 2);
+      for (var i = 0; i < Math.min(sheaves, 8); i++) {
+        var sx = 26 + i * 18, sy = H - BOT - 12;
+        c.fillStyle = col[0]; c.beginPath(); c.moveTo(sx - 8, sy); c.lineTo(sx, sy - 40); c.lineTo(sx + 8, sy); c.fill();
+        c.fillStyle = C.wood3; c.fillRect(sx - 6, sy - 20, 12, 3);
+      }
+      pt.draw(c); fl.draw(c);
+    };
+    return g;
+  };
+
+  /* ================= МЯТЬЁ ================= */
+  G.Break = function (opts) {
+    var g = { done: false, score: 0, hint: 'Бей, когда коленце стебля под челюстью мялки.' };
+    var per = 8, seg = 64, gap = 170, nodes = [], scroll = -60, jawT = 0, sum = 0, total = 0, W0 = 0, H0 = 0, jawX = 0, y0 = 0, streak = 0;
+    var fl = new G.Floaters(), pt = new G.Particles();
+    for (var b = 0; b < opts.count; b++) for (var i = 0; i < per; i++) nodes.push({ wx: b * (per * seg + gap) + i * seg + seg, b: b, st: 0 });
+    total = nodes.length;
+    g.layout = function (W, H) { W0 = W; H0 = H; jawX = W * 0.4; y0 = H * 0.5; };
+    g.progress = function () { return nodes.filter(function (n) { return n.st !== 0; }).length / total; };
+    function sx(n) { return W0 + n.wx - scroll; }
+    g.down = function () {
+      if (jawT > 0.05) return;
+      jawT = 0.16; G.sfx('thud', 0.8);
+      var best = null, bd = 1e9;
+      nodes.forEach(function (n) { if (n.st === 0) { var d = Math.abs(sx(n) - jawX); if (d < bd) { bd = d; best = n; } } });
+      if (best && bd <= 14) { best.st = 1; streak++; sum += 1; crack(best, 'Ровно!'); }
+      else if (best && bd <= 34) { best.st = 0.6; streak = 0; sum += 0.6; crack(best, 'Хорошо'); }
+      else { streak = 0; fl.add(jawX, y0 - 70, 'Мимо', C.linen2); }
+    };
+    function crack(n, word) {
+      for (var k = 0; k < 14; k++) pt.add(jawX + G.rand(-10, 10), y0 + 4, G.rand(-120, 120), G.rand(-220, -40), 0.9, k % 3 ? '#8a6a42' : '#c9a86a', G.rand(2, 4));
+      fl.add(jawX, y0 - 70, word, word === 'Ровно!' ? C.white : C.straw2);
+      G.buzz(15);
+    }
+    g.update = function (dt, ended) {
+      fl.update(dt); pt.update(dt);
+      if (jawT > 0) jawT = Math.max(0, jawT - dt);
+      if (ended) return;
+      var unresolved = nodes.filter(function (n) { return n.st === 0; });
+      var bi = unresolved.length ? unresolved[0].b : opts.count - 1;
+      scroll += (105 + bi * 14) * dt;
+      nodes.forEach(function (n) {
+        if (n.st === 0 && sx(n) < jawX - 40) { n.st = -1; fl.add(jawX - 40, y0 + 50, 'Пропустила', C.madder2); }
+      });
+      var last = nodes[nodes.length - 1];
+      if (!unresolved.length && sx(last) < -20) { g.score = sum / total; g.done = true; }
+      g.hint = streak >= 3 ? 'Хороший ритм! Подряд: ' + streak : 'Бей, когда тёмное коленце стебля под челюстью мялки.';
+    };
+    g.draw = function (c, W, H) {
+      woodBg(c, W, H);
+      /* нижняя часть мялки */
+      c.fillStyle = C.wood3; G.rr(c, 0, y0 + 16, W, 30, 4); c.fill();
+      c.fillStyle = 'rgba(0,0,0,.3)'; c.fillRect(0, y0 + 40, W, 6);
+      /* направляющая под ударом */
+      c.fillStyle = 'rgba(232,194,90,.18)'; c.fillRect(jawX - 14, y0 - 30, 28, 46);
+      /* пучок тресты: отрезки между коленцами */
+      for (var b = 0; b < opts.count; b++) {
+        var startX = W + b * (per * seg + gap) - scroll;
+        var endX = startX + per * seg + seg;
+        if (endX < -10 || startX > W + 10) continue;
+        for (var i = 0; i <= per; i++) {
+          var x1 = startX + i * seg, x2 = x1 + seg;
+          var right = nodes[b * per + Math.min(i, per - 1)];
+          var left = i > 0 ? nodes[b * per + i - 1] : null;
+          var brokenSeg = (left && left.st > 0) || (i === 0 && right.st > 0);
+          if (brokenSeg) {
+            c.strokeStyle = C.straw2; c.lineWidth = 1.2;
+            for (var k = 0; k < 7; k++) {
+              c.beginPath(); c.moveTo(x1, y0 - 9 + k * 3);
+              c.bezierCurveTo(x1 + seg * 0.3, y0 - 13 + k * 3 + hash(k + i) * 6, x2 - seg * 0.3, y0 - 6 + k * 3 - hash(k * 3 + i) * 6, x2, y0 - 9 + k * 3);
+              c.stroke();
+            }
+          } else {
+            c.fillStyle = (left && left.st < 0) ? '#8c7448' : '#a8874a';
+            c.fillRect(x1, y0 - 10, seg, 20);
+            c.strokeStyle = 'rgba(60,40,20,.35)'; c.lineWidth = 1;
+            for (var k2 = 0; k2 < 4; k2++) { c.beginPath(); c.moveTo(x1, y0 - 6 + k2 * 4); c.lineTo(x2, y0 - 6 + k2 * 4); c.stroke(); }
+          }
+        }
+        for (var j = 0; j < per; j++) {
+          var n = nodes[b * per + j], x = startX + (j + 1) * seg;
+          if (n.st === 0) {
+            var near = Math.abs(x - jawX) < 34;
+            c.fillStyle = near ? C.gold : '#5a3c22';
+            c.fillRect(x - 3, y0 - 13, 6, 26);
+          } else if (n.st < 0) { c.fillStyle = '#4a3020'; c.fillRect(x - 2, y0 - 11, 4, 22); }
+        }
+      }
+      /* верхняя челюсть на шарнире: поднята, при ударе ложится на пучок */
+      var drop = jawT > 0 ? Math.sin((jawT / 0.16) * Math.PI) : 0;
+      var hx = Math.max(16, jawX - 150), hy = y0 - 10, len = jawX - hx + 70;
+      c.save(); c.translate(hx, hy); c.rotate(-0.42 * (1 - drop));
+      c.fillStyle = C.wood4; G.rr(c, 0, -20, len, 20, 5); c.fill();
+      c.fillStyle = 'rgba(0,0,0,.28)'; c.fillRect(0, -4, len, 4);
+      c.fillStyle = C.wood3;
+      for (var rb = 30; rb < len - 6; rb += 22) c.fillRect(rb, -2, 8, 5);
+      c.restore();
+      c.fillStyle = C.wood2; c.beginPath(); c.arc(hx, hy - 8, 9, 0, Math.PI * 2); c.fill();
+      /* рукоять */
+      pt.draw(c); fl.draw(c);
+      c.fillStyle = 'rgba(244,239,228,.7)'; c.font = G.font(13); c.textAlign = 'center';
+      c.fillText('Нажимай в любом месте экрана', W / 2, H - BOT - 20);
+    };
+    return g;
+  };
+
+  /* ================= ТРЕПАНИЕ ================= */
+  G.Scutch = function (opts) {
+    var g = { done: false, score: 0, hint: '' };
+    var Z = 7, zones, bi = 0, scores = [], start = null, blade = null, wait = 0, L = {};
+    var fl = new G.Floaters(), pt = new G.Particles();
+    function newBundle() { zones = []; for (var i = 0; i < Z; i++) zones.push({ k: G.rand(0.7, 1), d: 0 }); }
+    newBundle();
+    g.layout = function (W, H) {
+      L = { px: W * 0.5 - 62, pw: 24, y0: TOP + 70, y1: H - BOT - 36, bx: W * 0.5 + 6, bw: 72 };
+      L.zh = (L.y1 - L.y0) / Z;
+    };
+    g.progress = function () {
+      var avg = zones.reduce(function (a, z) { return a + Math.min(1, z.k); }, 0) / Z;
+      return (bi + (1 - avg)) / opts.count;
+    };
+    g.down = function (p) { start = p; start.path = [p]; };
+    g.move = function (p) { if (start) start.path.push(p); };
+    g.up = function (p) {
+      if (!start || wait > 0) { start = null; return; }
+      var s = start; start = null;
+      var dx = p.x - s.x, dy = p.y - s.y;
+      if (Math.abs(dx) < 70 || Math.abs(dy) > Math.abs(dx) * 0.9) { fl.add(p.x, p.y, 'Бей поперёк, вбок', C.straw2); return; }
+      var minX = Math.min(s.x, p.x), maxX = Math.max(s.x, p.x);
+      if (minX > L.bx || maxX < L.bx) { fl.add(p.x, p.y, 'Мимо пучка', C.linen2); return; }
+      var t = (L.bx - s.x) / dx, y = s.y + dy * t;
+      if (y < L.y0 - 10 || y > L.y1 + 10) { fl.add(L.bx, y, 'Мимо пучка', C.linen2); return; }
+      var zf = (y - L.y0) / L.zh, z = G.clamp(Math.floor(zf), 0, Z - 1);
+      blade = { y: y, dir: dx > 0 ? 1 : -1, t: 0 };
+      G.sfx('swish', 0.9);
+      var hurt = false, cleaned = 0;
+      for (var i = Math.max(0, z - 1); i <= Math.min(Z - 1, z + 1); i++) {
+        var w = i === z ? 1 : 0.35, zn = zones[i];
+        if (zn.k > 0.08) {
+          var before = zn.k; zn.k *= (1 - 0.55 * w); cleaned += before - zn.k;
+        } else { zn.d += 0.2 * w; if (i === z) hurt = true; }
+      }
+      var n = Math.round(cleaned * 30);
+      for (var k = 0; k < n; k++) pt.add(L.bx + G.rand(-30, 30), y + G.rand(-L.zh / 2, L.zh / 2), dx * G.rand(0.6, 1.8), G.rand(-200, 20), 1, k % 2 ? '#6b4f33' : '#9a7a50', G.rand(2, 4));
+      if (hurt) { fl.add(L.bx, y, 'Тут уже чисто — рвёшь волокно', C.madder2); G.buzz(30); for (var m = 0; m < 6; m++) pt.add(L.bx, y, dx * 0.6, -80, 0.8, C.linen2, 2); }
+      if (zones.every(function (z2) { return z2.k <= 0.08; })) {
+        var avgD = zones.reduce(function (a, z2) { return a + z2.d; }, 0) / Z;
+        scores.push(G.clamp(1 - avgD * 1.4, 0.2, 1));
+        fl.add(L.bx, L.y0 + 40, 'Чисто!', C.white); G.sfx('good', 0.6);
+        wait = 0.7;
+      }
+    };
+    g.update = function (dt) {
+      fl.update(dt); pt.update(dt);
+      if (blade) { blade.t += dt; if (blade.t > 0.18) blade = null; }
+      if (wait > 0) {
+        wait -= dt;
+        if (wait <= 0) {
+          bi++;
+          if (bi >= opts.count) { g.score = scores.reduce(function (a, b) { return a + b; }, 0) / scores.length; g.done = true; bi = opts.count - 1; }
+          else newBundle();
+        }
+      }
+      var dirty = zones.filter(function (z) { return z.k > 0.08; }).length;
+      g.hint = 'Пучок ' + Math.min(bi + 1, opts.count) + ' из ' + opts.count + '. Проводи пальцем поперёк пучка там, где темнеет костра. Осталось грязных мест: ' + dirty;
+    };
+    g.draw = function (c, W, H) {
+      woodBg(c, W, H);
+      /* стойка-доска */
+      c.fillStyle = C.wood3; c.fillRect(L.px, L.y0 - 30, L.pw, H - L.y0);
+      c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(L.px + L.pw - 5, L.y0 - 30, 5, H - L.y0);
+      /* пучок, перекинутый через край */
+      var strands = 22;
+      for (var s = 0; s < strands; s++) {
+        var ox = (s / (strands - 1) - 0.5) * L.bw;
+        for (var zi = 0; zi < Z; zi++) {
+          var zn = zones[zi];
+          c.strokeStyle = hexMix('#7a6242', '#d9c48e', 1 - Math.min(1, zn.k));
+          c.lineWidth = 1.6;
+          var ya = L.y0 + zi * L.zh, yb = ya + L.zh;
+          c.beginPath();
+          c.moveTo(L.bx + ox + Math.sin(ya * 0.05 + s) * 2, ya);
+          c.lineTo(L.bx + ox + Math.sin(yb * 0.05 + s) * 2, yb);
+          c.stroke();
+        }
+      }
+      c.strokeStyle = '#cdb67e'; c.lineWidth = 3;
+      c.beginPath(); c.moveTo(L.bx - L.bw / 2, L.y0); c.quadraticCurveTo(L.px + L.pw / 2, L.y0 - 44, L.px - 8, L.y0 + 10); c.stroke();
+      /* костра и порванное волокно */
+      zones.forEach(function (zn, zi) {
+        var n = Math.round(zn.k * 26);
+        c.fillStyle = '#4e3826';
+        for (var k = 0; k < n; k++) {
+          var hx = L.bx + (hash(zi * 97 + k) - 0.5) * L.bw * 0.9, hy = L.y0 + zi * L.zh + hash(zi * 13 + k * 7) * L.zh;
+          c.fillRect(hx, hy, 3, 5);
+        }
+        var fz = Math.round(zn.d * 12);
+        c.strokeStyle = 'rgba(230,221,203,.6)'; c.lineWidth = 1;
+        for (var m = 0; m < fz; m++) {
+          var fx = L.bx + (hash(zi * 5 + m) > 0.5 ? 1 : -1) * L.bw / 2, fy = L.y0 + zi * L.zh + hash(m * 3 + zi) * L.zh;
+          c.beginPath(); c.moveTo(fx, fy); c.lineTo(fx + (fx > L.bx ? 14 : -14), fy + 6); c.stroke();
+        }
+      });
+      /* трепало */
+      if (blade) {
+        var t = blade.t / 0.18, x = blade.dir > 0 ? lerp(L.bx - 140, L.bx + 140, t) : lerp(L.bx + 140, L.bx - 140, t);
+        c.save(); c.translate(x, blade.y); c.rotate(blade.dir * 0.08);
+        c.fillStyle = C.wood4; G.rr(c, -60, -9, 120, 18, 8); c.fill();
+        c.fillStyle = C.wood2; c.fillRect(blade.dir > 0 ? -90 : 60, -5, 30, 10);
+        c.restore();
+      }
+      pt.draw(c); fl.draw(c);
+    };
+    return g;
+  };
+
+  /* ================= ЧЕСАНИЕ ================= */
+  G.Hackle = function (opts) {
+    var g = { done: false, score: 0, hint: '', tears: 0, goods: 0, pulls: 0 };
+    var bi = 0, prog = 0, drag = null, off = 0, tow = 0, wait = 0, L = {};
+    var fl = new G.Floaters(), pt = new G.Particles();
+    g.layout = function (W, H) {
+      L = { combY: H * 0.58, cx0: W * 0.18, cx1: W * 0.82, handY: TOP + 40, len: H * 0.34, W: W, H: H };
+    };
+    g.progress = function () { return (bi + Math.min(1, prog)) / opts.count; };
+    g.down = function (p) { if (wait <= 0) drag = { y0: p.y, t0: p.t, y: p.y, x: p.x }; };
+    g.move = function (p) { if (drag) { drag.y = p.y; off = G.clamp(p.y - drag.y0, 0, L.H * 0.5); } };
+    g.up = function (p) {
+      if (!drag) return;
+      var d = drag; drag = null;
+      var dist = p.y - d.y0, dt = Math.max(0.05, (p.t - d.t0) / 1000);
+      if (d.y0 > L.combY - 20) { fl.add(p.x, p.y, 'Начинай выше гребня', C.straw2); return; }
+      if (p.y < L.combY + 30) { fl.add(p.x, p.y, 'Протяни сквозь гребень', C.straw2); return; }
+      var sp = dist / dt / L.H;
+      g.pulls++;
+      G.sfx('comb', 0.8);
+      var tx = (L.cx0 + L.cx1) / 2;
+      if (sp < 0.8) { prog += 0.07; fl.add(tx, L.combY - 50, 'Медленно — увереннее', C.straw2); tow += 0.4; }
+      else if (sp <= 2.9) { prog += 0.17; g.goods++; fl.add(tx, L.combY - 50, 'Ровно', C.white); tow += 0.5; }
+      else { prog += 0.09; g.tears++; tow += 1.3; fl.add(tx, L.combY - 50, 'Резко! Рвёшь волокно', C.madder2); G.buzz(30); }
+      for (var k = 0; k < 8; k++) pt.add(G.rand(L.cx0 + 40, L.cx1 - 40), L.combY + 6, G.rand(-40, 40), G.rand(-30, 60), 1.2, '#b9a274', 3, 200);
+      if (prog >= 1) { wait = 0.7; fl.add(tx, L.handY + 60, 'Кудель!', C.gold); G.sfx('good', 0.6); }
+    };
+    g.update = function (dt) {
+      fl.update(dt); pt.update(dt);
+      if (!drag) off *= Math.pow(0.0005, dt);
+      if (wait > 0) {
+        wait -= dt;
+        if (wait <= 0) {
+          bi++; prog = 0;
+          if (bi >= opts.count) {
+            bi = opts.count;
+            g.score = g.pulls ? G.clamp(g.goods / g.pulls - g.tears * 0.03, 0, 1) : 0;
+            g.done = true;
+          }
+        }
+      }
+      g.hint = 'Горсть ' + Math.min(bi + 1, opts.count) + ' из ' + opts.count + '. Веди пальцем сверху вниз сквозь гребень — плавно и уверенно.';
+    };
+    g.draw = function (c, W, H) {
+      woodBg(c, W, H);
+      var p = Math.min(1, prog), hy = L.handY + off;
+      /* пряди */
+      var n = 30;
+      for (var i = 0; i < n; i++) {
+        var x0 = W / 2 + (i / (n - 1) - 0.5) * 70;
+        var spread = (i / (n - 1) - 0.5) * (90 - p * 40);
+        var amp = (1 - p) * 9 + 1.5;
+        c.strokeStyle = hexMix('#9c8256', '#ead9a8', p * 0.9 + hash(i) * 0.1);
+        c.lineWidth = 1.3;
+        c.beginPath(); c.moveTo(x0, hy + 18);
+        for (var s = 1; s <= 10; s++) {
+          var t = s / 10, y = hy + 18 + L.len * t;
+          c.lineTo(x0 + spread * t + Math.sin(i * 1.7 + s * 1.3) * amp * t, y);
+        }
+        c.stroke();
+      }
+      if (p > 0.6) { c.strokeStyle = 'rgba(255,250,230,' + (p - 0.6) + ')'; c.lineWidth = 2; c.beginPath(); c.moveTo(W / 2 - 4, hy + 30); c.lineTo(W / 2 - 4 + 10, hy + L.len * 0.8); c.stroke(); }
+      /* кулак */
+      c.fillStyle = '#c99b78'; G.rr(c, W / 2 - 44, hy - 10, 88, 34, 14); c.fill();
+      c.fillStyle = 'rgba(0,0,0,.15)'; c.fillRect(W / 2 - 40, hy + 8, 80, 3);
+      /* гребень */
+      c.fillStyle = C.wood3; G.rr(c, L.cx0 - 14, L.combY, L.cx1 - L.cx0 + 28, 22, 4); c.fill();
+      c.fillStyle = '#9fa3a8';
+      var step = opts.fine ? 6 : 9;
+      for (var x = L.cx0; x <= L.cx1; x += step) c.fillRect(x, L.combY - 26, 2, 27);
+      /* очёс на полу */
+      var r = Math.min(70, 14 + tow * 4);
+      c.fillStyle = '#b9a274';
+      for (var k = 0; k < 7; k++) { c.beginPath(); c.ellipse(W * 0.22 + k * 6, H - BOT - 14, r * 0.5, r * 0.22, 0, 0, Math.PI * 2); c.fill(); }
+      c.fillStyle = 'rgba(244,239,228,.6)'; c.font = G.font(12); c.textAlign = 'left';
+      c.fillText('очёс', W * 0.22 - 10, H - BOT - 30 - r * 0.2);
+      pt.draw(c); fl.draw(c);
+    };
+    return g;
+  };
+
+  /* ================= ПРЯДЕНИЕ ================= */
+  G.Spin = function (opts) {
+    var wheel = !!opts.wheel, coarse = opts.material === 'ochyos';
+    var zlo = coarse ? 0.35 : 0.42, zhi = coarse ? 0.86 : 0.78;
+    var g = { done: false, score: 0, hint: '', breaks: 0 };
+    var s = 0.25, D = 0.5, v = 0, acc = 0, len = 0, TARGET = wheel ? 24 : 26, rate = wheel ? 1.35 : 1;
+    var good = 0, tot = 0, brk = 0, pause = 0, phase = 0, drafter = null, spinner = null, L = {}, warnT = 0, time = 0;
+    var fl = new G.Floaters(), hum = null;
+    g.layout = function (W, H) {
+      L = { W: W, H: H, zoneY: H * 0.6, sx: W * 0.68, sy: H * 0.24, sh: H * 0.3, mx: W - 26, my0: TOP + 30, my1: H * 0.44 };
+    };
+    g.begin = function () { hum = G.hum(); };
+    g.dispose = function () { if (hum) hum.stop(); };
+    g.progress = function () { return len / TARGET; };
+    g.down = function (p) {
+      if (p.x < L.W * 0.5 && p.y > L.zoneY - 40) { drafter = { id: p.id, x: p.x, y: p.y, t: p.t }; }
+      else if (p.x >= L.W * 0.5) {
+        spinner = { id: p.id, x: p.x };
+        if (wheel) { s = Math.min(1.15, s + 0.2); G.sfx('click', 0.4); }
+      }
+    };
+    g.move = function (p) {
+      if (drafter && p.id === drafter.id) {
+        var d = Math.abs(p.y - drafter.y) + Math.abs(p.x - drafter.x) * 0.5;
+        acc += d / (L.H * 0.5);
+        drafter.x = p.x; drafter.y = p.y;
+      } else if (spinner && p.id === spinner.id && !wheel) {
+        var dx = Math.abs(p.x - spinner.x);
+        s = Math.min(1.15, s + dx / L.W * 0.9);
+        spinner.x = p.x;
+      }
+    };
+    g.up = function (p) {
+      if (drafter && p.id === drafter.id) drafter = null;
+      if (spinner && p.id === spinner.id) spinner = null;
+    };
+    g.update = function (dt, ended) {
+      fl.update(dt);
+      time += dt;
+      if (ended) { if (hum) hum.set(0); return; }
+      var vRaw = acc / Math.max(dt, 0.001); acc = 0;
+      v += (vRaw - v) * Math.min(1, dt * 7);
+      if (!drafter) v *= Math.pow(0.02, dt);
+      s = Math.max(0, s - (wheel ? 0.06 : 0.17) * dt);
+      phase += s * dt * 28;
+      if (hum) hum.set(Math.min(1, s));
+      if (pause > 0) { pause -= dt; v = 0; return; }
+      D += (0.6 * s - 0.42 * v - 0.02) * dt;
+      D = G.clamp(D, 0, 1.4);
+      if (v > 0.2) {
+        len += v * dt * rate;
+        tot += v * dt;
+        if (D >= zlo && D <= zhi) good += v * dt;
+        else if (D >= zlo - 0.1 && D <= zhi + 0.1) good += 0.5 * v * dt;
+        if (D < 0.2) {
+          brk += dt;
+          if (brk > 0.25) {
+            brk = 0; g.breaks++; pause = 1; D = 0.48; len = Math.max(0, len - 0.8);
+            fl.add(L.W * 0.4, L.H * 0.38, 'Обрыв! Нить слабая', C.madder2); G.sfx('bad'); G.buzz(60);
+          }
+        } else brk = 0;
+        if (D > 0.97) { warnT -= dt; if (warnT <= 0) { warnT = 2; fl.add(L.W * 0.4, L.H * 0.38, 'Перекрутила', C.straw2); } }
+      }
+      if (s < 0.22) g.hint = wheel ? 'Нажимай подножку справа — колесо крутит веретено.' : 'Раскрути веретено: проводи пальцем вбок по правой половине.';
+      else if (D > zhi) g.hint = 'Нить перекручена — тяни прядь быстрее (левая половина).';
+      else if (D < zlo && v > 0.2) g.hint = 'Нить слабая — тяни медленнее или крути сильнее.';
+      else if (v < 0.2) g.hint = 'Вытягивай прядь: води пальцем вверх-вниз по левой половине.';
+      else g.hint = 'Хорошо! Держи крутку в синей полосе.';
+      if (len >= TARGET) {
+        g.score = tot ? G.clamp(good / tot - g.breaks * 0.05, 0, 1) : 0;
+        g.done = true;
+      }
+    };
+    g.draw = function (c, W, H) {
+      woodBg(c, W, H);
+      /* окно с лучиной — тёплый свет */
+      var glow = c.createRadialGradient(W * 0.3, H * 0.22, 10, W * 0.3, H * 0.22, H * 0.5);
+      glow.addColorStop(0, 'rgba(232,194,90,.22)'); glow.addColorStop(1, 'rgba(232,194,90,0)');
+      c.fillStyle = glow; c.fillRect(0, 0, W, H);
+      /* прялка: лопасть с резьбой */
+      var lx = W * 0.16, ly = TOP + 16, lw = 58, lh = H * 0.3;
+      c.fillStyle = C.wood4; G.rr(c, lx - lw / 2, ly, lw, lh, 10); c.fill();
+      c.strokeStyle = C.madder; c.lineWidth = 2;
+      for (var k = 0; k < 3; k++) { var yy = ly + lh * 0.62 + k * 12; c.beginPath(); c.moveTo(lx - 18, yy); c.lineTo(lx, yy - 6); c.lineTo(lx + 18, yy); c.stroke(); }
+      c.fillStyle = C.wood3; c.fillRect(lx - 7, ly + lh, 14, H * 0.6 - ly - lh);
+      /* кудель */
+      c.fillStyle = coarse ? '#a8956c' : '#ddcb98';
+      for (var b = 0; b < 9; b++) { c.beginPath(); c.ellipse(lx + Math.sin(b) * 12, ly + 18 + b * 7, 30 - b, 10, 0, 0, Math.PI * 2); c.fill(); }
+      /* прядь и нить */
+      var fx = lx + 26, fy = ly + 66, tx = L.sx, ty = L.sy;
+      c.fillStyle = coarse ? 'rgba(168,149,108,.8)' : 'rgba(221,203,152,.85)';
+      c.beginPath(); c.moveTo(fx - 4, fy - 14); c.lineTo(fx + 34, fy + 6); c.lineTo(fx - 4, fy + 14); c.fill();
+      if (pause <= 0) {
+        var kinks = D > 0.97;
+        c.strokeStyle = coarse ? '#c2ad80' : '#efe3bf'; c.lineWidth = coarse ? 2.4 : 1.6;
+        c.beginPath(); c.moveTo(fx + 30, fy + 4);
+        for (var i = 1; i <= 20; i++) {
+          var t = i / 20, x = lerp(fx + 30, tx, t), y = lerp(fy + 4, ty, t) + Math.sin(t * Math.PI) * 18;
+          if (kinks && i % 5 === 0) { c.arc(x, y, 3, 0, Math.PI * 2); c.moveTo(x, y); }
+          else c.lineTo(x + Math.sin(time * 20 * s + i) * (D < zlo ? 1.5 : 0.3), y);
+        }
+        c.stroke();
+      } else {
+        c.strokeStyle = '#efe3bf'; c.lineWidth = 1.6;
+        c.beginPath(); c.moveTo(fx + 30, fy + 4); c.lineTo(fx + 70, fy + 40); c.stroke();
+      }
+      /* веретено */
+      var sh = L.sh, cop = Math.min(1, len / TARGET);
+      c.save(); c.translate(tx, ty);
+      c.fillStyle = C.wood4;
+      c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(10, sh * 0.6, 3, sh); c.lineTo(-3, sh); c.quadraticCurveTo(-10, sh * 0.6, 0, 0); c.fill();
+      c.fillStyle = coarse ? '#b8a37a' : '#e7dcbd';
+      c.beginPath(); c.ellipse(0, sh * 0.42, 5 + cop * 16, sh * 0.2 * (0.4 + cop * 0.6), 0, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = 'rgba(80,60,40,.45)'; c.lineWidth = 1;
+      for (var st = 0; st < 6; st++) {
+        var yy2 = ((st * 12 + phase * 6) % 72) - 36;
+        c.beginPath(); c.moveTo(-5 - cop * 15, sh * 0.42 + yy2 * 0.5 * cop); c.lineTo(5 + cop * 15, sh * 0.42 + yy2 * 0.5 * cop + 6); c.stroke();
+      }
+      c.restore();
+      /* шкала крутки */
+      var mx = L.mx, my0 = L.my0, my1 = L.my1, mh = my1 - my0;
+      function my(val) { return my1 - G.clamp(val / 1.2, 0, 1) * mh; }
+      c.fillStyle = 'rgba(0,0,0,.35)'; G.rr(c, mx - 9, my0, 18, mh, 9); c.fill();
+      c.fillStyle = 'rgba(79,114,184,.85)'; c.fillRect(mx - 9, my(zhi), 18, my(zlo) - my(zhi));
+      c.fillStyle = C.white; c.fillRect(mx - 13, my(D) - 2, 26, 4);
+      c.save(); c.translate(mx - 18, (my0 + my1) / 2); c.rotate(-Math.PI / 2);
+      c.font = G.font(12); c.textAlign = 'center'; c.fillStyle = 'rgba(244,239,228,.75)'; c.fillText('крутка', 0, 0); c.restore();
+      /* зоны управления */
+      var zy = L.zoneY;
+      c.fillStyle = drafter ? 'rgba(226,195,117,.18)' : 'rgba(226,195,117,.08)';
+      G.rr(c, 10, zy, W / 2 - 16, H - BOT - zy - 6, 14); c.fill();
+      c.fillStyle = spinner ? 'rgba(79,114,184,.25)' : 'rgba(79,114,184,.1)';
+      G.rr(c, W / 2 + 6, zy, W / 2 - 16, H - BOT - zy - 6, 14); c.fill();
+      c.fillStyle = 'rgba(244,239,228,.8)'; c.font = G.font(15, 700); c.textAlign = 'center';
+      c.fillText('тяни прядь', W * 0.25, zy + 28);
+      c.fillText(wheel ? 'подножка' : 'крути веретено', W * 0.75, zy + 28);
+      c.font = G.font(12);
+      c.fillText('води пальцем вверх-вниз', W * 0.25, zy + 48);
+      c.fillText(wheel ? 'нажимай в ритм' : 'проводи вбок', W * 0.75, zy + 48);
+      /* вращение */
+      c.fillStyle = 'rgba(0,0,0,.35)'; G.rr(c, W / 2 + 22, H - BOT - 34, W / 2 - 48, 10, 5); c.fill();
+      c.fillStyle = C.flax2; G.rr(c, W / 2 + 22, H - BOT - 34, (W / 2 - 48) * Math.min(1, s), 10, 5); c.fill();
+      fl.draw(c);
+    };
+    return g;
+  };
+
+  /* ================= ТКАЧЕСТВО ================= */
+  G.Weave = function (opts) {
+    var cfg = G.CLOTH[opts.type];
+    var four = cfg.shafts === 4;
+    var thread = function (i) { return four ? [0, 1, 2, 3, 2, 1][i % 6] : i % 2; };
+    var tread = four
+      ? [{ l: 'А', lift: [0, 2] }, { l: 'Б', lift: [1, 3] }, { l: '1', lift: [0, 1] }, { l: '2', lift: [1, 2] }, { l: '3', lift: [2, 3] }, { l: '4', lift: [3, 0] }]
+      : [{ l: 'А', lift: [0] }, { l: 'Б', lift: [1] }];
+    var seq = [], red = [];
+    if (four) {
+      var P = [0, 1, 0, 1], D7 = [2, 3, 4, 5, 4, 3, 2];
+      [[P, 0], [D7, 1], [[0, 1], 0], [D7, 1], [P, 0]].forEach(function (part) { part[0].forEach(function (t) { seq.push(t); red.push(part[1]); }); });
+    } else {
+      for (var r = 0; r < cfg.rows; r++) { seq.push(r % 2); red.push(0); }
+    }
+    var rows = seq.length;
+    var warpCol = opts.type === 'holst' ? '#bfae8c' : '#ebe4d4';
+    var weftCol = opts.type === 'holst' ? '#a8966f' : (opts.type === 'polotno' ? '#ddd3bd' : '#efe9dc');
+    var g = { done: false, score: 0, hint: '', errors: 0 };
+    var row = 0, phase = 'treadle', chosen = -1, cloth = [], shuttle = null, beatT = 0, rowStart = 0, time = 0, rhythm = 0, start = null, L = {};
+    var fl = new G.Floaters();
+
+    g.layout = function (W, H) {
+      L = { W: W, H: H, x0: 22, x1: W - 22, top: TOP + 52, yC: H * 0.64, ty: H * 0.72, th: H - BOT - H * 0.72 - 6 };
+      L.cw = (L.x1 - L.x0) / cfg.warp;
+      L.rowH = Math.min(12, (L.yC - L.top - 70) / rows);
+    };
+    g.progress = function () { return row / rows; };
+    function lifted(t, i) { return tread[t].lift.indexOf(thread(i)) >= 0; }
+    function fell() { return L.yC - row * L.rowH; }
+    function dirRight() { return row % 2 === 0; }
+
+    g.down = function (p) {
+      start = p;
+      if (p.y >= L.ty - 6) {
+        var n = tread.length, w = (L.W - 32) / n;
+        var idx = Math.floor((p.x - 16) / w);
+        if (idx >= 0 && idx < n && (phase === 'treadle' || phase === 'shuttle')) {
+          chosen = idx; phase = 'shuttle'; G.sfx('click', 0.6); start = null;
+        }
+        return;
+      }
+      if (phase === 'beat') {
+        start = null;
+        beatT = 0.14; G.sfx('thud', 0.7);
+        cloth.push({ t: chosen, red: red[row] });
+        if (chosen !== seq[row]) { g.errors++; fl.add(L.W / 2, fell() - 20, 'Ошибка в узоре', C.madder2); G.sfx('bad', 0.5); G.buzz(40); }
+        if (time - rowStart < 4.5) rhythm++;
+        row++; phase = 'treadle'; chosen = -1; rowStart = time;
+        if (row >= rows) {
+          var acc = G.clamp(1 - g.errors / rows * 2, 0, 1);
+          g.score = acc * 0.8 + 0.2 * (rhythm / rows);
+          g.done = true;
+        }
+      }
+    };
+    g.up = function (p) {
+      if (!start) return;
+      var s = start; start = null;
+      if (phase !== 'shuttle') return;
+      var dx = p.x - s.x;
+      if (Math.abs(dx) < L.W * 0.28) { if (Math.abs(dx) > 10) fl.add(p.x, p.y, 'Шире — через весь зев', C.straw2); return; }
+      if ((dx > 0) !== dirRight()) { fl.add(p.x, p.y, 'Челнок идёт в другую сторону', C.straw2); return; }
+      shuttle = { t: 0, right: dx > 0 };
+      phase = 'flying'; G.sfx('swish', 0.7);
+    };
+    g.update = function (dt) {
+      time += dt; fl.update(dt);
+      if (beatT > 0) beatT = Math.max(0, beatT - dt);
+      if (shuttle) { shuttle.t += dt; if (shuttle.t > 0.28) { shuttle = null; phase = 'beat'; } }
+      var want = tread[seq[Math.min(row, rows - 1)]].l;
+      if (phase === 'treadle') g.hint = 'Ряд ' + (row + 1) + ' из ' + rows + ': нажми подножку «' + want + '».';
+      else if (phase === 'shuttle') g.hint = 'Зев открыт. Проведи челнок ' + (dirRight() ? 'слева направо' : 'справа налево') + '.';
+      else if (phase === 'beat') g.hint = 'Прибей уток бёрдом — нажми на стан.';
+    };
+    g.draw = function (c, W, H) {
+      woodBg(c, W, H);
+      /* схема заправки: ближайшие ряды */
+      var cellW = Math.min(40, (W - 40) / 8);
+      c.font = G.font(14, 700); c.textAlign = 'center';
+      for (var k = -1; k < 7; k++) {
+        var r = row + k; if (r < 0 || r >= rows) continue;
+        var x = 20 + (k + 1) * cellW, y = TOP + 6;
+        c.fillStyle = k === 0 ? C.linen : 'rgba(230,221,203,.18)';
+        G.rr(c, x, y, cellW - 4, 34, 6); c.fill();
+        c.fillStyle = red[r] ? C.madder : (k === 0 ? C.ink : C.linen2);
+        if (r < row) c.fillStyle = 'rgba(230,221,203,.4)';
+        c.fillText(tread[seq[r]].l, x + (cellW - 4) / 2, y + 23);
+        if (red[r]) { c.fillStyle = C.madder; c.fillRect(x + 4, y + 28, cellW - 12, 3); }
+      }
+      /* нити основы */
+      var fy = fell(), open = phase === 'shuttle' || phase === 'flying';
+      var bY = beatT > 0 ? lerp(fy - 6, fy - 46, 1 - Math.sin(beatT / 0.14 * Math.PI)) : fy - 46;
+      for (var i = 0; i < cfg.warp; i++) {
+        var xi = L.x0 + (i + 0.5) * L.cw, up = open && chosen >= 0 && lifted(chosen, i);
+        c.strokeStyle = up ? '#fbf6ea' : (open ? 'rgba(200,188,160,.45)' : warpCol);
+        c.lineWidth = up ? 2.2 : 1.3;
+        c.beginPath(); c.moveTo(xi, L.top); c.lineTo(xi + (up ? 0 : 0), fy); c.stroke();
+      }
+      /* навой */
+      c.fillStyle = C.wood3; G.rr(c, 10, L.top - 16, W - 20, 16, 6); c.fill();
+      /* полотно */
+      c.fillStyle = '#3a2d22'; c.fillRect(L.x0, fy, L.x1 - L.x0, L.yC - fy);
+      for (var rr = 0; rr < cloth.length; rr++) {
+        var ry = L.yC - (rr + 1) * L.rowH, row_ = cloth[rr];
+        var wc = row_.red ? C.madder : weftCol;
+        for (var j = 0; j < cfg.warp; j++) {
+          var xj = L.x0 + j * L.cw;
+          if (lifted(row_.t, j)) { c.fillStyle = warpCol; c.fillRect(xj + L.cw * 0.12, ry, L.cw * 0.76, L.rowH); }
+          else { c.fillStyle = wc; c.fillRect(xj, ry + L.rowH * 0.14, L.cw, L.rowH * 0.72); }
+        }
+      }
+      /* грудница */
+      c.fillStyle = C.wood4; G.rr(c, 10, L.yC, W - 20, 18, 6); c.fill();
+      /* бёрдо */
+      c.fillStyle = C.wood2; G.rr(c, 14, bY - 7, W - 28, 14, 4); c.fill();
+      c.fillStyle = 'rgba(244,239,228,.25)'; c.fillRect(14, bY - 2, W - 28, 2);
+      if (phase === 'beat') { c.strokeStyle = C.gold; c.lineWidth = 2; G.rr(c, 12, bY - 9, W - 24, 18, 5); c.stroke(); }
+      /* челнок */
+      var shY = fy - 22;
+      var sx;
+      if (shuttle) sx = shuttle.right ? lerp(-10, W + 10, shuttle.t / 0.28) : lerp(W + 10, -10, shuttle.t / 0.28);
+      else if (phase === 'shuttle' || phase === 'treadle') sx = dirRight() ? 30 : W - 30;
+      if (sx !== undefined) {
+        if (shuttle) { c.strokeStyle = red[row] ? C.madder : weftCol; c.lineWidth = 2; c.beginPath(); c.moveTo(shuttle.right ? 0 : W, shY); c.lineTo(sx, shY); c.stroke(); }
+        c.fillStyle = '#8c6a46'; c.beginPath(); c.ellipse(sx, shY, 24, 7, 0, 0, Math.PI * 2); c.fill();
+        c.fillStyle = red[row] ? C.madder : '#e9dfc6'; c.fillRect(sx - 9, shY - 2.5, 18, 5);
+        if (phase === 'shuttle') {
+          c.strokeStyle = 'rgba(232,194,90,.8)'; c.lineWidth = 2; c.beginPath();
+          var ax = dirRight() ? 60 : W - 60, d = dirRight() ? 1 : -1;
+          c.moveTo(ax, shY); c.lineTo(ax + d * 60, shY); c.moveTo(ax + d * 60, shY); c.lineTo(ax + d * 50, shY - 7); c.moveTo(ax + d * 60, shY); c.lineTo(ax + d * 50, shY + 7); c.stroke();
+        }
+      }
+      /* подножки */
+      var n = tread.length, w = (W - 32) / n;
+      for (var t = 0; t < n; t++) {
+        var tx = 16 + t * w, pressed = t === chosen && phase !== 'treadle';
+        var hl = phase === 'treadle';
+        c.fillStyle = pressed ? C.wood2 : C.wood3;
+        G.rr(c, tx + 3, L.ty + (pressed ? 8 : 0), w - 6, L.th - 8, 8); c.fill();
+        c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(tx + 3, L.ty + L.th - 14 + (pressed ? 8 : 0), w - 6, 6);
+        c.fillStyle = hl ? C.white : C.linen2; c.font = G.font(22, 700); c.textAlign = 'center';
+        c.fillText(tread[t].l, tx + w / 2, L.ty + L.th / 2 + (pressed ? 14 : 6));
+      }
+      fl.draw(c);
+    };
+    return g;
+  };
+})();

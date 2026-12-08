@@ -1,0 +1,639 @@
+/* Лён — интерфейс, дела и их последствия. */
+(function () {
+  var G = window.G, I = G.icon, esc = G.esc;
+  var view = 'yard';
+  function $(id) { return document.getElementById(id); }
+
+  /* ---------- Модальные окна ---------- */
+  var modalStack = [];
+  G.modal = function (html, buttons, opts) {
+    var m = $('modal');
+    var btns = (buttons || [{ label: 'Хорошо' }]).map(function (b, i) {
+      return '<button class="btn ' + (b.cls || (i === 0 ? '' : 'ghost')) + '" data-i="' + i + '">' + b.label + '</button>';
+    }).join('');
+    $('modal-body').innerHTML = html + '<div class="modal-btns">' + btns + '</div>';
+    m.hidden = false;
+    modalStack = [{ buttons: buttons || [{ label: 'Хорошо' }], dismiss: opts && opts.dismiss }];
+    $('modal-body').querySelectorAll('.modal-btns .btn').forEach(function (el) {
+      el.addEventListener('click', function () {
+        var b = modalStack[0].buttons[+el.dataset.i];
+        G.closeModal();
+        if (b.fn) b.fn();
+      });
+    });
+    var first = $('modal-body').querySelector('.btn');
+    if (first) try { first.focus({ preventScroll: true }); } catch (e) { }
+  };
+  G.closeModal = function () { $('modal').hidden = true; modalStack = []; };
+  G.modalOpen = function () { return !$('modal').hidden; };
+
+  var toastT = null;
+  G.toast = function (text) {
+    var t = $('toast');
+    t.textContent = text; t.classList.add('show');
+    clearTimeout(toastT);
+    toastT = setTimeout(function () { t.classList.remove('show'); }, 2600);
+  };
+
+  /* ---------- Общие куски разметки ---------- */
+  function resLine(k, n, q) {
+    var r = G.RES[k];
+    return '<li>' + I(r.icon) + '<span><b>' + (n > 0 ? '+' : '') + n + '</b> ' + esc(r.name.toLowerCase()) +
+      (q !== undefined ? ' <i class="q">' + G.qualityWord(q) + ' качество</i>' : '') + '</span></li>';
+  }
+  function meter(score) {
+    var p = Math.round(score * 100);
+    return '<div class="score"><div class="score-bar"><i style="width:' + p + '%"></i></div><span>Работа выполнена на ' + p + '%</span></div>';
+  }
+  function quickNote() { return '<p class="muted">Работа сделана по привычке, без старания: средний результат.</p>'; }
+
+  /* ---------- Время и сводки ---------- */
+  function afterWork(days) {
+    var ev = G.passDays(days);
+    render();
+    if (ev.length) showEvents(ev);
+    else checkFinish();
+  }
+  function showEvents(ev) {
+    var html = ev.map(function (e) {
+      return '<h2>' + esc(e.title) + '</h2>' + e.text.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('');
+    }).join('');
+    var S = G.S;
+    if (S.season === 0 && S.day === 1) html += '<p>Пора готовить пашню и семена к посеву.</p>';
+    if (S.season === 3) html += '<p class="muted">Зимой в поле работы нет — время прясть и ткать.</p>';
+    G.modal(html, [{ label: 'Дальше', fn: checkFinish }]);
+  }
+
+  /* ---------- Мини-игра или «без игры» ---------- */
+  function play(job, game, how, apply) {
+    G.MG.start(game, {
+      title: job.title, how: how,
+      onFinish: function (g) {
+        var r = apply(g.score, g);
+        G.S.played[job.id] = true;
+        G.save();
+        return r;
+      },
+      onClose: function (ok) { if (ok) afterWork(job.cost); else render(); }
+    });
+  }
+  function quick(job, apply) {
+    var r = apply(0.5, { quick: true, tears: 0, breaks: 0, errors: 0 });
+    G.save();
+    G.modal('<h2>' + esc(r.title) + '</h2>' + quickNote() + r.html, [{ label: 'Дальше', fn: function () { afterWork(job.cost); } }]);
+  }
+
+  /* ---------- Дела ---------- */
+  function retFactor(p) {
+    if (p < 0.85) return G.clamp(1 - (0.85 - p) * 1.1, 0.35, 1);
+    if (p > 1.15) return G.clamp(1 - (p - 1.15) * 1.5, 0.3, 1);
+    return 1;
+  }
+  function stlanWord(p) {
+    if (p < 0.35) return 'Стебли ещё зеленовато-жёлтые, костра держится намертво.';
+    if (p < 0.65) return 'Стебли буреют пятнами. Волокно отходит с трудом.';
+    if (p < 0.85) return 'Стебель сереет. При изломе волокно отделяется, но с кусками костры.';
+    if (p <= 1.15) return 'Стебли серебристо-серые. При изломе волокно отходит чистой лентой — пора поднимать!';
+    if (p <= 1.4) return 'Стебли темнеют, на волокне чёрные пятна. Лён перележивает — поднимай скорее.';
+    return 'Волокно гниёт и рвётся в руках. Перележал.';
+  }
+
+  var JOBS = [
+    /* ---- Поле ---- */
+    { id: 'sow', group: 'Поле', title: 'Посеять лён', icon: 'seed', cost: 1, game: true,
+      desc: function () { return 'Разбросать семя по пашне. На полосу — 2 меры семени. Ровный посев — длинный, неветвистый лён.'; },
+      avail: function (S) {
+        if (S.season !== 0) return 'Сеют только весной.';
+        if (S.field.growth >= 0 || S.field.lost) return 'В этом году уже посеяно.';
+        if (G.cnt('semya') < 2) return 'Нужно хотя бы 2 меры семени — купи на ярмарке.';
+        return null;
+      },
+      run: function (job, fast) {
+        var S = G.S, strips = Math.min(S.field.strips, Math.floor(G.cnt('semya') / 2));
+        var apply = function (score) {
+          G.take('semya', strips * 2);
+          S.field.sown = strips; S.field.sowQ = score; S.field.growth = 0;
+          G.unlock('sev');
+          return { title: 'Посеяно', html: meter(score) + '<ul class="out">' + resLine('semya', -strips * 2) + '</ul><p>Засеяно полос: ' + strips + '. ' +
+            (score > 0.75 ? 'Семя легло ровно — лён встанет густой стеной.' : score > 0.5 ? 'Где-то густо, где-то пусто, но в целом неплохо.' : 'Посев вышел неровный: в прогалах лён будет ветвиться.') + '</p>' };
+        };
+        if (fast) return quick(job, apply);
+        play(job, G.Sow({ throws: strips * 4 }),
+          '<p>У тебя ' + strips * 4 + ' горстей семени на ' + strips + ' ' + G.plural(strips, 'полосу', 'полосы', 'полос') + '. Каждое движение пальцем по пашне — один бросок горсти.</p><p>Старайся покрыть поле ровно: светлые прогалины — пусто, тёмные пятна — густо. Семя, брошенное за межу, пропадает.</p>', apply);
+      } },
+    { id: 'weed', group: 'Поле', title: 'Прополоть', icon: 'flower', cost: 1, game: true,
+      desc: function () { return 'Выдернуть сорняки, пока лён в «ёлочке». Без прополки урожай ниже.'; },
+      avail: function (S) {
+        var st = G.stage();
+        if (!st) return 'Сначала нужно посеять.';
+        if (S.field.weeded) return 'Уже прополото.';
+        if (S.field.growth < 3) return 'Лён ещё не взошёл как следует.';
+        if (S.field.growth > 7) return 'Поздно — лён уже высокий.';
+        return null;
+      },
+      run: function (job, fast) {
+        var S = G.S;
+        var apply = function (score) {
+          S.field.weeded = true; S.field.weedQ = score; G.unlock('polka');
+          return { title: 'Прополото', html: meter(score) + '<p>' + (score > 0.7 ? 'Поле чистое, ничто не глушит лён.' : 'Часть сорняков осталась, но стало легче.') + '</p>' };
+        };
+        if (fast) return quick(job, apply);
+        play(job, G.Weed(), '<p>Сорняки — широколистные кустики — появляются среди тонких «ёлочек» льна. Нажимай на них, пока они не разрослись.</p><p>Не задевай сам лён: молодые стебли легко помять.</p>', apply);
+      } },
+    { id: 'pull', group: 'Поле', title: 'Теребить лён', icon: 'sheaf', cost: 1, game: true,
+      desc: function () {
+        var st = G.stage();
+        return 'Выдернуть лён с корнем и связать в снопы.' + (st ? ' Сейчас: ' + st.name + '.' : '');
+      },
+      avail: function (S) {
+        var st = G.stage();
+        if (S.field.lost) return 'Урожай этого года пропал.';
+        if (S.field.pulled) return 'Лён уже вытереблен.';
+        if (!st) return 'Поле не засеяно.';
+        if (S.field.growth < 10) return 'Лён ещё растёт (' + st.name + '). Ждать до зелёной спелости, лучше — до ранней жёлтой.';
+        return null;
+      },
+      run: function (job, fast) {
+        var S = G.S, f = S.field, st = G.stage(), R = G.RIPE[st.key];
+        var apply = function (score) {
+          var n = Math.max(1, Math.round(f.sown * 4 * (0.6 + 0.4 * f.sowQ) * (f.weeded ? 0.9 + 0.1 * f.weedQ : 0.8) * R.yield));
+          var q = R.fiber * (0.7 + 0.3 * f.sowQ) * (0.85 + 0.15 * score);
+          G.add('syrets', n, q);
+          S.seedRate = R.seed;
+          f.pulled = true;
+          G.unlock('tereb');
+          return { title: 'Лён вытереблен', html: meter(score) + '<ul class="out">' + resLine('syrets', n, q) + '</ul><p>Теребили в фазе «' + st.name + '». ' + R.note + '</p>' };
+        };
+        if (fast) return quick(job, apply);
+        play(job, G.Pull({ stage: st.key, clusters: 12 }), '<p>Лён не жнут, а <b>теребят</b> — выдёргивают с корнем, чтобы сохранить всю длину волокна.</p><p>Коснись пучка у самой земли и резко веди пальцем вверх. Схватишь высоко — сорвёшь верхушки.</p><p>Сейчас: <b>' + st.name + '</b>. ' + R.note + '</p>', apply);
+      } },
+    { id: 'ripple', group: 'Поле', title: 'Очесать коробочки', icon: 'seed', cost: 1,
+      desc: function () { return 'Протащить снопы через гребень: семя — отдельно, соломка — отдельно.'; },
+      avail: function () { return G.cnt('syrets') ? null : 'Нет снопов льна-сырца.'; },
+      run: function (job) {
+        var S = G.S, r = G.take('syrets', G.cnt('syrets'));
+        var seeds = Math.max(1, Math.round(r.n * (S.seedRate || 0.5)));
+        G.add('solomka', r.n, r.q); G.add('semya', seeds, 0.7);
+        G.unlock('ochyos');
+        G.modal('<h2>Коробочки очёсаны</h2><ul class="out">' + resLine('solomka', r.n, r.q) + resLine('semya', seeds) + '</ul><p>Семя пойдёт на посев будущей весной — или на ярмарку.</p>',
+          [{ label: 'Дальше', fn: function () { afterWork(job.cost); } }]);
+      } },
+    /* ---- Стлище ---- */
+    { id: 'spread', group: 'Стлище', title: 'Расстелить на стлище', icon: 'straw', cost: 1,
+      desc: function () { return 'Разложить соломку тонким слоем на лугу: роса и дожди отделят волокно от древесины.'; },
+      avail: function (S) {
+        if (S.stlan) return 'На стлище уже лежит лён.';
+        if (!G.cnt('solomka')) return 'Нет льносоломки.';
+        if (S.season === 3) return 'Зимой не стелют — только весной, летом или осенью.';
+        return null;
+      },
+      run: function (job) {
+        var r = G.take('solomka', G.cnt('solomka'));
+        G.S.stlan = { n: r.n, q: r.q, prog: 0, days: 0 };
+        G.unlock('stlan');
+        G.modal('<h2>Лён на стлище</h2><p>Расстелено снопов: ' + r.n + '. Теперь — ждать. Роса и дождь ускоряют вылежку, сушь и мороз — замедляют.</p><p>Каждый день можно взять <b>пробу</b> — это ничего не стоит. Поднимай, когда стебли станут серебристо-серыми.</p>',
+          [{ label: 'Дальше', fn: function () { afterWork(job.cost); } }]);
+      } },
+    { id: 'lift', group: 'Стлище', title: 'Поднять тресту', icon: 'tresta', cost: 1,
+      desc: function (S) { return S.stlan ? 'Лежит ' + G.days(S.stlan.days) + '. Собрать и досушить в овине.' : 'Собрать вылежавшийся лён и высушить в овине.'; },
+      avail: function (S) { return S.stlan ? null : 'Стлище пустое.'; },
+      extra: function () { return { label: 'Взять пробу', fn: probe }; },
+      run: function (job) {
+        var S = G.S, s = S.stlan, rf = retFactor(s.prog);
+        var q = s.q * rf;
+        G.add('tresta', s.n, q);
+        S.stlan = null;
+        G.unlock('sushka');
+        G.modal('<h2>Треста поднята</h2><ul class="out">' + resLine('tresta', s.n, q) + '</ul><p>' + esc(stlanWord(s.prog)) + '</p><p>' +
+          (rf >= 0.98 ? 'Вылежка в самый раз.' : s.prog < 0.85 ? 'Недолежал: волокно будет трудно отделить, качество упало.' : 'Перележал: волокно ослабло.') + '</p><p class="muted">Тресту досушили в овине — теперь она звонко ломается.</p>',
+          [{ label: 'Дальше', fn: function () { afterWork(job.cost); } }]);
+      } },
+    /* ---- Обработка ---- */
+    { id: 'break', group: 'Обработка волокна', title: 'Мять', icon: 'myaty', cost: 1, game: true, quickable: true,
+      desc: function () { return 'Сломать одревесневший стебель на мялке. До 4 горстей тресты за день.'; },
+      avail: function () { return G.cnt('tresta') ? null : 'Нет тресты.'; },
+      run: function (job, fast) {
+        var n = Math.min(4, G.cnt('tresta'));
+        var apply = function (score) {
+          var r = G.take('tresta', n), q = r.q * (0.75 + 0.25 * score);
+          G.add('myaty', n, q); G.unlock('myalka');
+          return { title: 'Лён измят', html: meter(score) + '<ul class="out">' + resLine('tresta', -n) + resLine('myaty', n, q) + '</ul>' };
+        };
+        if (fast) return quick(job, apply);
+        play(job, G.Break({ count: n }), '<p>Горсть тресты движется по мялке. Тёмные полосы — коленца, где стебель ещё цел.</p><p>Нажимай в любом месте экрана в тот миг, когда коленце под верхней челюстью (в светлой полосе). Сломанная часть становится мягкой и волнистой.</p>', apply);
+      } },
+    { id: 'scutch', group: 'Обработка волокна', title: 'Трепать', icon: 'fiber', cost: 1, game: true,
+      desc: function () { return 'Выбить трепалом остатки костры. До 4 горстей за день.'; },
+      avail: function () { return G.cnt('myaty') ? null : 'Нет мятого льна.'; },
+      run: function (job, fast) {
+        var n = Math.min(4, G.cnt('myaty'));
+        var apply = function (score) {
+          var r = G.take('myaty', n), q = r.q * (0.75 + 0.25 * score);
+          G.add('trepany', n, q); G.unlock('trepalo');
+          return { title: 'Лён отрёпан', html: meter(score) + '<ul class="out">' + resLine('myaty', -n) + resLine('trepany', n, q) + '</ul>' };
+        };
+        if (fast) return quick(job, apply);
+        play(job, G.Scutch({ count: n }), '<p>Мятый лён перекинут через стойку. Тёмные крошки на нём — костра.</p><p>Проводи пальцем <b>поперёк</b> пучка — это удар трепалом. Бей туда, где темнее. Удары по уже чистому месту рвут волокно в очёс.</p>', apply);
+      } },
+    { id: 'hackle', group: 'Обработка волокна', title: 'Чесать', icon: 'kudel', cost: 1, game: true,
+      desc: function (S) { return 'Протянуть лён через гребень: длинное волокно — кудель, короткое — очёс.' + (S.tools.greben ? ' Частый гребень даёт больше кудели.' : ''); },
+      avail: function () { return G.cnt('trepany') ? null : 'Нет трёпаного льна.'; },
+      run: function (job, fast) {
+        var S = G.S, n = Math.min(4, G.cnt('trepany'));
+        var apply = function (score, g) {
+          var r = G.take('trepany', n);
+          var ratio = G.clamp(0.5 + 0.25 * score - 0.03 * (g.tears || 0) + (S.tools.greben ? 0.1 : 0), 0.35, 0.85);
+          var k = G.clamp(Math.round(n * ratio), 1, n), o = n - k;
+          var qk = G.clamp(r.q * (0.8 + 0.2 * score) + (S.tools.greben ? 0.04 : 0), 0.05, 1);
+          G.add('kudel', k, qk); if (o) G.add('ochyos', o, r.q * 0.6);
+          G.unlock('greben');
+          return { title: 'Лён вычесан', html: meter(score) + '<ul class="out">' + resLine('trepany', -n) + resLine('kudel', k, qk) + (o ? resLine('ochyos', o) : '') + '</ul>' };
+        };
+        if (fast) return quick(job, apply);
+        play(job, G.Hackle({ count: n, fine: S.tools.greben }), '<p>Веди пальцем сверху вниз — сквозь гребень, — чтобы протянуть горсть по зубьям.</p><p>Тяни <b>плавно и уверенно</b>: слишком медленно — волокно не расчёсывается, слишком резко — рвётся в очёс.</p>', apply);
+      } },
+    /* ---- Изба ---- */
+    { id: 'spin', group: 'Изба', title: 'Прясть', icon: 'yarn', cost: 1, game: true,
+      desc: function (S) { return 'Из кудели — тонкая пряжа, из очёса — толстая. За день ' + (S.tools.samopryalka ? 'три мотка (самопрялка).' : 'два мотка.'); },
+      avail: function () { return (G.cnt('kudel') || G.cnt('ochyos')) ? null : 'Нет ни кудели, ни очёса.'; },
+      run: function (job, fast) {
+        var go = function (mat) {
+          var S = G.S, wheel = S.tools.samopryalka, out = Math.min(G.cnt(mat), wheel ? 3 : 2), prod = mat === 'kudel' ? 'tonkaya' : 'tolstaya';
+          var apply = function (score) {
+            var r = G.take(mat, out), q = r.q * (0.55 + 0.45 * score) + (mat === 'kudel' ? 0.05 : 0);
+            G.add(prod, out, q);
+            S.stats.spun += out;
+            G.unlock('pryalka'); if (wheel) G.unlock('samopryalka');
+            return { title: 'Пряжа готова', html: meter(score) + '<ul class="out">' + resLine(mat, -out) + resLine(prod, out, q) + '</ul>' };
+          };
+          if (fast) return quick(job, apply);
+          play(job, G.Spin({ wheel: wheel, material: mat }),
+            '<p>Играй двумя руками. <b>Правая</b> половина экрана — ' + (wheel ? 'подножка самопрялки: нажимай её в ритм, чтобы колесо не останавливалось.' : 'веретено: проводи по ней пальцем вбок, чтобы раскрутить.') + '</p><p><b>Левая</b> половина — прядь: води пальцем вверх-вниз, вытягивая волокно из кудели.</p><p>Следи за шкалой <b>крутки</b> справа. Тянешь слишком быстро — крутки мало, нить оборвётся. Тянешь медленно, а веретено крутится — нить перекручивается. Держи метку в синей полосе.</p>', apply);
+        };
+        var hasK = G.cnt('kudel'), hasO = G.cnt('ochyos');
+        if (hasK && hasO) {
+          G.modal('<h2>Что прясть?</h2><p>Кудель — тонкая пряжа на полотно и рушники. Очёс — толстая на холст.</p>',
+            [{ label: 'Кудель (' + hasK + ')', fn: function () { go('kudel'); } }, { label: 'Очёс (' + hasO + ')', fn: function () { go('ochyos'); } }, { label: 'Отмена', cls: 'ghost' }]);
+        } else go(hasK ? 'kudel' : 'ochyos');
+      } },
+    { id: 'weave', group: 'Изба', title: 'Ткать', icon: 'holst', cost: 1, game: true,
+      desc: function (S) { return 'Холст — 3 мотка толстой. Полотно — 3 мотка тонкой.' + (S.tools.krosna4 ? ' Рушник — 2 тонкой и 1 красной.' : ''); },
+      avail: function (S) {
+        var ok = Object.keys(G.CLOTH).some(function (k) { return canWeave(k, S); });
+        return ok ? null : 'Не хватает пряжи: нужно 3 мотка одного вида.';
+      },
+      run: function (job, fast) {
+        var S = G.S;
+        var go = function (type) {
+          var cfg = G.CLOTH[type];
+          var apply = function (score) {
+            var qs = 0, ns = 0;
+            Object.keys(cfg.need).forEach(function (k) { var r = G.take(k, cfg.need[k]); qs += r.q * r.n; ns += r.n; });
+            var q = G.clamp((qs / ns) * (0.6 + 0.4 * score), 0.05, 1);
+            G.add(type, 1, q);
+            S.stats.woven++;
+            G.unlock('krosna'); G.unlock(type === 'rushnik' ? 'branoe' : 'perepletenie');
+            var used = Object.keys(cfg.need).map(function (k) { return resLine(k, -cfg.need[k]); }).join('');
+            return { title: cfg.name + ' соткан' + (type === 'polotno' ? 'о' : ''), html: meter(score) + '<ul class="out">' + used + resLine(type, 1, q) + '</ul>' };
+          };
+          if (fast) return quick(job, apply);
+          play(job, G.Weave({ type: type }),
+            '<p>' + esc(cfg.text) + '</p><p>Каждый ряд — три движения: <b>нажми подножку</b>, указанную в схеме наверху, — откроется зев; <b>проведи челнок</b> через весь стан в сторону стрелки; <b>нажми на стан</b> — бёрдо прибьёт уток.</p><p>Ошибёшься подножкой — в ткани останется изъян. Ровный ритм тоже ценится.</p>', apply);
+        };
+        var opts = Object.keys(G.CLOTH).filter(function (k) { return canWeave(k, S); });
+        if (opts.length === 1) return go(opts[0]);
+        G.modal('<h2>Что ткать?</h2>' + opts.map(function (k) { return '<p><b>' + G.CLOTH[k].name + '.</b> ' + esc(G.CLOTH[k].text) + '</p>'; }).join(''),
+          opts.map(function (k) { return { label: G.CLOTH[k].name, fn: function () { go(k); } }; }).concat([{ label: 'Отмена', cls: 'ghost' }]));
+      } },
+    { id: 'bleach', group: 'Изба', title: 'Белить полотно', icon: 'white', cost: 2,
+      desc: function () { return 'Расстелить полотно на весеннем снегу и солнце. До 2 кусков за раз, 2 дня.'; },
+      avail: function (S) {
+        if (!G.cnt('polotno')) return 'Нет полотна.';
+        if (S.season !== 3 && S.season !== 0) return 'Белят на снегу в конце зимы и весной.';
+        return null;
+      },
+      run: function (job) {
+        var r = G.take('polotno', Math.min(2, G.cnt('polotno'))), q = Math.min(1, r.q + 0.08);
+        G.add('beleno', r.n, q); G.unlock('belenie');
+        G.modal('<h2>Полотно выбелено</h2><ul class="out">' + resLine('polotno', -r.n) + resLine('beleno', r.n, q) + '</ul><p>Полотно расстилали, поливали водой и снова сушили на солнце — пока серый лён не стал белым.</p>',
+          [{ label: 'Дальше', fn: function () { afterWork(job.cost); } }]);
+      } },
+    /* ---- Дорога ---- */
+    { id: 'fair', group: 'Дорога', title: 'Поехать на ярмарку', icon: 'coin', cost: 1,
+      desc: function () { return 'Продать товар, купить семя, красную нить и снасти для хозяйства.'; },
+      avail: function () { return null; },
+      run: function (job) {
+        G.unlock('yarmarka');
+        var ev = G.passDays(job.cost);
+        view = 'fair'; render();
+        if (ev.length) showEvents(ev);
+      } },
+    { id: 'rest', group: 'Дорога', title: 'Отдохнуть', icon: 'clock', cost: 1,
+      desc: function () { return 'Пропустить день — пусть лён растёт и лежит на стлище.'; },
+      avail: function () { return null; },
+      extra: function () { return { label: 'Три дня', fn: function () { afterWork(3); } }; },
+      run: function () { afterWork(1); } }
+  ];
+
+  function canWeave(k, S) {
+    var cfg = G.CLOTH[k];
+    if (k === 'rushnik' && !S.tools.krosna4) return false;
+    return Object.keys(cfg.need).every(function (r) { return G.cnt(r) >= cfg.need[r]; });
+  }
+
+  function probe() {
+    var s = G.S.stlan;
+    if (!s) return;
+    G.modal('<h2>Проба со стлища</h2><canvas class="probe" id="probe" width="300" height="90"></canvas><p>' + esc(stlanWord(s.prog)) + '</p><p class="muted">Лежит ' + G.days(s.days) + '. Погода: ' + esc(G.WEATHER[G.S.weather].name.toLowerCase()) + '.</p>');
+    var cv = $('probe'), c = cv.getContext('2d'), p = s.prog;
+    var col = p < 0.35 ? '#b9a85a' : p < 0.65 ? '#9c8a5e' : p < 0.85 ? '#a09a86' : p <= 1.15 ? '#bdbdb6' : '#6e685c';
+    c.fillStyle = '#e6ddcb'; c.fillRect(0, 0, 300, 90);
+    c.fillStyle = col; c.fillRect(10, 38, 120, 12); c.fillRect(170, 38, 120, 12);
+    var sep = G.clamp((p - 0.4) / 0.6, 0, 1);
+    c.strokeStyle = '#d9cda8'; c.lineWidth = 1.2;
+    for (var i = 0; i < 6; i++) {
+      c.beginPath(); c.moveTo(130, 40 + i * 2);
+      c.bezierCurveTo(145, 40 + i * 2 - sep * 14 + i * sep * 5, 155, 40 + i * 2 + sep * 14 - i * sep * 5, 170, 40 + i * 2); c.stroke();
+    }
+    if (p > 1.15) { c.fillStyle = '#3c352c'; for (i = 0; i < 14; i++) c.fillRect(12 + i * 20 % 270, 40 + (i % 3) * 3, 3, 3); }
+  }
+
+  /* ---------- Экраны ---------- */
+  function header() {
+    var S = G.S, s = G.SEASONS[S.season], w = G.WEATHER[S.weather];
+    $('date').innerHTML = '<b>' + s.name + '</b> · год ' + S.year + ' · день ' + S.day + ' из ' + s.days;
+    $('weather').innerHTML = I(S.weather) + '<span>' + esc(w.name) + '</span>';
+    $('coins').innerHTML = I('coin') + '<b>' + S.coins + '</b>';
+    document.querySelectorAll('#tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === view || (view === 'fair' && b.dataset.v === 'yard')); });
+    var ob = document.querySelector('#tabs [data-v=orders] .badge');
+    var ready = S.orders.filter(canFulfil).length;
+    ob.textContent = ready || ''; ob.hidden = !ready;
+  }
+
+  function fieldLine() {
+    var S = G.S, f = S.field, st = G.stage();
+    var s = 'Полос земли: ' + f.strips + '. ';
+    if (f.lost) s += 'Урожай этого года пропал.';
+    else if (f.pulled) s += 'Лён вытереблен, на поле стоят бабки снопов.';
+    else if (st) s += 'Засеяно ' + f.sown + ', ' + st.name + ' — ' + G.days(f.growth) + ' с посева.';
+    else s += S.season === 0 ? 'Пашня готова к посеву.' : 'В этом году не сеяли.';
+    if (S.stlan) s += ' На стлище лежит ' + S.stlan.n + ' ' + G.plural(S.stlan.n, 'сноп', 'снопа', 'снопов') + ' (' + G.days(S.stlan.days) + ').';
+    return s;
+  }
+
+  function yardView() {
+    var S = G.S, groups = {}, order = [];
+    JOBS.forEach(function (j) {
+      if (!groups[j.group]) { groups[j.group] = { on: [], off: [] }; order.push(j.group); }
+      var why = j.avail(S);
+      (why ? groups[j.group].off : groups[j.group].on).push({ j: j, why: why });
+    });
+    var html = '<div class="scene"><canvas id="scene"></canvas></div><p class="fieldline">' + esc(fieldLine()) + '</p>';
+    order.forEach(function (gname) {
+      var gr = groups[gname];
+      html += '<section class="grp"><h2>' + gname + '</h2>';
+      gr.on.forEach(function (o) {
+        var j = o.j, ex = j.extra ? j.extra() : null;
+        html += '<article class="job">' + '<div class="job-ic">' + I(j.icon) + '</div><div class="job-main"><h3>' + j.title + '</h3><p>' + esc(j.desc(S)) + '</p></div>' +
+          '<div class="job-act"><button class="btn" data-job="' + j.id + '">' + (j.game ? 'Взяться' : 'Сделать') + ' <small>' + G.days(j.cost) + '</small></button>' +
+          (j.game && S.played[j.id] ? '<button class="btn ghost" data-quick="' + j.id + '">Без игры</button>' : '') +
+          (ex ? '<button class="btn ghost" data-extra="' + j.id + '">' + ex.label + '</button>' : '') + '</div></article>';
+      });
+      gr.off.forEach(function (o) {
+        html += '<article class="job off"><div class="job-ic">' + I(o.j.icon) + '</div><div class="job-main"><h3>' + o.j.title + '</h3><p>' + esc(o.why) + '</p></div></article>';
+      });
+      html += '</section>';
+    });
+    return html;
+  }
+
+  function barnView() {
+    var S = G.S;
+    var groups = [['Поле', ['semya', 'syrets', 'solomka', 'tresta']], ['Волокно', ['myaty', 'trepany', 'kudel', 'ochyos']],
+      ['Пряжа', ['tonkaya', 'tolstaya', 'krasnaya']], ['Ткани', ['holst', 'polotno', 'beleno', 'rushnik']]];
+    var html = '<h1 class="vt">Амбар</h1><p class="lead">Всё, что есть в хозяйстве. Качество переходит от этапа к этапу: хорошая треста даёт хорошую кудель, хорошая пряжа — хорошее полотно.</p>';
+    groups.forEach(function (gr) {
+      html += '<section class="grp"><h2>' + gr[0] + '</h2><ul class="inv">';
+      gr[1].forEach(function (k) {
+        var r = S.res[k], d = G.RES[k];
+        html += '<li class="' + (r.n ? '' : 'none') + '">' + I(d.icon) + '<span class="nm">' + d.name + '</span><span class="n">' + r.n + '</span>' +
+          (r.n ? '<span class="qb" title="' + G.qualityWord(r.q) + '"><i style="width:' + Math.round(r.q * 100) + '%"></i></span>' : '<span class="qb empty"></span>') + '</li>';
+      });
+      html += '</ul></section>';
+    });
+    var tools = Object.keys(G.TOOLS).filter(function (k) { return k !== 'zemlya' && S.tools[k]; });
+    html += '<section class="grp"><h2>Снасти</h2><p>Прялка с веретеном, мялка, трепало, редкий гребень, кросна на две нитченки' +
+      (tools.length ? ', а также: ' + tools.map(function (k) { return G.TOOLS[k].name.toLowerCase(); }).join(', ') : '') + '.</p></section>';
+    return html;
+  }
+
+  function canFulfil(o) { return Object.keys(o.need).every(function (k) { return G.cnt(k) >= o.need[k]; }); }
+  function ordersView() {
+    var S = G.S;
+    var html = '<h1 class="vt">Заказы</h1><p class="lead">Соседи и купцы просят товар к сроку. Заказ платит больше ярмарки.</p>';
+    if (!S.orders.length) html += '<p class="empty-note">Заказов пока нет. Новые появляются с каждым сезоном.</p>';
+    S.orders.forEach(function (o) {
+      var need = Object.keys(o.need).map(function (k) { return o.need[k] + ' — ' + G.RES[k].name.toLowerCase() + ' (есть ' + G.cnt(k) + ')'; }).join(', ');
+      var ok = canFulfil(o);
+      html += '<article class="order"><h3>' + esc(o.who) + '</h3><p class="say">«' + esc(o.text) + '»</p><p>Нужно: ' + esc(need) + '</p>' +
+        '<p class="muted">Срок — до конца: ' + G.SEASONS[o.dueSeason].name.toLowerCase() + ', год ' + o.dueYear + '. Плата: ' + G.kop(o.reward) + '.</p>' +
+        '<button class="btn" data-order="' + o.id + '"' + (ok ? '' : ' disabled') + '>Отдать</button></article>';
+    });
+    return html;
+  }
+
+  function chestView() {
+    var S = G.S, total = 0, have = 0;
+    var rows = Object.keys(G.CHEST_GOAL).map(function (k) {
+      var need = G.CHEST_GOAL[k], inn = S.chest[k] || 0;
+      total += need; have += Math.min(need, inn);
+      var cells = '';
+      for (var i = 0; i < need; i++) cells += '<i class="' + (i < inn ? 'on' : '') + '">' + I(G.RES[k].icon) + '</i>';
+      return '<li><span class="nm">' + G.RES[k].name + '</span><span class="cells">' + cells + '</span>' +
+        (inn < need ? '<button class="btn small" data-chest="' + k + '"' + (G.cnt(k) ? '' : ' disabled') + '>Положить</button>' : '<span class="ok">готово</span>') + '</li>';
+    }).join('');
+    return '<h1 class="vt">Сундук приданого</h1><div class="chest-art">' + chestSvg(have / total) + '</div>' +
+      '<p class="lead">По приданому судили о мастерстве невесты. Сложи в сундук три белёных полотна, три рушника с узором и два холста.</p><ul class="chest">' + rows + '</ul>' +
+      '<p class="muted">Собрано ' + have + ' из ' + total + '.</p>';
+  }
+  function chestSvg(p) {
+    var lid = p >= 1 ? -18 : 0;
+    return '<svg viewBox="0 0 220 120" role="img" aria-label="Сундук"><rect x="20" y="50" width="180" height="62" rx="4" fill="#6b4a30"/><rect x="20" y="50" width="180" height="62" rx="4" fill="none" stroke="#2b2019" stroke-width="2"/>' +
+      '<g transform="rotate(' + lid + ' 20 50)"><path d="M20 50 Q110 6 200 50 Z" fill="#7a5a3e" stroke="#2b2019" stroke-width="2"/></g>' +
+      '<rect x="20" y="58" width="180" height="6" fill="#a8231d"/><rect x="20" y="96" width="180" height="6" fill="#a8231d"/>' +
+      '<rect x="100" y="68" width="20" height="22" rx="2" fill="#c9a24a"/>' +
+      (p >= 1 ? '<rect x="34" y="40" width="152" height="10" rx="3" fill="#efe9dc"/><rect x="34" y="44" width="152" height="3" fill="#a8231d"/>' : '') + '</svg>';
+  }
+
+  function bookView() {
+    var S = G.S, n = G.BOOK.filter(function (b) { return S.book[b.id]; }).length;
+    var html = '<h1 class="vt">Летопись льна</h1><p class="lead">Записи открываются, когда проходишь этапы льняного дела. Открыто ' + n + ' из ' + G.BOOK.length + '.</p>';
+    G.BOOK.forEach(function (b) {
+      if (S.book[b.id]) html += '<details class="entry"><summary>' + esc(b.title) + '</summary><p>' + esc(b.text) + '</p></details>';
+      else html += '<div class="entry locked">Запись ещё не открыта</div>';
+    });
+    return html;
+  }
+
+  function fairView() {
+    var S = G.S;
+    var html = '<div class="fair-head"><h1 class="vt">Ярмарка</h1><button class="btn ghost" data-go="yard">Домой</button></div><p class="lead">Цена зависит от качества товара.</p><section class="grp"><h2>Продать</h2><ul class="trade">';
+    var any = false;
+    G.RES_ORDER.forEach(function (k) {
+      var r = S.res[k]; if (!r.n) return; any = true;
+      var p = G.priceOf(k);
+      html += '<li>' + I(G.RES[k].icon) + '<span class="nm">' + G.RES[k].name + ' <i>' + r.n + ' шт., ' + G.qualityWord(r.q) + '</i></span><span class="pr">' + p + ' коп.</span>' +
+        '<button class="btn small" data-sell="' + k + '">Продать</button>' + (r.n > 1 ? '<button class="btn small ghost" data-sellall="' + k + '">Все</button>' : '') + '</li>';
+    });
+    if (!any) html += '<li class="empty-note">Продать пока нечего.</li>';
+    html += '</ul></section><section class="grp"><h2>Купить</h2><ul class="trade">';
+    ['semya', 'krasnaya'].forEach(function (k) {
+      var p = G.RES[k].buy;
+      html += '<li>' + I(G.RES[k].icon) + '<span class="nm">' + G.RES[k].name + ' <i>' + (k === 'semya' ? '1 мера' : '1 моток') + '</i></span><span class="pr">' + p + ' коп.</span><button class="btn small" data-buy="' + k + '"' + (S.coins >= p ? '' : ' disabled') + '>Купить</button></li>';
+    });
+    html += '</ul></section><section class="grp"><h2>Для хозяйства</h2>';
+    Object.keys(G.TOOLS).forEach(function (k) {
+      var t = G.TOOLS[k], price = k === 'zemlya' ? t.price + 25 * S.landBought : t.price;
+      var owned = k !== 'zemlya' && S.tools[k];
+      html += '<article class="job tool"><div class="job-main"><h3>' + t.name + '</h3><p>' + esc(t.text) + '</p></div><div class="job-act">' +
+        (owned ? '<span class="ok">есть</span>' : '<button class="btn" data-tool="' + k + '"' + (S.coins >= price ? '' : ' disabled') + '>' + price + ' коп.</button>') + '</div></article>';
+    });
+    html += '</section>';
+    return html;
+  }
+
+  function render() {
+    header();
+    var v = $('view'), S = G.S;
+    var html = view === 'yard' ? yardView() : view === 'barn' ? barnView() : view === 'orders' ? ordersView() : view === 'chest' ? chestView() : view === 'book' ? bookView() : fairView();
+    v.innerHTML = html;
+    if (view === 'yard') { var cv = $('scene'); if (cv) G.drawScene(cv); }
+    v.dataset.view = view;
+  }
+  G.render = render;
+
+  function go(v) { view = v; render(); $('view').scrollTop = 0; window.scrollTo(0, 0); }
+
+  /* ---------- Клики ---------- */
+  function onClick(e) {
+    var b = e.target.closest('button');
+    if (!b || b.disabled) return;
+    var S = G.S, d = b.dataset;
+    G.audio();
+    if (d.v) { go(d.v); return; }
+    if (d.go) { go(d.go); return; }
+    if (d.job || d.quick) {
+      var job = JOBS.filter(function (j) { return j.id === (d.job || d.quick); })[0];
+      if (job && !job.avail(S)) job.run(job, !!d.quick);
+      return;
+    }
+    if (d.extra) { var jx = JOBS.filter(function (j) { return j.id === d.extra; })[0]; jx.extra().fn(); return; }
+    if (d.sell || d.sellall) {
+      var k = d.sell || d.sellall, n = d.sellall ? G.cnt(k) : 1, p = G.priceOf(k);
+      G.take(k, n); S.coins += p * n; S.stats.sold += n;
+      G.sfx('coin'); G.toast('Продано: ' + G.RES[k].name.toLowerCase() + ' × ' + n + ' — ' + G.kop(p * n));
+      G.save(); render(); return;
+    }
+    if (d.buy) {
+      var bp = G.RES[d.buy].buy;
+      if (S.coins >= bp) { S.coins -= bp; G.add(d.buy, 1, d.buy === 'semya' ? 0.75 : 0.8); G.sfx('coin'); G.save(); render(); }
+      return;
+    }
+    if (d.tool) {
+      var t = G.TOOLS[d.tool], price = d.tool === 'zemlya' ? t.price + 25 * S.landBought : t.price;
+      if (S.coins < price) return;
+      S.coins -= price;
+      if (d.tool === 'zemlya') { S.field.strips++; S.landBought++; }
+      else S.tools[d.tool] = true;
+      if (d.tool === 'samopryalka') G.unlock('samopryalka');
+      G.sfx('coin'); G.toast('Куплено: ' + t.name.toLowerCase());
+      G.save(); render(); return;
+    }
+    if (d.order) {
+      var o = S.orders.filter(function (x) { return x.id === +d.order; })[0];
+      if (!o || !canFulfil(o)) return;
+      Object.keys(o.need).forEach(function (r) { G.take(r, o.need[r]); });
+      S.coins += o.reward; S.stats.orders++;
+      S.orders = S.orders.filter(function (x) { return x !== o; });
+      G.sfx('coin'); G.toast(o.who + ' благодарит. Получено ' + G.kop(o.reward) + '.');
+      G.save(); render(); return;
+    }
+    if (d.chest) {
+      var ck = d.chest;
+      if (G.cnt(ck) && (S.chest[ck] || 0) < G.CHEST_GOAL[ck]) {
+        G.take(ck, 1); S.chest[ck] = (S.chest[ck] || 0) + 1;
+        G.unlock('pridanoe'); G.sfx('good'); G.save(); render(); checkFinish();
+      }
+      return;
+    }
+  }
+
+  function checkFinish() {
+    var S = G.S;
+    if (S.finished) return;
+    var done = Object.keys(G.CHEST_GOAL).every(function (k) { return (S.chest[k] || 0) >= G.CHEST_GOAL[k]; });
+    if (!done) return;
+    S.finished = true; G.save();
+    G.modal('<h2>Сундук полон</h2><p>Три белёных полотна, три рушника с ромбами, два крепких холста — всё твоими руками, от семени до последнего ряда.</p>' +
+      '<p>На это ушло ' + (S.year > 1 ? S.year + ' ' + G.plural(S.year, 'год', 'года', 'лет') : 'меньше года') + '. Соткано кусков: ' + S.stats.woven + ', напрядено мотков: ' + S.stats.spun + ', выполнено заказов: ' + S.stats.orders + '.</p>' +
+      '<p>В деревне теперь говорят: вот мастерица. Хозяйство твоё — можно продолжать.</p>', [{ label: 'Продолжить' }]);
+  }
+
+  function menu() {
+    var S = G.S;
+    G.modal('<h2>Меню</h2><p>Игра сохраняется сама после каждого дела.</p>', [
+      { label: S.sound ? 'Выключить звук' : 'Включить звук', fn: function () { S.sound = !S.sound; G.save(); G.toast(S.sound ? 'Звук включён' : 'Звук выключен'); } },
+      { label: 'Как играть', cls: 'ghost', fn: intro },
+      { label: 'Начать заново', cls: 'ghost danger', fn: function () {
+        G.modal('<h2>Начать заново?</h2><p>Всё хозяйство, сундук и летопись будут потеряны.</p>', [
+          { label: 'Да, заново', cls: 'danger', fn: function () { G.resetSave(); G.save(); view = 'yard'; render(); intro(); } },
+          { label: 'Отмена', cls: 'ghost' }]);
+      } },
+      { label: 'Закрыть', cls: 'ghost' }
+    ]);
+  }
+
+  function intro() {
+    G.modal('<h2>Лён</h2><p>Северная деревня. У тебя две полосы земли, мешочек льняного семени, бабушкина прялка и старые кросна.</p>' +
+      '<p>Пройди весь путь льна: <b>посей</b>, <b>прополи</b>, <b>вытереби</b> с корнем, <b>расстели</b> на росе, <b>помни</b>, <b>отрепли</b>, <b>вычеши</b>, <b>спряди</b> и <b>сотки</b>.</p>' +
+      '<p>Каждое дело отнимает день, а в сезоне дней немного. Лён не ждёт: поздно вытеребишь — волокно огрубеет, передержишь на стлище — сгниёт.</p>' +
+      '<p>Цель — собрать <b>приданое</b>: три белёных полотна, три рушника с узором и два холста. Продавай лишнее на ярмарке, бери заказы, покупай самопрялку и кросна побольше.</p>',
+      [{ label: 'Начать' }]);
+  }
+
+  /* ---------- Кнопка «Назад» Android и пауза ---------- */
+  G.onBack = function () {
+    if (G.modalOpen()) { G.closeModal(); return true; }
+    if (G.MG.active()) { askAbort(); return true; }
+    if (view !== 'yard') { go('yard'); return true; }
+    return false;
+  };
+  G.onPause = function () { G.save(); };
+  function askAbort() {
+    if (!$('mg-result').hidden) { G.MG.closeResult(); return; }
+    G.modal('<h2>Бросить работу?</h2><p>День не потратится, материалы останутся в амбаре.</p>', [
+      { label: 'Бросить', fn: function () { G.MG.abort(); } }, { label: 'Продолжить', cls: 'ghost' }]);
+  }
+
+  /* ---------- Старт ---------- */
+  G.boot = function () {
+    var saved = G.load();
+    if (saved) G.S = saved;
+    else { G.S = G.newState(); G.initYearOrders(); G.save(); }
+    document.body.addEventListener('click', onClick);
+    $('menu').addEventListener('click', menu);
+    $('mg-close').addEventListener('click', askAbort);
+    $('mg-start').addEventListener('click', function () { G.MG.begin(); });
+    $('mg-done').addEventListener('click', function () { G.MG.closeResult(); });
+    G.MG.bindInput();
+    var rt = null;
+    window.addEventListener('resize', function () {
+      clearTimeout(rt);
+      rt = setTimeout(function () { if (G.MG.active()) G.MG.resize(); else if (view === 'yard') { var cv = $('scene'); if (cv) G.drawScene(cv); } }, 120);
+    });
+    document.addEventListener('visibilitychange', function () { if (document.hidden) G.save(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') G.onBack(); });
+    render();
+    if (!saved) intro();
+  };
+})();
