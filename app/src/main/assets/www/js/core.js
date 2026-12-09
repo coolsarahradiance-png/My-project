@@ -56,7 +56,7 @@
       patterns: { romb: true, elka: true }, custom: [], album: {}, seedHarvest: 0, stitched: {},
       boards: {}, museum: {}, market: null, grunya: null,
       book: { len: true },
-      played: {},
+      played: {}, exp: {},
       weather: 'dew',
       sound: true,
       finished: false,
@@ -80,6 +80,12 @@
     }
     /* дополняем недостающие поля, если сохранение старше кода */
     G.migrateFamily(s);
+    /* мастерство для старых сохранений: по тому, что уже наработано */
+    if (!s.exp) {
+      var m = s.museum || {}, st = s.stats || {};
+      s.exp = { spin: Math.round((st.spun || 0) / 2), weave: st.woven || 0, embroider: (m.rubaha || {}).n || 0, lace: (m.kruzhevo || {}).n || 0, print: (m.nabojka || {}).n || 0 };
+      Object.keys(s.played || {}).forEach(function (k) { if (s.exp[k] === undefined) s.exp[k] = 3; });
+    }
     var base = G.newState();
     Object.keys(base).forEach(function (k) { if (s[k] === undefined) s[k] = base[k]; });
     G.RES_ORDER.forEach(function (k) { if (!s.res[k]) s.res[k] = { n: 0, q: 0.6 }; });

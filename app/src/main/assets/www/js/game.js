@@ -45,7 +45,26 @@
     var p = Math.round(score * 100);
     return '<div class="score"><div class="score-bar"><i style="width:' + p + '%"></i></div><span>Работа выполнена на ' + p + '%</span></div>';
   }
-  function quickNote() { return '<p class="muted">Работа сделана по привычке, без старания: средний результат.</p>'; }
+  /* Мастерство: чем больше раз сделано дело (в игре или без), тем лучше оно выходит «без игры».
+     Новичок — средне (50%), мастерица — хорошо (~80%), с шестидесяти раз — идеально (100%). */
+  G.MASTERY = [
+    { from: 0, word: 'новичок', say: 'Работа сделана по привычке, без особого умения: средний результат.' },
+    { from: 8, word: 'умелая', say: 'Руки уже привыкли к делу: вышло лучше среднего.' },
+    { from: 20, word: 'мастерица', say: 'Работа спорится сама: хорошее качество, почти не глядя.' },
+    { from: 35, word: 'большая мастерица', say: 'Мастерство в руках: работа вышла отменной.' },
+    { from: 60, word: 'профессионал', say: 'Ты делала это столько раз, что работаешь безупречно и без игры.' }
+  ];
+  G.mastery = function (id) {
+    var n = (G.S.exp && G.S.exp[id]) || 0, lv = G.MASTERY[0];
+    G.MASTERY.forEach(function (m) { if (n >= m.from) lv = m; });
+    var q = n >= 60 ? 1 : 0.5 + 0.47 * (1 - Math.exp(-n / 22));
+    var next = G.MASTERY.filter(function (m) { return m.from > n; })[0];
+    return { n: n, q: q, word: lv.word, say: lv.say, next: next };
+  };
+  function addExp(id) { var S = G.S; S.exp = S.exp || {}; S.exp[id] = (S.exp[id] || 0) + 1; }
+  function quickNote(m) {
+    return '<p class="muted">' + esc(m.say) + ' Сделано раз: ' + m.n + ' — ' + esc(m.word) + (m.next ? '; ещё ' + (m.next.from - m.n) + ' — и будешь «' + esc(m.next.word) + '»' : '') + '.</p>';
+  }
 
   /* ---------- Время и сводки ---------- */
   function afterWork(days) {
@@ -73,7 +92,7 @@
         var r = apply(g.score * pn.mult, g);
         if (pn.note) r.html += pn.note;
         G.noteWork(job.id);
-        G.S.played[job.id] = true;
+        G.S.played[job.id] = true; addExp(job.id);
         G.save();
         return r;
       },
@@ -82,12 +101,13 @@
   }
   function quick(job, apply) {
     if (HELPER) { HELPER = false; return helperRun(job, apply); }
-    var pn = G.workPenalty(job.id);
-    var r = apply(0.5 * pn.mult, { quick: true, tears: 0, breaks: 0, errors: 0 });
+    var pn = G.workPenalty(job.id), m = G.mastery(job.id);
+    var base = m.q >= 1 ? 1 : G.clamp(m.q + G.rand(-0.02, 0.02), 0, 1);
+    var r = apply(base * pn.mult, { quick: true, tears: 0, breaks: 0, errors: 0 });
     if (pn.note) r.html += pn.note;
-    G.noteWork(job.id);
+    G.noteWork(job.id); addExp(job.id);
     G.save();
-    G.modal('<h2>' + esc(r.title) + '</h2>' + quickNote() + r.html, [{ label: 'Дальше', fn: function () { afterWork(job.cost); } }]);
+    G.modal('<h2>' + esc(r.title) + '</h2>' + quickNote(m) + r.html, [{ label: 'Дальше', fn: function () { afterWork(job.cost); } }]);
   }
 
   /* дело без мини-игры: итог и потраченный день (или работа Груни) */
@@ -1029,7 +1049,7 @@
         var j = o.j, ex = j.extra ? j.extra() : null;
         html += '<article class="job">' + '<div class="job-ic">' + I(j.icon) + '</div><div class="job-main"><h3>' + j.title + '</h3><p>' + esc(j.desc(S)) + '</p></div>' +
           '<div class="job-act"><button class="btn" data-job="' + j.id + '">' + (j.free ? 'Открыть' : (j.game ? 'Взяться' : 'Сделать') + ' <small>' + G.days(j.cost) + '</small>') + '</button>' +
-          (j.game && S.played[j.id] ? '<button class="btn ghost" data-quick="' + j.id + '">Без игры</button>' : '') +
+          (j.game && S.played[j.id] ? '<button class="btn ghost" data-quick="' + j.id + '">Без игры <small>' + Math.round(G.mastery(j.id).q * 100) + '%</small></button>' : '') +
           (ex ? '<button class="btn ghost" data-extra="' + j.id + '">' + ex.label + '</button>' : '') + '</div></article>';
       });
       gr.off.forEach(function (o) {
