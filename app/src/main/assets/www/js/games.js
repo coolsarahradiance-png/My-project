@@ -30,13 +30,16 @@
   /* ================= ПОСЕВ ================= */
   G.Sow = function (opts) {
     var g = { done: false, score: 0, hint: '' };
-    var cols = 6, rows = 9, throws = opts.throws, thrown = 0;
+    /* сеют, пока не прокрасится вся пашня, но не больше MAX взмахов */
+    var cols = 6, rows = 9, MAX = opts.max || 10, throws = MAX, thrown = 0, COVER = 0.45, finished = false;
+    var PER_THROW = cols * rows / 4.5; /* семени в одной горсти — примерно на пятую часть поля */
     var dens = []; for (var i = 0; i < cols * rows; i++) dens.push(0);
     var dots = [], flying = [], path = null, trail = [], f = {};
     var fl = new G.Floaters();
 
     g.layout = function (W, H) { f = { x: 14, y: TOP + 8, w: W - 28, h: H - TOP - BOT - 16 }; };
-    g.progress = function () { return thrown / throws; };
+    function uncovered() { return dens.filter(function (d) { return d < COVER; }).length; }
+    g.progress = function () { return finished ? 1 : 1 - uncovered() / dens.length; };
     g.down = function (p) { path = [p]; };
     g.move = function (p) {
       if (!path) return;
@@ -44,7 +47,7 @@
       if (Math.hypot(p.x - l.x, p.y - l.y) > 5) path.push(p);
     };
     g.up = function () {
-      if (!path || thrown >= throws) { path = null; return; }
+      if (!path || finished) { path = null; return; }
       var pts = path; path = null;
       var L = 0;
       for (var i = 1; i < pts.length; i++) L += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
@@ -61,7 +64,7 @@
           samples.push({ x: lerp(pts[i - 1].x, pts[i].x, t), y: lerp(pts[i - 1].y, pts[i].y, t) });
         }
       }
-      var per = (cols * rows) / throws / samples.length;
+      var per = PER_THROW / samples.length;
       samples.forEach(function (s) {
         var u = (s.x - f.x) / f.w * cols, v = (s.y - f.y) / f.h * rows;
         var ws = [], sum = 0;
@@ -80,10 +83,16 @@
       trail = pts.map(function (p) { return { x: p.x, y: p.y }; }); trail.life = 0.5;
       thrown++;
       G.sfx('swish', 0.6);
-      if (thrown >= throws) {
-        var dev = 0; dens.forEach(function (d) { dev += Math.abs(d - 1); });
+      var left = uncovered();
+      if (left === 0 || thrown >= throws) {
+        finished = true;
+        /* ровность — по отклонению от средней густоты; непрокрашенные клетки — прогалы */
+        var mean = dens.reduce(function (a, d) { return a + d; }, 0) / dens.length, dev = 0;
+        dens.forEach(function (d) { dev += Math.abs(d / mean - 1); });
         dev /= dens.length;
-        g.score = G.clamp(1 - dev * 0.85, 0, 1);
+        var cover = 1 - left / dens.length;
+        g.score = G.clamp((1 - dev * 0.65) * Math.pow(cover, 1.5), 0, 1);
+        fl.add(f.x + f.w / 2, f.y + f.h / 2, left ? 'Горсти кончились — прогалы остались' : 'Вся пашня засеяна!', left ? C.straw2 : C.white);
       }
     };
     g.update = function (dt) {
@@ -97,17 +106,24 @@
           flying.splice(i, 1);
         }
       }
-      g.hint = thrown >= throws ? 'Посев окончен — заборониваем.' : 'Осталось горстей: ' + (throws - thrown) + '. Веди пальцем по пашне широким взмахом.';
-      if (thrown >= throws && !flying.length) g.done = true;
+      g.hint = finished ? 'Посев окончен — заборониваем.' : 'Не засеяно клеток: ' + uncovered() + '. Осталось взмахов: ' + (throws - thrown) + '. Веди пальцем по тёмным клеткам с пунктиром.';
+      if (finished && !flying.length) g.done = true;
     };
     g.draw = function (c, W, H) {
       c.fillStyle = '#5f7a3a'; c.fillRect(0, 0, W, H);
       soilBg(c, f.x, f.y, f.w, f.h);
       var cw = f.w / cols, ch = f.h / rows;
-      if (thrown > 0) for (var r = 0; r < rows; r++) for (var k = 0; k < cols; k++) {
-        var d = dens[r * cols + k];
-        if (d < 0.45) { c.fillStyle = 'rgba(240,225,190,' + (0.16 - d * 0.25) + ')'; c.fillRect(f.x + k * cw, f.y + r * ch, cw, ch); }
-        else if (d > 1.6) { c.fillStyle = 'rgba(20,10,5,' + Math.min(0.3, (d - 1.6) * 0.3) + ')'; c.fillRect(f.x + k * cw, f.y + r * ch, cw, ch); }
+      /* клетки: светлые — ещё пустые, прокрашенные — засеяны, тёмные — пересев */
+      for (var r = 0; r < rows; r++) for (var k = 0; k < cols; k++) {
+        var d = dens[r * cols + k], x = f.x + k * cw, y = f.y + r * ch;
+        if (d < COVER) {
+          c.fillStyle = 'rgba(30,20,10,' + (0.32 - d / COVER * 0.12) + ')'; c.fillRect(x + 1, y + 1, cw - 2, ch - 2);
+          c.strokeStyle = 'rgba(255,248,230,.6)'; c.lineWidth = 1.5; c.setLineDash([5, 4]); c.strokeRect(x + 4, y + 4, cw - 8, ch - 8); c.setLineDash([]);
+        } else if (d > 1.8) {
+          c.fillStyle = 'rgba(150,70,30,' + Math.min(0.5, 0.25 + (d - 1.8) * 0.2) + ')'; c.fillRect(x + 1, y + 1, cw - 2, ch - 2);
+        } else {
+          c.fillStyle = 'rgba(214,180,104,' + (0.22 + Math.min(1, (d - COVER) / 0.8) * 0.16) + ')'; c.fillRect(x + 1, y + 1, cw - 2, ch - 2);
+        }
       }
       c.fillStyle = '#d8b878';
       dots.forEach(function (d) {
@@ -128,7 +144,7 @@
       }
       /* лукошко с горстями */
       c.font = G.font(14, 700); c.textAlign = 'right'; c.fillStyle = C.white;
-      c.fillText('горстей: ' + (throws - thrown), W - 20, H - BOT - 18);
+      c.fillText('взмахов: ' + (throws - thrown) + ' · пустых клеток: ' + uncovered(), W - 20, H - BOT - 18);
       fl.draw(c);
     };
     return g;
