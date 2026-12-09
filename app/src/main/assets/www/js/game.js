@@ -84,6 +84,12 @@
   }
 
   /* ---------- Дела ---------- */
+  /* «сам-пят»: во сколько раз собрано больше, чем посеяно */
+  function samWord(x) {
+    var n = Math.round(x);
+    if (n <= 1) return 'едва вернули посеянное';
+    return 'сам-' + ({ 2: 'друг', 3: 'третей', 4: 'четверт', 5: 'пят', 6: 'шост' }[n] || n);
+  }
   function retFactor(p) {
     if (p < 0.85) return G.clamp(1 - (0.85 - p) * 1.1, 0.35, 1);
     if (p > 1.15) return G.clamp(1 - (p - 1.15) * 1.5, 0.3, 1);
@@ -159,10 +165,13 @@
           var n = Math.max(1, Math.round(f.sown * 4 * (0.6 + 0.4 * f.sowQ) * (f.weeded ? 0.9 + 0.1 * f.weedQ : 0.8) * R.yield));
           var q = R.fiber * (0.7 + 0.3 * f.sowQ) * (0.85 + 0.15 * score);
           G.add('syrets', n, q);
-          S.seedRate = R.seed;
+          var sm = R.seed * (0.8 + 0.2 * f.sowQ) * (f.weeded ? 0.92 + 0.08 * f.weedQ : 0.8) * (0.9 + 0.1 * score);
+          var seeds = Math.max(1, Math.round(f.sown * 2 * sm));
+          S.seedHarvest = (S.seedHarvest || 0) + seeds; S.seedSam = sm;
           f.pulled = true;
-          G.unlock('tereb');
-          return { title: 'Лён вытереблен', html: meter(score) + '<ul class="out">' + resLine('syrets', n, q) + '</ul><p>Теребили в фазе «' + st.name + '». ' + R.note + '</p>' };
+          G.unlock('tereb'); G.unlock('urozhay');
+          return { title: 'Лён вытереблен', html: meter(score) + '<ul class="out">' + resLine('syrets', n, q) + '</ul><p>Теребили в фазе «' + st.name + '». ' + R.note + '</p>' +
+            '<p>В коробочках около ' + seeds + ' ' + G.plural(seeds, 'меры', 'мер', 'мер') + ' семени: посеяно ' + f.sown * 2 + ', урожай ' + samWord(sm) + '. Семя получишь, когда очешешь коробочки.</p>' };
         };
         if (fast) return quick(job, apply);
         play(job, G.Pull({ stage: st.key, clusters: 12 }), '<p>Лён не жнут, а <b>теребят</b> — выдёргивают с корнем, чтобы сохранить всю длину волокна.</p><p>Коснись пучка у самой земли и резко веди пальцем вверх. Схватишь высоко — сорвёшь верхушки.</p><p>Сейчас: <b>' + st.name + '</b>. ' + R.note + '</p>', apply);
@@ -172,10 +181,11 @@
       avail: function () { return G.cnt('syrets') ? null : 'Нет снопов льна-сырца.'; },
       run: function (job) {
         var S = G.S, r = G.take('syrets', G.cnt('syrets'));
-        var seeds = Math.max(1, Math.round(r.n * (S.seedRate || 0.5)));
+        var seeds = S.seedHarvest > 0 ? S.seedHarvest : Math.max(1, Math.round(r.n * (S.seedRate || 0.5) * 2));
+        S.seedHarvest = 0;
         G.add('solomka', r.n, r.q); G.add('semya', seeds, 0.7);
         G.unlock('ochyos');
-        G.modal('<h2>Коробочки очёсаны</h2><ul class="out">' + resLine('solomka', r.n, r.q) + resLine('semya', seeds) + '</ul><p>Семя пойдёт на посев будущей весной — или на ярмарку.</p>',
+        G.modal('<h2>Коробочки очёсаны</h2><ul class="out">' + resLine('solomka', r.n, r.q) + resLine('semya', seeds) + '</ul><p>' + (S.seedSam ? 'Урожай семени — ' + samWord(S.seedSam) + '. ' : '') + 'Отложи на посев будущей весной по 2 меры на полосу; остальное — на масло или на ярмарку.</p>',
           [{ label: 'Дальше', fn: function () { afterWork(job.cost); } }]);
       } },
     /* ---- Стлище ---- */
@@ -321,38 +331,80 @@
           opts.map(function (k) { return { label: G.CLOTH[k].name, fn: function () { pick(k); } }; }).concat([{ label: 'Отмена', cls: 'ghost' }]));
       } },
     { id: 'dye', group: 'Изба', title: 'Красить пряжу', icon: 'pot', cost: 1, game: true,
-      desc: function () { return 'Сварить отвар и окрасить до трёх мотков тонкой пряжи. С квасцами цвет прочнее.'; },
+      desc: function () { return 'Окрасить до трёх мотков тонкой пряжи — или перекрасить цветную: жёлтую в индиго — выйдет зелёная, синюю в марене — лиловая, жёлтую в марене — рыжая. С квасцами цвет прочнее.'; },
       avail: function () {
-        if (!G.cnt('tonkaya')) return 'Нужна тонкая пряжа.';
         if (!Object.keys(G.DYES).some(function (k) { return G.cnt(k); })) return 'Нет красильного сырья: собери его или купи на ярмарке.';
+        if (!dyeBases().length) return 'Нужна тонкая пряжа (или цветная нить, которую можно перекрасить этой краской).';
         return null;
       },
       run: function (job, fast) {
-        var go = function (dk) {
-          var dye = G.DYES[dk], n = Math.min(3, G.cnt('tonkaya')), mord = G.cnt('kvastsy') > 0;
+        var go = function (dk, base) {
+          var dye = G.DYES[dk], over = base !== 'tonkaya', out = over ? G.MIX[base][dk] : dye.yarn;
+          var n = Math.min(3, G.cnt(base)), mord = G.cnt('kvastsy') > 0;
           var apply = function (score) {
             G.take(dk, 1); if (mord) G.take('kvastsy', 1);
-            var r = G.take('tonkaya', n), q = G.clamp(r.q * (0.6 + 0.4 * score) * (mord ? 1 : 0.85) + 0.04, 0.05, 1);
-            G.add(dye.yarn, n, q);
-            G.unlock('kraski'); if (mord) G.unlock('protrava');
-            return { title: 'Пряжа окрашена', html: meter(score) + '<ul class="out">' + resLine('tonkaya', -n) + resLine(dk, -1) + (mord ? resLine('kvastsy', -1) : '') + resLine(dye.yarn, n, q) + '</ul>' +
+            var r = G.take(base, n), q = G.clamp(r.q * (0.6 + 0.4 * score) * (mord ? 1 : 0.85) + 0.04, 0.05, 1);
+            G.add(out, n, q);
+            G.unlock('kraski'); if (mord) G.unlock('protrava'); if (over) G.unlock('smeshenie');
+            return { title: over ? 'Пряжа перекрашена' : 'Пряжа окрашена', html: meter(score) + '<ul class="out">' + resLine(base, -n) + resLine(dk, -1) + (mord ? resLine('kvastsy', -1) : '') + resLine(out, n, q) + '</ul>' +
               (mord ? '' : '<p class="muted">Без квасцов цвет вышел нестойким — качество ниже. Квасцы продают на ярмарке.</p>') };
           };
           if (fast) return quick(job, apply);
-          play(job, G.Dye({ yarn: dye.yarn, speed: dye.speed, count: n, mordant: mord }),
-            '<p>Красим ' + n + ' ' + G.plural(n, 'моток', 'мотка', 'мотков') + ' ' + esc(dye.by) + (mord ? ', с квасцами' : ', без протравы') + '.</p>' +
+          play(job, G.Dye({ yarn: out, speed: dye.speed * (over ? 1.3 : 1), count: n, mordant: mord, base: over ? G.RES[base].dyed : null, bath: G.RES[dye.yarn].dyed }),
+            (over ? '<p>Перекрашиваем ' + n + ' ' + G.plural(n, 'моток', 'мотка', 'мотков') + ': ' + esc(G.RES[base].name.toLowerCase()) + ' + ' + esc(G.RES[dk].name.toLowerCase()) + ' → <b>' + esc(G.RES[out].name.toLowerCase()) + '</b>' + (mord ? ', с квасцами' : ', без протравы') + '.</p><p class="muted">Образец справа вверху — какой цвет нужен. Второй отвар ложится поверх первого, так что не передержи.</p>'
+              : '<p>Красим ' + n + ' ' + G.plural(n, 'моток', 'мотка', 'мотков') + ' ' + esc(dye.by) + (mord ? ', с квасцами' : ', без протравы') + '.</p>') +
             '<p><b>Держи жар</b> в синей полосе кнопкой «Подкинуть дров»: холодный отвар не красит, кипящий портит нить.</p><p><b>Помешивай</b> — води пальцем по котлу, иначе пряжа прокрасится пятнами.</p><p>Когда цвет мотков сравняется с <b>образцом</b> справа вверху — жми «Вынуть пряжу». Передержишь — выйдет темнее.</p>', apply);
         };
-        var have = Object.keys(G.DYES).filter(function (k) { return G.cnt(k); });
-        if (have.length === 1) return go(have[0]);
-        G.modal('<h2>Чем красить?</h2><p>Каждая краска даёт свой цвет.</p>',
-          have.map(function (k) { return { label: G.RES[k].name + ' → ' + G.RES[G.DYES[k].yarn].name.toLowerCase(), fn: function () { go(k); } }; }).concat([{ label: 'Отмена', cls: 'ghost' }]));
+        var pickBase = function (dk) {
+          var bases = dyeBases(dk);
+          if (bases.length === 1) return go(dk, bases[0]);
+          G.modal('<h2>Что класть в котёл?</h2><p>Белая пряжа возьмёт чистый цвет краски. Уже окрашенная — смешает два цвета.</p>',
+            bases.map(function (b) {
+              var out = b === 'tonkaya' ? G.DYES[dk].yarn : G.MIX[b][dk];
+              return { label: G.RES[b].name.replace(' нить', '').replace('Пряжа тонкая', 'Белая пряжа') + ' (' + G.cnt(b) + ') → ' + G.RES[out].name.toLowerCase(), fn: function () { go(dk, b); } };
+            }).concat([{ label: 'Отмена', cls: 'ghost' }]));
+        };
+        var have = Object.keys(G.DYES).filter(function (k) { return G.cnt(k) && dyeBases(k).length; });
+        if (have.length === 1) return pickBase(have[0]);
+        G.modal('<h2>Чем красить?</h2><p>Каждая краска даёт свой цвет, а поверх другой краски — новый.</p>',
+          have.map(function (k) { return { label: G.RES[k].name + ' → ' + G.RES[G.DYES[k].yarn].name.toLowerCase(), fn: function () { pickBase(k); } }; }).concat([{ label: 'Отмена', cls: 'ghost' }]));
+      } },
+    { id: 'embroider', group: 'Изба', title: 'Вышивать рубаху', icon: 'needle', cost: 2, game: true,
+      desc: function () { return 'Сшить рубаху из куска полотна и вышить крестом ворот и рукава. Нужно 2 мотка цветной нити; на белёном полотне вышивка ценится выше.'; },
+      avail: function () {
+        if (!G.cnt('polotno') && !G.cnt('beleno')) return 'Нужен кусок полотна или белёного полотна.';
+        var n = 0; G.COLORS.forEach(function (c) { n += G.cnt(c); });
+        if (n < 2) return 'Нужно 2 мотка цветной нити — окрась пряжу или купи на ярмарке.';
+        return null;
+      },
+      run: function (job, fast) {
+        var S = G.S;
+        embSetup(function (es) {
+          var mot = G.STITCH.filter(function (m) { return m.id === es.mot; })[0], need = embNeed(es);
+          var rows = es.c1 === es.c2 ? mot.rows.map(function (r) { return r.replace(/o/g, 'x'); }) : mot.rows;
+          var apply = function (score) {
+            var qs = 0, ns = 0, cl = G.take(es.cloth, 1);
+            [es.c1, es.c2].forEach(function (c, i) { if (i && c === es.c1) return; var r = G.take(c, need[c]); qs += r.q * r.n; ns += r.n; });
+            var q = G.clamp(cl.q * 0.3 + (qs / ns) * 0.25 + score * 0.45 + (es.cloth === 'beleno' ? 0.06 : 0) + (es.c1 !== es.c2 ? 0.03 : 0) - 0.05, 0.05, 1);
+            G.add('rubaha', 1, q);
+            var key = es.mot + '|' + es.c1 + '|' + es.c2;
+            S.stitched[key] = (S.stitched[key] || 0) + 1;
+            G.unlock('vyshivka');
+            var used = resLine(es.cloth, -1) + Object.keys(need).filter(function (k) { return k !== es.cloth; }).map(function (k) { return resLine(k, -need[k]); }).join('');
+            return { title: 'Рубаха вышита', html: meter(score) + '<ul class="out">' + used + resLine('rubaha', 1, q) + '</ul><p>Узор «' + esc(mot.name) + '»' +
+              (es.c1 !== es.c2 ? ', ' + esc(G.RES[es.c1].name.toLowerCase()) + ' и ' + esc(G.RES[es.c2].name.toLowerCase()) : ', ' + esc(G.RES[es.c1].name.toLowerCase())) + '.</p>' };
+          };
+          if (fast) return quick(job, apply);
+          play(job, G.Stitch({ rows: rows, cx: G.RES[es.c1].dyed, co: G.RES[es.c2].dyed, names: { x: G.RES[es.c1].name.replace(' нить', ''), o: G.RES[es.c2].name.replace(' нить', '') } }),
+            '<p>Узор «' + esc(mot.name) + '» уже намечен на полотне точками: цвет точки — цвет нитки.</p><p><b>Веди пальцем</b> по клеткам — каждая клетка становится крестиком. ' +
+            (es.c1 !== es.c2 ? 'Нитку меняй <b>катушками внизу</b>. ' : '') + 'Крестик мимо узора или не того цвета — ошибка; коснись его, чтобы распороть, но на это уходит время.</p><p>Шить нужно, пока горит лучина.</p>', apply);
+        });
       } },
     { id: 'oil', group: 'Изба', title: 'Бить масло', icon: 'jug', cost: 1,
       desc: function () { return 'Истолочь и отжать льняное семя: из трёх мер — кувшин постного масла.'; },
       avail: function () { return G.cnt('semya') >= 3 ? null : 'Нужно хотя бы 3 меры семени.'; },
       run: function (job) {
-        var n = Math.min(2, Math.floor(G.cnt('semya') / 3));
+        var n = Math.min(3, Math.floor(G.cnt('semya') / 3));
         G.take('semya', n * 3); G.add('maslo', n, 0.8); G.unlock('maslo');
         G.modal('<h2>Масло готово</h2><ul class="out">' + resLine('semya', -n * 3) + resLine('maslo', n, 0.8) + '</ul><p class="muted">Помни: семя нужно и на посев будущей весной.</p>',
           [{ label: 'Дальше', fn: function () { afterWork(job.cost); } }]);
@@ -401,6 +453,57 @@
       run: function () { afterWork(1); } }
   ];
 
+  /* что можно положить в котёл с этой краской (без dk — с любой имеющейся) */
+  function dyeBases(dk) {
+    var dyes = dk ? [dk] : Object.keys(G.DYES).filter(function (k) { return G.cnt(k); }), out = [];
+    dyes.forEach(function (d) {
+      if (G.cnt('tonkaya') && out.indexOf('tonkaya') < 0) out.push('tonkaya');
+      Object.keys(G.MIX).forEach(function (c) { if (G.MIX[c][d] && G.cnt(c) && out.indexOf(c) < 0) out.push(c); });
+    });
+    return out;
+  }
+  function embNeed(es) {
+    var need = {}; need[es.cloth] = 1;
+    need[es.c1] = 1; need[es.c2] = (need[es.c2] || 0) + 1;
+    return need;
+  }
+  var ES = null;
+  function embSetup(cb) {
+    var cloths = ['beleno', 'polotno'].filter(function (k) { return G.cnt(k); });
+    var cols = G.COLORS.filter(function (c) { return G.cnt(c); });
+    var c1 = cols[0], c2 = cols[1] || cols[0];
+    ES = { mot: G.STITCH[0].id, c1: c1, c2: c2, cloth: cloths[0] };
+    var chip = function (attr, val, label, dot) {
+      return '<button class="chip" data-' + attr + '="' + esc(val) + '">' + (dot ? '<i style="background:' + dot + '"></i>' : '') + esc(label) + '</button>';
+    };
+    var html = '<h2>Рубаха: узор и нитки</h2><canvas id="eprev" class="wprev eprev"></canvas>' +
+      '<p class="lbl">Узор</p><div class="chips">' + G.STITCH.map(function (m) { return chip('emot', m.id, m.name); }).join('') + '</div>' +
+      '<p class="lbl">Основной цвет</p><div class="chips">' + cols.map(function (c) { return chip('ecol', c, G.RES[c].name.replace(' нить', '') + ' (' + G.cnt(c) + ')', G.RES[c].dyed); }).join('') + '</div>' +
+      '<p class="lbl">Второй цвет — для середины узора</p><div class="chips">' + cols.map(function (c) { return chip('ecol2', c, G.RES[c].name.replace(' нить', ''), G.RES[c].dyed); }).join('') + '</div>' +
+      (cloths.length > 1 ? '<p class="lbl">Ткань</p><div class="chips">' + cloths.map(function (k) { return chip('ecloth', k, G.RES[k].name + ' (' + G.cnt(k) + ')'); }).join('') + '</div>' : '') +
+      '<p id="eneed" class="muted"></p>';
+    G.modal(html, [{ label: 'Вышивать', fn: function () { var e = ES; ES = null; cb(e); } }, { label: 'Отмена', cls: 'ghost', fn: function () { ES = null; } }]);
+    updateEmb();
+  }
+  function updateEmb() {
+    if (!ES) return;
+    var need = embNeed(ES), ok = Object.keys(need).every(function (k) { return G.cnt(k) >= need[k]; });
+    document.querySelectorAll('#modal-body .chip').forEach(function (b) {
+      var d = b.dataset;
+      b.classList.toggle('on', d.emot === ES.mot || d.ecol === ES.c1 || d.ecol2 === ES.c2 || d.ecloth === ES.cloth);
+    });
+    var n = document.getElementById('eneed');
+    if (n) n.textContent = 'Уйдёт: ' + Object.keys(need).map(function (k) { return need[k] + ' — ' + G.RES[k].name.toLowerCase(); }).join(', ') + (ok ? '.' : '. Одного мотка на оба цвета мало — выбери другой второй цвет.');
+    var btn = document.querySelector('#modal-body .modal-btns .btn');
+    if (btn) btn.disabled = !ok;
+    var cv = document.getElementById('eprev');
+    if (!cv) return;
+    var r = cv.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2), W = Math.max(60, Math.round(r.width)), H = Math.max(30, Math.round(r.height));
+    cv.width = W * dpr; cv.height = H * dpr;
+    var c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var mot = G.STITCH.filter(function (m) { return m.id === ES.mot; })[0];
+    G.drawEmb(c, W, H, mot.rows, G.RES[ES.c1].dyed, G.RES[ES.c2].dyed);
+  }
   function canWeave(k, S) {
     var cfg = G.CLOTH[k];
     if (cfg.shafts === 4 && !S.tools.krosna4) return false;
@@ -539,9 +642,9 @@
   function barnView() {
     var S = G.S;
     var groups = [['Поле', ['semya', 'syrets', 'solomka', 'tresta']], ['Волокно', ['myaty', 'trepany', 'kudel', 'ochyos']],
-      ['Пряжа', ['tonkaya', 'tolstaya', 'krasnaya', 'sinyaya', 'zheltaya', 'zolotaya', 'buraya']],
+      ['Пряжа', ['tonkaya', 'tolstaya', 'krasnaya', 'sinyaya', 'zheltaya', 'zolotaya', 'buraya', 'zelenaya', 'lilovaya', 'oranzhevaya']],
       ['Краски', ['list', 'kora', 'shelukha', 'marena', 'indigo', 'kvastsy']],
-      ['Ткани и прочее', ['holst', 'polotno', 'beleno', 'rushnik', 'skatert', 'maslo']]];
+      ['Ткани и прочее', ['holst', 'polotno', 'beleno', 'rushnik', 'skatert', 'rubaha', 'maslo']]];
     var html = '<h1 class="vt">Амбар</h1><p class="lead">Всё, что есть в хозяйстве. Качество переходит от этапа к этапу: хорошая треста даёт хорошую кудель, хорошая пряжа — хорошее полотно.</p>';
     groups.forEach(function (gr) {
       html += '<section class="grp"><h2>' + gr[0] + '</h2><ul class="inv">';
@@ -743,6 +846,14 @@
       if (d.wcol) { if (WS.c2 === WS.c1) WS.c2 = d.wcol; WS.c1 = d.wcol; }
       if (d.wcol2) WS.c2 = d.wcol2;
       updateSetup(); return;
+    }
+    if (d.emot || d.ecol || d.ecol2 || d.ecloth) {
+      if (!ES) return;
+      if (d.emot) ES.mot = d.emot;
+      if (d.ecol) ES.c1 = d.ecol;
+      if (d.ecol2) ES.c2 = d.ecol2;
+      if (d.ecloth) ES.cloth = d.ecloth;
+      updateEmb(); return;
     }
     if (d.ed) { var pr = d.ed.split(':'); ED.motif[+pr[0]] = +pr[1]; keepName(); render(); return; }
     if (d.edadd) { if (ED.motif.length < 12) ED.motif.push(ED.motif[ED.motif.length - 1]); keepName(); render(); return; }

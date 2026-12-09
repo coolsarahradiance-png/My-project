@@ -222,3 +222,4 @@ canvas.probe { width: 100%; height: auto; display: block; border-radius: 8px; ma
 #edname { width: 100%; font: 16px var(--body); padding: 10px 12px; border-radius: 10px; border: 1px solid var(--wood3); background: var(--linen3); color: var(--ink); -webkit-user-select: text; user-select: text; }
 #edname:focus-visible { outline: 3px solid var(--flax); }
 @media (max-width: 380px) { .drow { grid-template-columns: 18px repeat(4, 30px); } .cell { width: 30px; } }
+.wprev.eprev { height: 170px; }
