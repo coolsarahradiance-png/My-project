@@ -108,7 +108,9 @@
   };
 
   function newKid(F) {
-    var sex = Math.random() < 0.5 ? 'f' : 'm';
+    /* оберег от повитухи склоняет к желанному полу: 70 из 100 */
+    var sex = F.sexWish ? (Math.random() < 0.7 ? F.sexWish : (F.sexWish === 'f' ? 'm' : 'f')) : (Math.random() < 0.5 ? 'f' : 'm');
+    F.sexWish = null;
     var used = F.kids.map(function (k) { return k.name; });
     var pool = (sex === 'f' ? G.NAMES_F : G.NAMES_M).filter(function (n) { return used.indexOf(n) < 0; });
     var name = G.pick(pool.length ? pool : (sex === 'f' ? G.NAMES_F : G.NAMES_M));
@@ -122,6 +124,64 @@
   /* Доля беременностей, которые не донашивают (без учёта надрыва). Вместе с частотой зачатий даёт 8–12 детей за жизнь. */
   G.lossChance = function (age) { return age < 30 ? 0.44 : age < 35 ? 0.5 : age < 40 ? 0.58 : age < 45 ? 0.66 : 0.8; };
   G.conceiveChance = function (age) { return age >= 16 && age < 45 ? 0.035 : age >= 45 && age < 55 ? 0.008 : 0; };
+
+  /* Пауза после родов: пока кормят грудью, не беременеют. Повитуха может научить кормить недолго. */
+  G.nurseGap = function () { return G.S.family.shortNurse ? 10 : 30; };
+  G.lockUntil = function () { var F = G.S.family; return F.lockUntil !== undefined ? F.lockUntil : F.lastBirth + 30; };
+  /* может ли вообще ещё понести (без учёта паузы после родов) */
+  G.fertile = function () {
+    var F = G.S.family;
+    return F.on && G.married() && !F.preg && F.kids.length < 12 && G.conceiveChance(G.heroAge()) > 0;
+  };
+  G.dayChance = function () { return G.conceiveChance(G.heroAge()) * G.blessMult(); };
+  /* Заранее выбрать день зачатия: каждый день с вероятностью p, начиная с конца паузы.
+     Если шанс изменился (молитва, возраст), день выбирается заново — по статистике это то же, что бросать кубик каждый день. */
+  G.rollNext = function () {
+    var S = G.S, F = S.family;
+    if (!G.fertile()) { F.nextC = null; return false; }
+    var p = G.dayChance();
+    if (F.nextC == null || F.nextCp !== p) {
+      var from = Math.max(S.abs, G.lockUntil(), S.abs + F.post);
+      F.nextC = from + Math.floor(Math.log(1 - Math.random()) / Math.log(1 - p));
+      F.nextCp = p;
+    }
+    return true;
+  };
+  /* Повитуха: что она скажет. Возвращает HTML-абзацы. */
+  G.midwifeTalk = function () {
+    var S = G.S, F = S.family, out = [];
+    if (F.preg) {
+      var d = G.pregDay(), m = G.pregMonth(), left = Math.max(1, 36 - d);
+      if (!F.preg.known) {
+        F.preg.known = true; F.preg.reveal = d;
+        out.push('Повитуха пощупала живот, посмотрела глаза и улыбнулась: «Да ты, милая, тяжёлая! Уже ' + m + '-й месяц».');
+      } else out.push('Повитуха пощупала живот: «Всё идёт как надо, ' + m + '-й месяц».');
+      out.push('Родишь примерно через ' + G.days(left) + '. Тяжёлого не поднимай, мять и трепать отдай другим.');
+      return out;
+    }
+    if (!F.on) return ['Беременности выключены в меню — повитухе нечего сказать.'];
+    if (F.kids.length >= 12) return ['«Двенадцать детей подняла — больше Бог не даст. Отдыхай, матушка».'];
+    var age = G.heroAge();
+    if (G.conceiveChance(age) <= 0) return ['«Годы твои вышли — теперь жди внуков».'];
+    G.rollNext();
+    var now = S.abs, lock = G.lockUntil() - now;
+    if (lock > 0) out.push(F.shortNurse
+      ? 'Ребёнка ты кормишь недолго, на рожке. Ещё ' + G.days(lock) + ' — и снова сможешь понести.'
+      : 'Пока кормишь грудью, не понесёшь — ещё ' + G.days(lock) + '. Если невтерпёж, отлучай дитя раньше, на рожок.');
+    if (F.post > 0) out.push('После родов отлежись ещё ' + G.days(F.post) + '.');
+    var n = F.nextC - now;
+    var lo = Math.max(0, n - rint(1, 3)), hi = n + rint(1, 3);
+    out.push(n <= 1 ? 'Повитуха пошептала над водой и сказала: «Скоро, совсем скоро — в ближайшие дни».'
+      : 'Повитуха посчитала по луне и по приметам: «Понесёшь через ' + lo + '–' + hi + ' ' + G.plural(hi, 'день', 'дня', 'дней') + '».' + (G.blessMult() > 1 ? '' : ' Помолишься — будет скорее.'));
+    if (age >= 45) out.push('«Годы уже не те — понести трудно, а доносить ещё труднее».');
+    return out;
+  };
+  G.setSexWish = function (sex) { G.S.family.sexWish = sex; G.S.coins -= 5; G.unlock('povitukha'); };
+  /* выбор кормления меняет предсказанный день, только если сейчас идёт пауза после родов */
+  G.setShortNurse = function (on) {
+    var F = G.S.family; F.shortNurse = on;
+    if (F.lockUntil !== undefined && F.lastBirth >= 0 && G.S.abs < F.lastBirth + 30) { F.lockUntil = F.lastBirth + G.nurseGap(); F.nextC = null; }
+  };
 
   /* Молитва о чадородии: на время зачать легче. */
   G.blessMult = function () { var b = G.S.family.bless; return b && G.S.abs < b.until ? b.mult : 1; };
@@ -196,7 +256,7 @@
       if (F.preg.loss === undefined && pd < 21 && F.strain > 1 && Math.random() < 0.012 * F.strain) F.preg.loss = pd;
       if (F.preg.loss !== undefined && pd >= F.preg.loss) {
         var knew = F.preg.known || pd >= F.preg.reveal, strained = F.strain > 1.5;
-        F.preg = null; F.ail = null; F.strain = 0; F.post = knew ? 4 : 2; F.lastBirth = S.abs - 20;
+        F.preg = null; F.ail = null; F.strain = 0; F.post = knew ? 4 : 2; F.lastBirth = S.abs - 20; F.lockUntil = S.abs + 10; F.nextC = null;
         F.losses = (F.losses || 0) + 1;
         G.unlock('beremennost');
         events.push(knew
@@ -215,7 +275,7 @@
       if (F.preg && pd >= 36) {
         var hard = Math.random() < 0.15;
         var kid = newKid(F);
-        F.preg = null; F.ail = null; F.strain = 0; F.lastBirth = S.abs; F.post = hard ? 9 : 5;
+        F.preg = null; F.ail = null; F.strain = 0; F.lastBirth = S.abs; F.post = hard ? 9 : 5; F.lockUntil = S.abs + G.nurseGap(); F.nextC = null;
         F.log.push({ y: S.year, t: 'Родил' + (kid.sex === 'f' ? 'ась дочь ' : 'ся сын ') + kid.name });
         G.unlock('deti');
         events.push({ title: kid.sex === 'f' ? 'Родилась дочь' : 'Родился сын', text: [
@@ -223,11 +283,11 @@
           hard ? 'Роды были трудными. Ещё долго — ' + G.days(F.post) + ' — тяжёлая работа будет тебе не по силам.' : 'Повитуха довольна: и мать, и дитя здоровы. Несколько дней тяжёлая работа будет даваться труднее.',
           kid.sex === 'f' ? 'С семи лет дочь сможет мять, трепать, чесать и прясть, а с двенадцати — копить приданое.' : 'С семи лет сын сможет полоть и теребить лён и вить верёвки.'] });
       }
-    } else if (F.on && G.married() && F.post === 0 && S.abs - F.lastBirth >= 30) {
-      /* зачатие: с 16 до 45 — ребёнок примерно раз в два года, с 45 до 55 — раз в четыре, дальше — уже внуки */
+    } else if (G.rollNext() && S.abs >= F.nextC && S.abs >= G.lockUntil() && F.post === 0) {
+      /* зачатие: день заранее «выпадает» с ежедневным шансом (см. rollNext) — так повитуха может его предсказать */
       var age = G.heroAge();
-      /* за жизнь — от восьми до двенадцати детей: после двенадцатого «больше Бог не дал» */
-      if (F.kids.length < 12 && Math.random() < G.conceiveChance(age) * G.blessMult()) {
+      F.nextC = null;
+      {
         var hidden = Math.random() < 0.25; /* в 75% случаев замечает уже в первом триместре */
         F.preg = { start: S.abs, known: false, hidden: hidden, reveal: hidden ? rint(12, 14) : rint(5, 9) };
         /* не всякая беременность донашивается: чаще всего теряют в первые месяцы */

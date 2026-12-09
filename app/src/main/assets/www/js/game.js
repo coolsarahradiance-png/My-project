@@ -169,6 +169,7 @@
       var A = G.AILS[F.ail.id];
       st += F.preg && !F.preg.known ? ' Что-то нездоровится: ' + A.text.charAt(0).toLowerCase() + A.text.slice(1) : ' ' + A.name + ' (ещё ' + G.days(F.ail.left) + '): ' + A.text.charAt(0).toLowerCase() + A.text.slice(1);
     }
+    if (F.sexWish) st += ' Оберег на ' + (F.sexWish === 'm' ? 'сына' : 'дочь') + ' при тебе.';
     var bl = G.blessLeft();
     if (bl && !(F.preg && F.preg.known)) st += ' Молитва о детях действует ещё ' + G.days(bl) + ' — зачать в ' + (G.blessMult() === 3 ? 'три' : 'два') + ' раза легче.';
     var gt = G.grandTotal();
@@ -696,6 +697,22 @@
         G.modal('<h2>В церкви</h2><p>Ты отстояла службу, поставила свечи Богородице и Параскеве Пятнице и попросила о детях. Батюшка благословил.</p><p class="muted">Полгода зачать вдвое легче. Свеча — 3 копейки.</p>',
           [{ label: 'Дальше', fn: function () { afterWork(job.cost); } }]);
       } },
+    { id: 'midwife', group: 'Дорога', title: 'Сходить к повитухе', icon: 'baby', cost: 1,
+      desc: function () {
+        var F = G.S.family;
+        return 'Бабка-повитуха скажет, тяжёлая ли ты и когда понесёшь, даст оберег на сына или на дочь и научит, как кормить. За совет — 3 копейки.' +
+          (F.sexWish ? ' Оберег на ' + (F.sexWish === 'm' ? 'сына' : 'дочь') + ' при тебе.' : '') + (F.shortNurse ? ' Кормишь недолго — пауза после родов 10 дней.' : '');
+      },
+      avail: function (S) {
+        if (!G.married()) return 'К повитухе ходят замужние. Сначала — приданое и свадьба.';
+        return S.coins < 3 ? 'Нужно 3 копейки повитухе за совет.' : null;
+      },
+      run: function (job) {
+        G.S.coins -= 3; G.unlock('povitukha');
+        var talk = G.midwifeTalk();
+        G.save(); render();
+        midwifeModal(talk, '', job);
+      } },
     { id: 'fair', group: 'Дорога', title: 'Поехать на ярмарку', icon: 'coin', cost: 1,
       desc: function () { return 'Продать товар, купить семя, красную нить и снасти для хозяйства.'; },
       avail: function () { return null; },
@@ -882,6 +899,25 @@
     var c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
     var big = { warp: cfg.warp, rows: cfg.rows }, sc = stripeCols(PS, big), rows = sc.rows.map(function (col, i) { return { t: i % 2, col: col }; });
     G.drawCloth(c, 0, H, W, big.warp, H / rows.length, rows, false, sc.warp);
+  }
+
+  /* ---------- Повитуха ---------- */
+  function midwifeModal(talk, note, job) {
+    var S = G.S, F = S.family, can = G.fertile() || (F.preg && F.preg.known);
+    var html = '<h2>У повитухи</h2>' + talk.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('') + (note ? '<p class="muted"><b>' + esc(note) + '</b></p>' : '') +
+      '<p class="muted">Оберег на сына — топорик под подушку, на дочь — веретёнце: 5 копеек; ребёнок желанного пола родится в 7 случаях из 10. ' +
+      (F.shortNurse ? 'Сейчас ты кормишь недолго: после родов снова сможешь понести через 10 дней.' : 'Кормить грудью положено долго — 30 дней без беременности; можно отлучать раньше, на рожок, — тогда 10 дней.') + '</p>';
+    var again = function (n) { G.save(); render(); midwifeModal(talk, n, job); };
+    var btns = [];
+    if (can && S.coins >= 5) {
+      if (F.sexWish !== 'm') btns.push({ label: 'Оберег на сына', cls: 'ghost', fn: function () { G.setSexWish('m'); again('Повитуха дала топорик-оберег: положи мужу под подушку. Следующим будет сын — 7 шансов из 10.'); } });
+      if (F.sexWish !== 'f') btns.push({ label: 'Оберег на дочь', cls: 'ghost', fn: function () { G.setSexWish('f'); again('Повитуха дала веретёнце-оберег: держи у изголовья. Следующей будет дочь — 7 шансов из 10.'); } });
+    }
+    btns.push(F.shortNurse
+      ? { label: 'Кормить как положено', cls: 'ghost', fn: function () { G.setShortNurse(false); again('Будешь кормить грудью как положено: после родов 30 дней без беременности.'); } }
+      : { label: 'Кормить недолго', cls: 'ghost', fn: function () { G.setShortNurse(true); again('Повитуха научила отлучать дитя рано, на рожок с жёваным хлебом: после родов снова сможешь понести через 10 дней.'); } });
+    btns.unshift({ label: 'Домой', fn: function () { afterWork(job.cost); } });
+    G.modal(html, btns);
   }
 
   /* ---------- Кружево: сколок и нитки ---------- */
