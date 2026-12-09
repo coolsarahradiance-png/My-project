@@ -1526,42 +1526,54 @@
   G.Print = function (opts) {
     var stamp = opts.rows, COLS = 3, ROWS = 4, total = COLS * ROWS;
     var g = { done: false, score: 0, hint: '' };
-    var placed = [], cur = 0, time = 0, L = {}, dye = -1, endT = -1, phase = 0, flash = 0;
+    var placed = [], filled = {}, cur = 0, time = 0, L = {}, dye = -1, endT = -1, phase = 0, flash = 0;
     var fl = new G.Floaters();
     g.layout = function (W, H) {
       var cw = W - 48, s = Math.min(cw / COLS, (H - TOP - BOT - 200) / ROWS);
       L = { W: W, H: H, s: s, x0: (W - s * COLS) / 2, y0: TOP + 90 };
     };
     g.progress = function () { return dye >= 0 ? 1 : cur / total; };
-    function boardX() { return L.x0 + L.s * COLS / 2 + Math.sin(phase) * (L.s * COLS / 2 - L.s * 0.35); }
+    function curRow() { return Math.floor(cur / COLS); }
+    /* доска ходит над всей шириной ряда: её край может доходить до края крайних меток */
+    function boardX() { return L.x0 + L.s * COLS / 2 + Math.sin(phase) * L.s * (COLS - 1) / 2 * 1.08; }
+    /* ближайшая ещё пустая метка текущего ряда */
+    function nearest(bx) {
+      var row = curRow(), best = -1, bd = 1e9;
+      for (var k = 0; k < COLS; k++) {
+        if (filled[row * COLS + k]) continue;
+        var d = Math.abs(bx - (L.x0 + (k + 0.5) * L.s));
+        if (d < bd) { bd = d; best = k; }
+      }
+      return best;
+    }
     g.down = function () {
       if (dye >= 0 || cur >= total) return;
-      var col = cur % COLS, row = Math.floor(cur / COLS);
-      var tx = L.x0 + (col + 0.5) * L.s, bx = boardX(), err = (bx - tx) / L.s;
+      var row = curRow(), bx = boardX(), col = nearest(bx);
+      var tx = L.x0 + (col + 0.5) * L.s, err = (bx - tx) / L.s;
       placed.push({ col: col, row: row, dx: err });
+      filled[row * COLS + col] = true;
       flash = 0.15; G.sfx('thud', 0.7);
       var a = Math.abs(err);
-      fl.add(bx, L.y0 + row * L.s - 10, a < 0.08 ? 'точно' : a < 0.2 ? 'чуть мимо' : 'мимо разметки', a < 0.08 ? C.white : a < 0.2 ? C.straw2 : C.madder2);
+      fl.add(bx, L.y0 + row * L.s - 10, a < 0.07 ? 'точно в метку' : a < 0.18 ? 'чуть мимо' : 'мимо метки', a < 0.07 ? C.white : a < 0.18 ? C.straw2 : C.madder2);
       cur++;
       if (cur >= total) { dye = 0; G.sfx('swish', 0.7); }
     };
     g.move = function () { }; g.up = function () { };
     g.update = function (dt) {
       time += dt; fl.update(dt); flash = Math.max(0, flash - dt);
-      phase += dt * (1.3 + cur * 0.06);
+      phase += dt * (1.1 + cur * 0.05);
       if (dye >= 0) {
         dye += dt;
         if (dye > 2.4 && endT < 0) {
           endT = time;
-          var sc = placed.reduce(function (a, p) { return a + G.clamp(1 - Math.abs(p.dx) * 2.2, 0, 1); }, 0) / total;
-          g.score = sc;
+          g.score = placed.reduce(function (a, p) { return a + G.clamp(1 - Math.max(0, Math.abs(p.dx) - 0.03) * 2.4, 0, 1); }, 0) / total;
           fl.add(L.W / 2, L.y0 - 30, 'Состав смыт — узор белый на синем', C.white); G.sfx('good', 0.6);
         }
         if (endT >= 0 && time - endT > 1.2) g.done = true;
         g.hint = 'Холст опущен в куб с индиго…';
         return;
       }
-      g.hint = 'Доска ходит над холстом. Нажми, когда она над меловой меткой. Оттиск ' + (cur + 1) + ' из ' + total + '.';
+      g.hint = 'Нажми, когда рамка доски совпадёт с белым квадратом. Ряд ' + (curRow() + 1) + ' из ' + ROWS + ', оттиск ' + (cur + 1) + ' из ' + total + '.';
     };
     function drawStamp(c, x, y, s, col) {
       var cs = s * 0.8 / 7, ox = x - s * 0.4, oy = y - s * 0.4;
@@ -1573,10 +1585,15 @@
       var s = L.s, x0 = L.x0, y0 = L.y0, dT = dye >= 0 ? G.clamp((dye - 0.4) / 1.4, 0, 1) : 0;
       var cloth = hexMix('#e2d8c0', '#2e4a8c', dT);
       c.fillStyle = cloth; c.fillRect(x0 - 12, y0 - 12, s * COLS + 24, s * ROWS + 24);
-      /* меловые метки */
+      /* меловые метки: в текущем ряду — яркие белые квадраты, в остальных — бледные */
       if (dye < 0) {
-        c.strokeStyle = 'rgba(255,255,255,.75)'; c.lineWidth = 1.5; c.setLineDash([4, 4]);
-        for (var r = 0; r < ROWS; r++) for (var k = 0; k < COLS; k++) { if (r * COLS + k < cur) continue; c.strokeRect(x0 + k * s + s * 0.1, y0 + r * s + s * 0.1, s * 0.8, s * 0.8); }
+        var cr = curRow();
+        for (var r = 0; r < ROWS; r++) for (var k = 0; k < COLS; k++) {
+          if (filled[r * COLS + k]) continue;
+          var on = r === cr;
+          c.strokeStyle = on ? '#ffffff' : 'rgba(255,255,255,.45)'; c.lineWidth = on ? 3 : 1.2; c.setLineDash(on ? [] : [4, 4]);
+          c.strokeRect(x0 + k * s + s * 0.1, y0 + r * s + s * 0.1, s * 0.8, s * 0.8);
+        }
         c.setLineDash([]);
       }
       /* оттиски состава: до крашения — серые, после — белые; за край холста не выходят */
@@ -1585,14 +1602,17 @@
         drawStamp(c, x0 + (p.col + 0.5 + p.dx) * s, y0 + (p.row + 0.5) * s, s, dye >= 0 && dT > 0.5 ? '#f4efe4' : '#9c9585');
       });
       c.restore();
-      /* доска */
+      /* доска висит прямо над рядом; её резная часть обведена рамкой того же размера, что и меловой квадрат */
       if (dye < 0 && cur < total) {
-        var row2 = Math.floor(cur / COLS), bx = boardX(), by = y0 + (row2 + 0.5) * s - (flash > 0 ? 0 : 26);
-        c.fillStyle = 'rgba(0,0,0,.25)'; c.fillRect(bx - s * 0.45 + 6, by - s * 0.45 + 8, s * 0.9, s * 0.9);
-        c.fillStyle = '#b58a52'; G.rr(c, bx - s * 0.45, by - s * 0.45, s * 0.9, s * 0.9, 6); c.fill();
-        drawStamp(c, bx, by, s, '#6a4a2a');
-        c.fillStyle = C.wood2; c.fillRect(bx - 10, by - s * 0.45 - 22, 20, 22);
-        c.strokeStyle = C.gold; c.lineWidth = 1; c.beginPath(); c.moveTo(bx, y0 - 14); c.lineTo(bx, y0 + ROWS * s + 14); c.stroke();
+        var bx = boardX(), by = y0 + (curRow() + 0.5) * s, lift = flash > 0 ? 0 : 4;
+        var tx = L.x0 + (nearest(bx) + 0.5) * s, hit = Math.abs(bx - tx) / s < 0.07;
+        c.globalAlpha = 0.82;
+        c.fillStyle = '#b58a52'; G.rr(c, bx - s * 0.45, by - s * 0.45 - lift, s * 0.9, s * 0.9, 6); c.fill();
+        drawStamp(c, bx, by - lift, s, '#6a4a2a');
+        c.globalAlpha = 1;
+        c.strokeStyle = hit ? '#7fd07a' : C.gold; c.lineWidth = 2.5;
+        c.strokeRect(bx - s * 0.4, by - s * 0.4 - lift, s * 0.8, s * 0.8);
+        c.fillStyle = C.wood2; c.fillRect(bx - 10, by - s * 0.45 - lift - 22, 20, 22);
       }
       if (dye >= 0 && dye < 1.6) {
         c.fillStyle = 'rgba(46,74,140,' + Math.min(0.6, dye * 0.6) + ')'; c.fillRect(0, H * 0.75, W, H * 0.25);

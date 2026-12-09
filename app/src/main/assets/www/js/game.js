@@ -148,7 +148,7 @@
   /* ---------- Семья ---------- */
   function kidLine(k) {
     var a = G.kidAge(k), f = k.sex === 'f';
-    if (k.married) return 'Замужем, свадьбу играли в ' + k.married.year + '-м году.';
+    if (k.married) return 'Замужем, свадьбу играли в ' + k.married.year + '-м году.' + (k.grand ? ' Детей: ' + k.grand + '.' : '');
     if (a < 1) return 'В люльке, у печи. Качаешь ногой, пока прядёшь.';
     if (a < 4) return f ? 'Ковыляет по избе, тянет кудель из корзины.' : 'Ковыляет по избе, ловит кошку.';
     if (a < G.KID_WORK_AGE) return (f ? 'Вертится у прялки, просит веретёнце. ' : 'Бегает с ребятами, таскает хворост. ') + 'Помогать станет с семи лет — через ' + G.ageWord(G.KID_WORK_AGE - a) + '.';
@@ -169,6 +169,8 @@
       var A = G.AILS[F.ail.id];
       st += F.preg && !F.preg.known ? ' Что-то нездоровится: ' + A.text.charAt(0).toLowerCase() + A.text.slice(1) : ' ' + A.name + ' (ещё ' + G.days(F.ail.left) + '): ' + A.text.charAt(0).toLowerCase() + A.text.slice(1);
     }
+    var gt = G.grandTotal();
+    if (gt) st += ' Ты уже бабушка, внуков — ' + gt + '.' + (G.heroAge() >= 55 ? ' По праздникам дочери приводят их погостить.' : '');
     if (!st && !F.kids.length) st = F.on ? ' Детей пока нет.' : ' Беременность выключена в меню.';
     var html = '<section class="grp"><h2>Семья</h2><article class="job helper"><div class="job-ic">' + I('mother') + '</div><div class="job-main"><h3>Ты, хозяйка</h3><p>' + esc(me + st) + '</p></div></article>';
     F.kids.forEach(function (k) {
@@ -584,7 +586,7 @@
             return { title: 'Набойка готова', html: meter(score) + '<ul class="out">' + resLine(cloth, -1) + resLine('indigo', -1) + resLine('nabojka', 1, q) + '</ul><p>Узор «' + esc(bd.name) + '»: белый по синему.</p>' };
           };
           if (fast) return quick(job, apply);
-          play(job, G.Print({ rows: bd.rows }), '<p>Холст натянут на столе и размечен мелом. Над ним ходит резная доска «' + esc(bd.name) + '», смазанная составом.</p><p><b>Нажимай</b>, когда доска встанет над меловой меткой: отпечаток ляжет туда, где доска сейчас. Раппорты должны сходиться ровно, иначе узор «поедет».</p><p>Потом холст опустят в куб с индиго — и узор проявится.</p>', apply);
+          play(job, G.Print({ rows: bd.rows }), '<p>Холст натянут на столе и размечен мелом. Над ним ходит резная доска «' + esc(bd.name) + '», смазанная составом.</p><p>Ряд, который набиваешь сейчас, отмечен <b>яркими белыми квадратами</b>. На доске — <b>золотая рамка</b> того же размера.</p><p><b>Нажимай</b>, когда рамка совпадёт с любым пустым белым квадратом ряда: оттиск ляжет в ближайший квадрат, а точность считается по тому, насколько ровно рамка в него попала. Когда рамка совпадает, она загорается зелёным.</p><p>Потом холст опустят в куб с индиго — и узор проявится.</p>', apply);
         };
         var boards = G.BOARDS.filter(function (b) { return S.boards[b.id]; });
         var cloths = ['polotno', 'holst'].filter(function (k) { return G.cnt(k); });

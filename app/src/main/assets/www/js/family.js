@@ -54,6 +54,7 @@
       s.family = G.newFamily();
       s.family.heroBorn = s.abs - (17 + s.year - 1) * YD;
     }
+    s.family.kids.forEach(function (k) { if (k.married && k.grand === undefined) { k.grand = 0; k.gnext = s.abs + 50; } });
   };
 
   G.married = function () { var S = G.S; return S.chapter >= 1 || S.finished; };
@@ -115,6 +116,10 @@
     F.kids.push(k);
     return k;
   }
+
+  /* Шанс зачатия за день. Цикл: 36 дней беременности + 30 дней кормления + ожидание.
+     0.035 → ожидание ~29 дней, цикл ~95 дней ≈ 2 года; 0.008 → ~125 дней, цикл ~190 ≈ 4 года. */
+  G.conceiveChance = function (age) { return age >= 16 && age < 45 ? 0.035 : age >= 45 && age < 55 ? 0.008 : 0; };
 
   /* сколько уже лежит в сундуке дочери */
   G.dowryCount = function (k) {
@@ -179,11 +184,9 @@
           kid.sex === 'f' ? 'С семи лет дочь сможет мять, трепать, чесать и прясть, а с двенадцати — копить приданое.' : 'С семи лет сын сможет полоть и теребить лён и вить верёвки.'] });
       }
     } else if (F.on && G.married() && F.post === 0 && S.abs - F.lastBirth >= 30) {
-      /* зачатие: чем старше, тем реже */
+      /* зачатие: с 16 до 45 — ребёнок примерно раз в два года, с 45 до 55 — раз в четыре, дальше — уже внуки */
       var age = G.heroAge();
-      var af = age < 30 ? 1 : age < 35 ? 0.8 : age < 40 ? 0.45 : age < 45 ? 0.15 : 0;
-      if (G.kidHome().length >= 8) af *= 0.5;
-      if (Math.random() < 0.03 * af) {
+      if (Math.random() < G.conceiveChance(age)) {
         var hidden = Math.random() < 0.35;
         F.preg = { start: S.abs, known: false, hidden: hidden, reveal: hidden ? rint(12, 14) : rint(5, 9) };
       }
@@ -203,6 +206,25 @@
       if (a === G.BRIDE_AGE && k.sex === 'f') events.push({ title: k.name + ': ' + G.ageWord(a), text: ['Дочь на выданье. Сваты ходят после Покрова — если сундук будет полон.'] });
     });
 
+    /* внуки: замужние дочери рожают примерно раз в два года, пока им нет сорока пяти */
+    F.kids.forEach(function (k) {
+      if (!k.married || k.gnext === undefined || S.abs < k.gnext) return;
+      if (G.kidAge(k) >= 45) { k.gnext = undefined; return; }
+      var f = Math.random() < 0.5;
+      k.grand = (k.grand || 0) + 1; k.gnext = S.abs + rint(85, 105);
+      events.push({ title: f ? 'Родилась внучка' : 'Родился внук', text: ['У ' + G.gen(k.name) + ' ' + (f ? 'родилась дочка' : 'родился сын') + '. Внуков у тебя теперь — ' + G.grandTotal() + '.'] });
+    });
+    /* с пятидесяти пяти внуков приводят погостить по праздникам */
+    var h0 = G.holiday();
+    if (h0 && ['pokrov', 'maslenitsa', 'kupala'].indexOf(h0.id) >= 0 && G.heroAge() >= 55) {
+      F.kids.forEach(function (k) {
+        if (!k.married || !k.grand) return;
+        var gift = G.pick([['tonkaya', 2, 'внучки напряли тебе тонкой пряжи'], ['kudel', 3, 'внуки натрепали и вычесали кудели'], ['verevka', 1, 'внук свил верёвку'], [null, 0, 'внуки принесли пирогов и гостинцев']]);
+        if (gift[0]) G.add(gift[0], gift[1], 0.65);
+        events.push({ title: 'Внуки в гостях', text: [k.name + ' привела ' + (k.grand === 1 ? 'внука' : 'внуков (' + k.grand + ')') + ' погостить к бабушке.', 'В подарок ' + gift[2] + (gift[0] ? ': +' + gift[1] + ' ' + G.RES[gift[0]].name.toLowerCase() + '.' : '.')] });
+      });
+    }
+
     /* Покров — сватовство */
     var hol = G.holiday();
     if (hol && hol.id === 'pokrov') {
@@ -213,7 +235,8 @@
         var p = G.matchChance(k);
         k.tries++;
         if (Math.random() < p) {
-          k.married = { year: S.year, q: c.q };
+          k.married = { year: S.year, q: c.q, at: S.abs };
+          k.grand = 0; k.gnext = S.abs + rint(50, 100);
           var gift = 30 + Math.round(c.q * 30);
           S.coins += gift;
           F.log.push({ y: S.year, t: k.name + ' вышла замуж' });
@@ -228,6 +251,9 @@
       });
     }
   };
+
+  G.grandTotal = function () { return G.S.family.kids.reduce(function (a, k) { return a + (k.grand || 0); }, 0); };
+  G.grandWord = function (n) { return n + ' ' + G.plural(n, 'внук', 'внука', 'внуков'); };
 
   /* положить вещь из амбара в сундук дочери */
   G.putDowry = function (k, r) {
