@@ -203,7 +203,7 @@
       var age = G.heroAge();
       /* за жизнь — от восьми до двенадцати детей: после двенадцатого «больше Бог не дал» */
       if (F.kids.length < 12 && Math.random() < G.conceiveChance(age)) {
-        var hidden = Math.random() < 0.35;
+        var hidden = Math.random() < 0.25; /* в 75% случаев замечает уже в первом триместре */
         F.preg = { start: S.abs, known: false, hidden: hidden, reveal: hidden ? rint(12, 14) : rint(5, 9) };
         /* не всякая беременность донашивается: чаще всего теряют в первые месяцы */
         var lc = G.lossChance(age);
