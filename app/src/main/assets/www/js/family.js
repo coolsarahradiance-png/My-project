@@ -119,6 +119,8 @@
 
   /* Шанс зачатия за день. Цикл: 36 дней беременности + 30 дней кормления + ожидание.
      0.035 → ожидание ~29 дней, цикл ~95 дней ≈ 2 года; 0.008 → ~125 дней, цикл ~190 ≈ 4 года. */
+  /* Доля беременностей, которые не донашивают (без учёта надрыва). Вместе с частотой зачатий даёт 8–12 детей за жизнь. */
+  G.lossChance = function (age) { return age < 30 ? 0.44 : age < 35 ? 0.5 : age < 40 ? 0.58 : age < 45 ? 0.66 : 0.8; };
   G.conceiveChance = function (age) { return age >= 16 && age < 45 ? 0.035 : age >= 45 && age < 55 ? 0.008 : 0; };
 
   /* сколько уже лежит в сундуке дочери */
@@ -165,14 +167,27 @@
     /* беременность: узнала ли, роды */
     if (F.preg) {
       var pd = G.pregDay();
-      if (!F.preg.known && pd >= F.preg.reveal) {
+      /* надрыв на тяжёлой работе в первые полгода может кончиться бедой */
+      if (F.preg.loss === undefined && pd < 21 && F.strain > 1 && Math.random() < 0.012 * F.strain) F.preg.loss = pd;
+      if (F.preg.loss !== undefined && pd >= F.preg.loss) {
+        var knew = F.preg.known || pd >= F.preg.reveal, strained = F.strain > 1.5;
+        F.preg = null; F.ail = null; F.strain = 0; F.post = knew ? 4 : 2; F.lastBirth = S.abs - 20;
+        F.losses = (F.losses || 0) + 1;
+        G.unlock('beremennost');
+        events.push(knew
+          ? { title: 'Беда', text: ['Ты скинула ребёнка. Повитуха велела лежать, свекровь затеплила лампадку в красном углу.',
+              strained ? 'Видно, надорвалась на тяжёлой работе. Пока ты носишь, мять, трепать и белить лучше поручать другим.' : 'Так бывало у многих: не всякое дитя донашивали. Даст Бог — ещё будут дети.',
+              'Несколько дней тяжёлая работа будет тебе не по силам.'] }
+          : { title: 'Нездоровится', text: ['Несколько дней тянуло живот и мутило, потом отпустило. Повитуха, поглядев, покачала головой: видно, ты была тяжёлой, да скинула на раннем сроке, сама того не зная.'] });
+      }
+      if (F.preg && !F.preg.known && pd >= F.preg.reveal) {
         F.preg.known = true;
         G.unlock('beremennost');
         events.push(F.preg.hidden
           ? { title: 'Ты понесла', text: ['Повитуха глянула и всплеснула руками: да ты, милая, уже на четвёртом месяце! Недомогания-то были не просто так.', 'Тяжёлая работа теперь будет даваться труднее. Мять, трепать, белить и теребить лучше поручать другим.'] }
           : { title: 'Ты понесла', text: ['Ты поняла, что ждёшь ребёнка. Муж обрадовался, свекровь велела беречься.', 'Тяжёлая работа теперь будет даваться труднее, особенно на последних месяцах. Мять, трепать, белить и теребить лучше поручать другим.'] });
       }
-      if (pd >= 36) {
+      if (F.preg && pd >= 36) {
         var hard = Math.random() < 0.15;
         var kid = newKid(F);
         F.preg = null; F.ail = null; F.strain = 0; F.lastBirth = S.abs; F.post = hard ? 9 : 5;
@@ -186,9 +201,14 @@
     } else if (F.on && G.married() && F.post === 0 && S.abs - F.lastBirth >= 30) {
       /* зачатие: с 16 до 45 — ребёнок примерно раз в два года, с 45 до 55 — раз в четыре, дальше — уже внуки */
       var age = G.heroAge();
-      if (Math.random() < G.conceiveChance(age)) {
+      /* за жизнь — от восьми до двенадцати детей: после двенадцатого «больше Бог не дал» */
+      if (F.kids.length < 12 && Math.random() < G.conceiveChance(age)) {
         var hidden = Math.random() < 0.35;
         F.preg = { start: S.abs, known: false, hidden: hidden, reveal: hidden ? rint(12, 14) : rint(5, 9) };
+        /* не всякая беременность донашивается: чаще всего теряют в первые месяцы */
+        var lc = G.lossChance(age);
+        if (age >= 33 && F.kids.length < 8) lc *= Math.max(0.3, 1 - (8 - F.kids.length) * 0.12);
+        if (Math.random() < lc) F.preg.loss = Math.random() < 0.8 ? rint(3, 11) : rint(12, 20);
       }
     }
 
