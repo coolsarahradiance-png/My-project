@@ -200,6 +200,8 @@
       }
       var left = Math.max(1, G.pregTerm() - d);
       out.push('Родишь примерно через ' + G.days(left) + (n > 1 && F.preg.cknown ? ' — двойню и тройню рожают раньше срока' : '') + '. Тяжёлого не поднимай, мять и трепать отдай другим.');
+      if (!F.preg.kept) out.push('«Не всякое дитя донашивают, особенно в первые месяцы. Есть у меня сохранное зелье — попьёшь, и не скинешь».');
+      else out.push('«Зелье пьёшь? Вот и ладно — теперь доносишь».');
       if (n > 1 && F.preg.cknown) out.push('«Многоплодную носить вдвое тяжелее: и недомогания чаще, и работа хуже спорится. А после родов сезон пролежишь — не меньше».');
       return out;
     }
@@ -244,6 +246,18 @@
     if (G.pregDay() >= 12) return 'поздно: только в первые три месяца';
     if (F.kids.length + 2 > G.MAX_KIDS) return 'больше детей не будет';
     return null;
+  };
+  /* Сохранное зелье: беременность, о которой уже знают, не уйдёт — ни сама, ни от надрыва.
+     Цена 100–200: дороже после 35 и 45 лет, при двойне-тройне и после двенадцати детей. */
+  G.keepPrice = function () {
+    var a = G.heroAge(), F = G.S.family;
+    return Math.min(200, 100 + (a >= 35 ? 50 : 0) + (a >= 45 ? 50 : 0) + (G.pregCount() > 1 || F.kids.length >= G.MANY_KIDS ? 50 : 0));
+  };
+  G.keepPreg = function () {
+    var p = G.S.family.preg;
+    G.S.coins -= G.keepPrice();
+    p.kept = true; delete p.loss;
+    G.unlock('povitukha');
   };
   G.multiService = function () {
     var F = G.S.family, p = F.preg;
@@ -382,8 +396,8 @@
     if (F.preg) {
       var pd = G.pregDay();
       /* надрыв на тяжёлой работе в первые полгода может кончиться бедой */
-      if (F.preg.loss === undefined && pd < 21 && F.strain > 1 && Math.random() < 0.012 * F.strain) F.preg.loss = pd;
-      if (F.preg.loss !== undefined && pd >= F.preg.loss) {
+      if (F.preg.loss === undefined && !F.preg.kept && pd < 21 && F.strain > 1 && Math.random() < 0.012 * F.strain) F.preg.loss = pd;
+      if (F.preg.loss !== undefined && !F.preg.kept && pd >= F.preg.loss) {
         var knew = F.preg.known || pd >= F.preg.reveal, strained = F.strain > 1.5;
         F.preg = null; F.ail = null; F.strain = 0; F.post = knew ? 4 : 2; F.lastBirth = S.abs - 20; F.lockUntil = S.abs + 10; F.nextC = null;
         F.losses = (F.losses || 0) + 1;
