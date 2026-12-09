@@ -38,7 +38,7 @@
   /* ---------- Общие куски разметки ---------- */
   function resLine(k, n, q) {
     var r = G.RES[k];
-    return '<li>' + I(r.icon) + '<span><b>' + (n > 0 ? '+' : '') + n + '</b> ' + esc(r.name.toLowerCase()) +
+    return '<li>' + G.resIcon(k) + '<span><b>' + (n > 0 ? '+' : '') + n + '</b> ' + esc(r.name.toLowerCase()) +
       (q !== undefined ? ' <i class="q">' + G.qualityWord(q) + ' качество</i>' : '') + '</span></li>';
   }
   function meter(score) {
@@ -277,34 +277,90 @@
         } else go(hasK ? 'kudel' : 'ochyos');
       } },
     { id: 'weave', group: 'Изба', title: 'Ткать', icon: 'holst', cost: 1, game: true,
-      desc: function (S) { return 'Холст — 3 мотка толстой. Полотно — 3 мотка тонкой.' + (S.tools.krosna4 ? ' Рушник — 2 тонкой и 1 красной, скатерть — 3 тонкой и 2 красной.' : ''); },
+      desc: function (S) { return 'Холст — 3 мотка толстой. Полотно — 3 мотка тонкой.' + (S.tools.krosna4 ? ' Рушник — 2 тонкой и 1 цветной, скатерть — 3 тонкой и 2 цветной; узор и цвет на выбор.' : ''); },
       avail: function (S) {
         var ok = Object.keys(G.CLOTH).some(function (k) { return canWeave(k, S); });
         return ok ? null : 'Не хватает пряжи: нужно 3 мотка одного вида.';
       },
       run: function (job, fast) {
         var S = G.S;
-        var go = function (type) {
-          var cfg = G.CLOTH[type];
+        var go = function (type, setup) {
+          var cfg = G.CLOTH[type], need = weaveNeed(type, setup);
+          var motif = setup ? patMotif(setup.pat) : null;
           var apply = function (score) {
             var qs = 0, ns = 0;
-            Object.keys(cfg.need).forEach(function (k) { var r = G.take(k, cfg.need[k]); qs += r.q * r.n; ns += r.n; });
-            var q = G.clamp((qs / ns) * (0.6 + 0.4 * score), 0.05, 1);
+            Object.keys(need).forEach(function (k) { var r = G.take(k, need[k]); qs += r.q * r.n; ns += r.n; });
+            var bonus = 0;
+            if (setup) {
+              var uniq = {}; motif.forEach(function (t) { uniq[t] = 1; });
+              bonus = (setup.c2 !== setup.c1 ? 0.05 : 0) + 0.01 * Object.keys(uniq).length;
+              var key = setup.pat + '|' + setup.c1 + (setup.c2 !== setup.c1 ? '|' + setup.c2 : '');
+              S.album[key] = (S.album[key] || 0) + 1;
+              G.unlock('zapravka');
+            }
+            var q = G.clamp((qs / ns) * (0.6 + 0.4 * score) + bonus, 0.05, 1);
             G.add(type, 1, q);
             S.stats.woven++;
             G.unlock('krosna'); G.unlock(cfg.shafts === 4 ? 'branoe' : 'perepletenie'); if (type === 'skatert') G.unlock('skatert');
-            var used = Object.keys(cfg.need).map(function (k) { return resLine(k, -cfg.need[k]); }).join('');
-            return { title: cfg.name + ' соткан' + ({ polotno: 'о', skatert: 'а' }[type] || ''), html: meter(score) + '<ul class="out">' + used + resLine(type, 1, q) + '</ul>' };
+            var used = Object.keys(need).map(function (k) { return resLine(k, -need[k]); }).join('');
+            return { title: cfg.name + ' соткан' + ({ polotno: 'о', skatert: 'а' }[type] || ''), html: meter(score) + '<ul class="out">' + used + resLine(type, 1, q) + '</ul>' +
+              (setup ? '<p>Узор «' + esc(patName(setup.pat)) + '», ' + esc(G.RES[setup.c1].name.toLowerCase()) + (setup.c2 !== setup.c1 ? ', кайма — ' + esc(G.RES[setup.c2].name.toLowerCase()) : '') + '. Узор отмечен в узорнике.</p>' : '') };
           };
           if (fast) return quick(job, apply);
-          play(job, G.Weave({ type: type }),
-            '<p>' + esc(cfg.text) + '</p><p>Каждый ряд — три движения: <b>нажми подножку</b>, указанную в схеме наверху, — откроется зев; <b>проведи челнок</b> через весь стан в сторону стрелки; <b>нажми на стан</b> — бёрдо прибьёт уток.</p><p>Ошибёшься подножкой — в ткани останется изъян. Ровный ритм тоже ценится.</p>', apply);
+          play(job, G.Weave({ type: type, draft: motif ? G.LOOM.draft(motif, cfg.band) : null, colors: setup ? { 1: G.RES[setup.c1].dyed, 2: G.RES[setup.c2].dyed } : null }),
+            '<p>' + esc(cfg.text) + '</p>' + (setup ? '<p>Узор: <b>' + esc(patName(setup.pat)) + '</b>. Подножки А и Б ткут белый фон, 1–4 — узор цветным утком.</p>' : '') +
+            '<p>Каждый ряд — три движения: <b>нажми подножку</b>, указанную в схеме наверху, — откроется зев; <b>проведи челнок</b> через весь стан в сторону стрелки; <b>нажми на стан</b> — бёрдо прибьёт уток.</p><p>Ошибёшься подножкой — в ткани останется изъян. Ровный ритм тоже ценится.</p>', apply);
+        };
+        var pick = function (type) {
+          if (G.CLOTH[type].colorNeed) weaveSetup(type, function (setup) { go(type, setup); });
+          else go(type, null);
         };
         var opts = Object.keys(G.CLOTH).filter(function (k) { return canWeave(k, S); });
-        if (opts.length === 1) return go(opts[0]);
+        if (opts.length === 1) return pick(opts[0]);
         G.modal('<h2>Что ткать?</h2>' + opts.map(function (k) { return '<p><b>' + G.CLOTH[k].name + '.</b> ' + esc(G.CLOTH[k].text) + '</p>'; }).join(''),
-          opts.map(function (k) { return { label: G.CLOTH[k].name, fn: function () { go(k); } }; }).concat([{ label: 'Отмена', cls: 'ghost' }]));
+          opts.map(function (k) { return { label: G.CLOTH[k].name, fn: function () { pick(k); } }; }).concat([{ label: 'Отмена', cls: 'ghost' }]));
       } },
+    { id: 'dye', group: 'Изба', title: 'Красить пряжу', icon: 'pot', cost: 1, game: true,
+      desc: function () { return 'Сварить отвар и окрасить до трёх мотков тонкой пряжи. С квасцами цвет прочнее.'; },
+      avail: function () {
+        if (!G.cnt('tonkaya')) return 'Нужна тонкая пряжа.';
+        if (!Object.keys(G.DYES).some(function (k) { return G.cnt(k); })) return 'Нет красильного сырья: собери его или купи на ярмарке.';
+        return null;
+      },
+      run: function (job, fast) {
+        var go = function (dk) {
+          var dye = G.DYES[dk], n = Math.min(3, G.cnt('tonkaya')), mord = G.cnt('kvastsy') > 0;
+          var apply = function (score) {
+            G.take(dk, 1); if (mord) G.take('kvastsy', 1);
+            var r = G.take('tonkaya', n), q = G.clamp(r.q * (0.6 + 0.4 * score) * (mord ? 1 : 0.85) + 0.04, 0.05, 1);
+            G.add(dye.yarn, n, q);
+            G.unlock('kraski'); if (mord) G.unlock('protrava');
+            return { title: 'Пряжа окрашена', html: meter(score) + '<ul class="out">' + resLine('tonkaya', -n) + resLine(dk, -1) + (mord ? resLine('kvastsy', -1) : '') + resLine(dye.yarn, n, q) + '</ul>' +
+              (mord ? '' : '<p class="muted">Без квасцов цвет вышел нестойким — качество ниже. Квасцы продают на ярмарке.</p>') };
+          };
+          if (fast) return quick(job, apply);
+          play(job, G.Dye({ yarn: dye.yarn, speed: dye.speed, count: n, mordant: mord }),
+            '<p>Красим ' + n + ' ' + G.plural(n, 'моток', 'мотка', 'мотков') + ' ' + esc(dye.by) + (mord ? ', с квасцами' : ', без протравы') + '.</p>' +
+            '<p><b>Держи жар</b> в синей полосе кнопкой «Подкинуть дров»: холодный отвар не красит, кипящий портит нить.</p><p><b>Помешивай</b> — води пальцем по котлу, иначе пряжа прокрасится пятнами.</p><p>Когда цвет мотков сравняется с <b>образцом</b> справа вверху — жми «Вынуть пряжу». Передержишь — выйдет темнее.</p>', apply);
+        };
+        var have = Object.keys(G.DYES).filter(function (k) { return G.cnt(k); });
+        if (have.length === 1) return go(have[0]);
+        G.modal('<h2>Чем красить?</h2><p>Каждая краска даёт свой цвет.</p>',
+          have.map(function (k) { return { label: G.RES[k].name + ' → ' + G.RES[G.DYES[k].yarn].name.toLowerCase(), fn: function () { go(k); } }; }).concat([{ label: 'Отмена', cls: 'ghost' }]));
+      } },
+    { id: 'oil', group: 'Изба', title: 'Бить масло', icon: 'jug', cost: 1,
+      desc: function () { return 'Истолочь и отжать льняное семя: из трёх мер — кувшин постного масла.'; },
+      avail: function () { return G.cnt('semya') >= 3 ? null : 'Нужно хотя бы 3 меры семени.'; },
+      run: function (job) {
+        var n = Math.min(2, Math.floor(G.cnt('semya') / 3));
+        G.take('semya', n * 3); G.add('maslo', n, 0.8); G.unlock('maslo');
+        G.modal('<h2>Масло готово</h2><ul class="out">' + resLine('semya', -n * 3) + resLine('maslo', n, 0.8) + '</ul><p class="muted">Помни: семя нужно и на посев будущей весной.</p>',
+          [{ label: 'Дальше', fn: function () { afterWork(job.cost); } }]);
+      } },
+    { id: 'patterns', group: 'Изба', title: 'Узорник', icon: 'pattern', cost: 0, free: true,
+      desc: function () { return 'Знакомые узоры, сотканные вещи и доска, чтобы придумать свой узор. Знаешь узоров: ' + knownPatterns().length + '.'; },
+      avail: function () { return null; },
+      run: function () { go('patterns'); } },
     { id: 'bleach', group: 'Изба', title: 'Белить полотно', icon: 'white', cost: 2,
       desc: function () { return 'Расстелить полотно на весеннем снегу и солнце. До 2 кусков за раз, 2 дня.'; },
       avail: function (S) {
@@ -316,6 +372,16 @@
         var r = G.take('polotno', Math.min(2, G.cnt('polotno'))), q = Math.min(1, r.q + 0.08);
         G.add('beleno', r.n, q); G.unlock('belenie');
         G.modal('<h2>Полотно выбелено</h2><ul class="out">' + resLine('polotno', -r.n) + resLine('beleno', r.n, q) + '</ul><p>Полотно расстилали, поливали водой и снова сушили на солнце — пока серый лён не стал белым.</p>',
+          [{ label: 'Дальше', fn: function () { afterWork(job.cost); } }]);
+      } },
+    { id: 'gather', group: 'Лес и огород', title: 'Собрать красильное сырьё', icon: 'leaf', cost: 1,
+      desc: function (S) { return 'Сейчас можно набрать: ' + G.GATHER[S.season].map(function (k) { return G.RES[k].name.toLowerCase(); }).join(' и ') + '.'; },
+      avail: function () { return null; },
+      run: function (job) {
+        var S = G.S, got = '';
+        G.GATHER[S.season].forEach(function (k) { var n = 2 + Math.round(Math.random()); G.add(k, n, 0.7); got += resLine(k, n); });
+        G.unlock('kraski');
+        G.modal('<h2>Сырьё собрано</h2><ul class="out">' + got + '</ul><p class="muted">Весной и летом — берёзовый лист, летом и осенью — ольховая кора, осенью и зимой — луковая шелуха из запасов. Марену, индиго и квасцы продают на ярмарке.</p>',
           [{ label: 'Дальше', fn: function () { afterWork(job.cost); } }]);
       } },
     /* ---- Дорога ---- */
@@ -337,8 +403,69 @@
 
   function canWeave(k, S) {
     var cfg = G.CLOTH[k];
-    if (G.CLOTH[k].shafts === 4 && !S.tools.krosna4) return false;
-    return Object.keys(cfg.need).every(function (r) { return G.cnt(r) >= cfg.need[r]; });
+    if (cfg.shafts === 4 && !S.tools.krosna4) return false;
+    if (!Object.keys(cfg.need).every(function (r) { return G.cnt(r) >= cfg.need[r]; })) return false;
+    return !cfg.colorNeed || G.COLORS.some(function (c) { return G.cnt(c) >= cfg.colorNeed; });
+  }
+  function weaveNeed(type, setup) {
+    var cfg = G.CLOTH[type], need = {};
+    Object.keys(cfg.need).forEach(function (k) { need[k] = cfg.need[k]; });
+    if (setup) {
+      need[setup.c1] = (need[setup.c1] || 0) + cfg.colorNeed;
+      if (setup.c2 !== setup.c1) need[setup.c2] = (need[setup.c2] || 0) + 1;
+    }
+    return need;
+  }
+  function knownPatterns() {
+    var S = G.S;
+    return G.PATTERNS.filter(function (p) { return S.patterns[p.id]; }).concat(S.custom);
+  }
+  function findPat(id) { return knownPatterns().filter(function (p) { return p.id === id; })[0] || G.PATTERNS[0]; }
+  function patMotif(id) { return findPat(id).motif; }
+  function patName(id) { return findPat(id).name; }
+
+  /* предпросмотр узорной полосы на холсте */
+  function drawPattern(cv, motif, c1, c2, band, warp) {
+    if (!cv) return;
+    var r = cv.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
+    var W = Math.max(60, Math.round(r.width)), H = Math.max(30, Math.round(r.height));
+    cv.width = W * dpr; cv.height = H * dpr;
+    var c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var rows = [], cols = { 0: '#efe9dc', 1: G.RES[c1].dyed, 2: G.RES[c2].dyed };
+    G.LOOM.draft(motif, band).forEach(function (part) { part[0].forEach(function (t) { rows.push({ t: t, col: cols[part[1]] }); }); });
+    G.drawCloth(c, 0, H, W, warp, H / rows.length, rows, true, '#ebe4d4');
+  }
+
+  /* выбор узора и цвета перед тканьём */
+  var WS = null;
+  function weaveSetup(type, cb) {
+    var cfg = G.CLOTH[type], pats = knownPatterns();
+    var cols = G.COLORS.filter(function (c) { return G.cnt(c) >= cfg.colorNeed; });
+    WS = { type: type, pat: pats[0].id, c1: cols[0], c2: cols[0] };
+    var chip = function (attr, val, label, dot) {
+      return '<button class="chip" data-' + attr + '="' + esc(val) + '">' + (dot ? '<i style="background:' + dot + '"></i>' : '') + esc(label) + '</button>';
+    };
+    var html = '<h2>' + cfg.name + ': узор и цвет</h2><canvas id="wprev" class="wprev"></canvas>' +
+      '<p class="lbl">Узор</p><div class="chips">' + pats.map(function (p) { return chip('wpat', p.id, p.name); }).join('') + '</div>' +
+      '<p class="lbl">Цвет узора — ' + cfg.colorNeed + ' ' + G.plural(cfg.colorNeed, 'моток', 'мотка', 'мотков') + '</p><div class="chips">' + cols.map(function (c) { return chip('wcol', c, G.RES[c].name.replace(' нить', '') + ' (' + G.cnt(c) + ')', G.RES[c].dyed); }).join('') + '</div>' +
+      '<p class="lbl">Кайма — другим цветом нужен ещё 1 моток, такая вещь ценится выше</p><div class="chips">' + G.COLORS.filter(function (c) { return G.cnt(c); }).map(function (c) { return chip('wcol2', c, G.RES[c].name.replace(' нить', ''), G.RES[c].dyed); }).join('') + '</div>' +
+      '<p id="wneed" class="muted"></p>';
+    G.modal(html, [{ label: 'Ткать', fn: function () { var w = WS; WS = null; cb({ pat: w.pat, c1: w.c1, c2: w.c2 }); } }, { label: 'Отмена', cls: 'ghost', fn: function () { WS = null; } }]);
+    updateSetup();
+  }
+  function updateSetup() {
+    if (!WS) return;
+    var cfg = G.CLOTH[WS.type], need = weaveNeed(WS.type, WS);
+    var ok = Object.keys(need).every(function (k) { return G.cnt(k) >= need[k]; });
+    document.querySelectorAll('#modal-body .chip').forEach(function (b) {
+      var d = b.dataset;
+      b.classList.toggle('on', (d.wpat !== undefined && d.wpat === WS.pat) || (d.wcol !== undefined && d.wcol === WS.c1) || (d.wcol2 !== undefined && d.wcol2 === WS.c2));
+    });
+    var n = document.getElementById('wneed');
+    if (n) n.textContent = 'Уйдёт: ' + Object.keys(need).map(function (k) { return need[k] + ' — ' + G.RES[k].name.toLowerCase(); }).join(', ') + (ok ? '.' : '. Не хватает нити для каймы.');
+    var btn = document.querySelector('#modal-body .modal-btns .btn');
+    if (btn) btn.disabled = !ok;
+    drawPattern(document.getElementById('wprev'), patMotif(WS.pat), WS.c1, WS.c2, cfg.band, 48);
   }
 
   function probe() {
@@ -364,7 +491,7 @@
     $('date').innerHTML = '<b>' + s.name + '</b> · год ' + S.year + ' · день ' + S.day + ' из ' + s.days;
     $('weather').innerHTML = I(S.weather) + '<span>' + esc(w.name) + '</span>';
     $('coins').innerHTML = I('coin') + '<b>' + S.coins + '</b>';
-    document.querySelectorAll('#tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === view || (view === 'fair' && b.dataset.v === 'yard')); });
+    document.querySelectorAll('#tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === view || ((view === 'fair' || view === 'patterns') && b.dataset.v === 'yard')); });
     var tl = document.querySelector('#tabs [data-v=chest] span');
     if (tl) tl.textContent = chapter() ? chapter().tab : 'Хозяйство';
     var ob = document.querySelector('#tabs [data-v=orders] .badge');
@@ -397,7 +524,7 @@
       gr.on.forEach(function (o) {
         var j = o.j, ex = j.extra ? j.extra() : null;
         html += '<article class="job">' + '<div class="job-ic">' + I(j.icon) + '</div><div class="job-main"><h3>' + j.title + '</h3><p>' + esc(j.desc(S)) + '</p></div>' +
-          '<div class="job-act"><button class="btn" data-job="' + j.id + '">' + (j.game ? 'Взяться' : 'Сделать') + ' <small>' + G.days(j.cost) + '</small></button>' +
+          '<div class="job-act"><button class="btn" data-job="' + j.id + '">' + (j.free ? 'Открыть' : (j.game ? 'Взяться' : 'Сделать') + ' <small>' + G.days(j.cost) + '</small>') + '</button>' +
           (j.game && S.played[j.id] ? '<button class="btn ghost" data-quick="' + j.id + '">Без игры</button>' : '') +
           (ex ? '<button class="btn ghost" data-extra="' + j.id + '">' + ex.label + '</button>' : '') + '</div></article>';
       });
@@ -412,13 +539,15 @@
   function barnView() {
     var S = G.S;
     var groups = [['Поле', ['semya', 'syrets', 'solomka', 'tresta']], ['Волокно', ['myaty', 'trepany', 'kudel', 'ochyos']],
-      ['Пряжа', ['tonkaya', 'tolstaya', 'krasnaya']], ['Ткани', ['holst', 'polotno', 'beleno', 'rushnik', 'skatert']]];
+      ['Пряжа', ['tonkaya', 'tolstaya', 'krasnaya', 'sinyaya', 'zheltaya', 'zolotaya', 'buraya']],
+      ['Краски', ['list', 'kora', 'shelukha', 'marena', 'indigo', 'kvastsy']],
+      ['Ткани и прочее', ['holst', 'polotno', 'beleno', 'rushnik', 'skatert', 'maslo']]];
     var html = '<h1 class="vt">Амбар</h1><p class="lead">Всё, что есть в хозяйстве. Качество переходит от этапа к этапу: хорошая треста даёт хорошую кудель, хорошая пряжа — хорошее полотно.</p>';
     groups.forEach(function (gr) {
       html += '<section class="grp"><h2>' + gr[0] + '</h2><ul class="inv">';
       gr[1].forEach(function (k) {
         var r = S.res[k], d = G.RES[k];
-        html += '<li class="' + (r.n ? '' : 'none') + '">' + I(d.icon) + '<span class="nm">' + d.name + '</span><span class="n">' + r.n + '</span>' +
+        html += '<li class="' + (r.n ? '' : 'none') + '">' + G.resIcon(k) + '<span class="nm">' + d.name + '</span><span class="n">' + r.n + '</span>' +
           (r.n ? '<span class="qb" title="' + G.qualityWord(r.q) + '"><i style="width:' + Math.round(r.q * 100) + '%"></i></span>' : '<span class="qb empty"></span>') + '</li>';
       });
       html += '</ul></section>';
@@ -463,7 +592,7 @@
     var rows = Object.keys(ch.goal).map(function (k) {
       var need = ch.goal[k], inn = S.goal[k] || 0;
       var cells = '';
-      for (var i = 0; i < need; i++) cells += '<i class="' + (i < inn ? 'on' : '') + '">' + I(G.RES[k].icon) + '</i>';
+      for (var i = 0; i < need; i++) cells += '<i class="' + (i < inn ? 'on' : '') + '">' + G.resIcon(k) + '</i>';
       return '<li><span class="nm">' + G.RES[k].name + ' <small>есть ' + G.cnt(k) + '</small></span><span class="cells">' + cells + '</span>' +
         (inn < need ? '<button class="btn small" data-chest="' + k + '"' + (G.cnt(k) ? '' : ' disabled') + '>Отдать</button>' : '<span class="ok">готово</span>') + '</li>';
     }).join('');
@@ -494,6 +623,47 @@
       (p >= 1 ? '<rect x="34" y="40" width="152" height="10" rx="3" fill="#efe9dc"/><rect x="34" y="44" width="152" height="3" fill="#a8231d"/>' : '') + '</svg>';
   }
 
+  var ED = { motif: [2, 3, 4, 5, 4, 3], name: '' };
+  function patternsView() {
+    var S = G.S, known = knownPatterns();
+    var html = '<div class="fair-head"><h1 class="vt">Узорник</h1><button class="btn ghost" data-go="yard">Во двор</button></div>' +
+      '<p class="lead">Браный узор задаётся порядком подножек 1–4. Узорные рушники и скатерти ткут на кроснах с четырьмя нитченками' + (S.tools.krosna4 ? '.' : ' — их продают на ярмарке.') + ' Цветные точки под узором — цвета, которыми ты его уже ткала.</p>' +
+      '<section class="grp"><h2>Знакомые узоры</h2><div class="pgrid">';
+    known.forEach(function (p) {
+      var woven = Object.keys(S.album).filter(function (k) { return k.split('|')[0] === p.id; });
+      var dots = woven.map(function (k) { return k.split('|').slice(1).map(function (c) { return '<i style="background:' + G.RES[c].dyed + '"></i>'; }).join(''); }).join('<span class="sep"></span>');
+      var mine = S.custom.indexOf(p) >= 0;
+      html += '<div class="pcard"><canvas class="thumb" data-pid="' + esc(p.id) + '"></canvas><b>' + esc(p.name) + '</b>' +
+        '<span class="woven">' + (woven.length ? dots : 'ещё не ткали') + '</span>' +
+        (mine ? '<button class="btn small ghost" data-cdel="' + esc(p.id) + '">Забыть</button>' : '') + '</div>';
+    });
+    html += '</div></section>';
+    var locked = G.PATTERNS.filter(function (p) { return !S.patterns[p.id]; }).length;
+    if (locked) html += '<p class="muted">Ещё ' + locked + ' ' + G.plural(locked, 'образец продаётся', 'образца продаются', 'образцов продаются') + ' на ярмарке.</p>';
+    var rows = ED.motif.map(function (t, i) {
+      var cells = '';
+      for (var k = 2; k <= 5; k++) cells += '<button class="cell' + (t === k ? ' on' : '') + '" data-ed="' + i + ':' + k + '" aria-label="Ряд ' + (i + 1) + ', подножка ' + (k - 1) + '"></button>';
+      return '<div class="drow"><span>' + (i + 1) + '</span>' + cells + '</div>';
+    }).join('');
+    html += '<section class="grp"><h2>Свой узор</h2><p class="muted">Это заправка: строка — ряд утка, столбец — подножка. Отметь, какую подножку нажимать в каждом ряду; узор повторяется по всей полосе.</p>' +
+      '<div class="editor"><div class="draft"><div class="drow head"><span></span><b>1</b><b>2</b><b>3</b><b>4</b></div>' + rows +
+      '<div class="dbtns"><button class="btn small ghost" data-edadd="1"' + (ED.motif.length >= 12 ? ' disabled' : '') + '>+ ряд</button><button class="btn small ghost" data-eddel="1"' + (ED.motif.length <= 2 ? ' disabled' : '') + '>− ряд</button></div></div>' +
+      '<canvas id="edprev" class="edprev"></canvas></div>' +
+      '<label class="lbl" for="edname">Название</label><input id="edname" maxlength="24" placeholder="Например, «Мамины звёзды»" value="' + esc(ED.name) + '">' +
+      '<button class="btn wide" data-edsave="1"' + (S.custom.length >= 6 ? ' disabled' : '') + '>Записать в узорник</button>' +
+      (S.custom.length >= 6 ? '<p class="muted">В узорнике не больше шести своих узоров — забудь какой-нибудь.</p>' : '') + '</section>';
+    return html;
+  }
+  function drawThumbs() {
+    var S = G.S, sample = G.COLORS.filter(function (c) { return G.cnt(c); })[0] || 'krasnaya';
+    document.querySelectorAll('canvas.thumb').forEach(function (cv) {
+      var p = G.PATTERNS.concat(S.custom).filter(function (x) { return x.id === cv.dataset.pid; })[0];
+      if (p) drawPattern(cv, p.motif, sample, sample, 14, 30);
+    });
+    var ep = document.getElementById('edprev');
+    if (ep) drawPattern(ep, ED.motif, 'krasnaya', 'krasnaya', 18, 30);
+  }
+
   function bookView() {
     var S = G.S, n = G.BOOK.filter(function (b) { return S.book[b.id]; }).length;
     var html = '<h1 class="vt">Летопись льна</h1><p class="lead">Записи открываются, когда проходишь этапы льняного дела. Открыто ' + n + ' из ' + G.BOOK.length + '.</p>';
@@ -511,16 +681,25 @@
     G.RES_ORDER.forEach(function (k) {
       var r = S.res[k]; if (!r.n) return; any = true;
       var p = G.priceOf(k);
-      html += '<li>' + I(G.RES[k].icon) + '<span class="nm">' + G.RES[k].name + ' <i>' + r.n + ' шт., ' + G.qualityWord(r.q) + '</i></span><span class="pr">' + p + ' коп.</span>' +
+      html += '<li>' + G.resIcon(k) + '<span class="nm">' + G.RES[k].name + ' <i>' + r.n + ' шт., ' + G.qualityWord(r.q) + '</i></span><span class="pr">' + p + ' коп.</span>' +
         '<button class="btn small" data-sell="' + k + '">Продать</button>' + (r.n > 1 ? '<button class="btn small ghost" data-sellall="' + k + '">Все</button>' : '') + '</li>';
     });
     if (!any) html += '<li class="empty-note">Продать пока нечего.</li>';
     html += '</ul></section><section class="grp"><h2>Купить</h2><ul class="trade">';
-    ['semya', 'krasnaya'].forEach(function (k) {
+    ['semya', 'krasnaya', 'marena', 'indigo', 'kvastsy'].forEach(function (k) {
       var p = G.RES[k].buy;
-      html += '<li>' + I(G.RES[k].icon) + '<span class="nm">' + G.RES[k].name + ' <i>' + (k === 'semya' ? '1 мера' : '1 моток') + '</i></span><span class="pr">' + p + ' коп.</span><button class="btn small" data-buy="' + k + '"' + (S.coins >= p ? '' : ' disabled') + '>Купить</button></li>';
+      html += '<li>' + G.resIcon(k) + '<span class="nm">' + G.RES[k].name + ' <i>' + ({ semya: '1 мера', krasnaya: '1 моток, покупной кумач', marena: '1 фунт, красная краска', indigo: '1 плитка, синяя краска', kvastsy: '1 фунт, протрава' }[k]) + '</i></span><span class="pr">' + p + ' коп.</span><button class="btn small" data-buy="' + k + '"' + (S.coins >= p ? '' : ' disabled') + '>Купить</button></li>';
     });
-    html += '</ul></section><section class="grp"><h2>Для хозяйства</h2>';
+    html += '</ul></section>';
+    var locked = G.PATTERNS.filter(function (p) { return !S.patterns[p.id]; });
+    if (locked.length) {
+      html += '<section class="grp"><h2>Образцы узоров</h2><p class="muted">Мастерицы из других сёл продают образцы — заправка ляжет в твой узорник.</p><div class="pgrid">';
+      locked.forEach(function (p) {
+        html += '<div class="pcard"><canvas class="thumb" data-pid="' + p.id + '"></canvas><b>' + esc(p.name) + '</b><button class="btn small" data-pbuy="' + p.id + '"' + (S.coins >= p.price ? '' : ' disabled') + '>' + p.price + ' коп.</button></div>';
+      });
+      html += '</div></section>';
+    }
+    html += '<section class="grp"><h2>Для хозяйства</h2>';
     Object.keys(G.TOOLS).forEach(function (k) {
       var t = G.TOOLS[k], price = k === 'zemlya' ? t.price + 25 * S.landBought : t.price;
       var owned = k !== 'zemlya' && S.tools[k];
@@ -534,9 +713,10 @@
   function render() {
     header();
     var v = $('view'), S = G.S;
-    var html = view === 'yard' ? yardView() : view === 'barn' ? barnView() : view === 'orders' ? ordersView() : view === 'chest' ? chestView() : view === 'book' ? bookView() : fairView();
+    var html = view === 'yard' ? yardView() : view === 'barn' ? barnView() : view === 'orders' ? ordersView() : view === 'chest' ? chestView() : view === 'book' ? bookView() : view === 'patterns' ? patternsView() : fairView();
     v.innerHTML = html;
     if (view === 'yard') { var cv = $('scene'); if (cv) G.drawScene(cv); }
+    if (view === 'patterns' || view === 'fair') drawThumbs();
     v.dataset.view = view;
   }
   G.render = render;
@@ -557,6 +737,28 @@
       return;
     }
     if (d.extra) { var jx = JOBS.filter(function (j) { return j.id === d.extra; })[0]; jx.extra().fn(); return; }
+    if (d.wpat || d.wcol || d.wcol2) {
+      if (!WS) return;
+      if (d.wpat) WS.pat = d.wpat;
+      if (d.wcol) { if (WS.c2 === WS.c1) WS.c2 = d.wcol; WS.c1 = d.wcol; }
+      if (d.wcol2) WS.c2 = d.wcol2;
+      updateSetup(); return;
+    }
+    if (d.ed) { var pr = d.ed.split(':'); ED.motif[+pr[0]] = +pr[1]; keepName(); render(); return; }
+    if (d.edadd) { if (ED.motif.length < 12) ED.motif.push(ED.motif[ED.motif.length - 1]); keepName(); render(); return; }
+    if (d.eddel) { if (ED.motif.length > 2) ED.motif.pop(); keepName(); render(); return; }
+    if (d.edsave) {
+      keepName();
+      var nm = ED.name.trim() || ('Мой узор ' + (S.custom.length + 1));
+      S.custom.push({ id: 'c' + Date.now().toString(36), name: nm, motif: ED.motif.slice() });
+      ED.name = ''; G.unlock('zapravka'); G.save(); G.sfx('good'); G.toast('Узор «' + nm + '» записан в узорник'); render(); return;
+    }
+    if (d.cdel) { S.custom = S.custom.filter(function (p) { return p.id !== d.cdel; }); G.save(); render(); return; }
+    if (d.pbuy) {
+      var pp = G.PATTERNS.filter(function (x) { return x.id === d.pbuy; })[0];
+      if (pp && S.coins >= pp.price) { S.coins -= pp.price; S.patterns[pp.id] = true; G.sfx('coin'); G.toast('Образец «' + pp.name + '» — в узорнике'); G.save(); render(); }
+      return;
+    }
     if (d.sell || d.sellall) {
       var k = d.sell || d.sellall, n = d.sellall ? G.cnt(k) : 1, p = G.priceOf(k);
       G.take(k, n); S.coins += p * n; S.stats.sold += n;
@@ -565,7 +767,7 @@
     }
     if (d.buy) {
       var bp = G.RES[d.buy].buy;
-      if (S.coins >= bp) { S.coins -= bp; G.add(d.buy, 1, d.buy === 'semya' ? 0.75 : 0.8); G.sfx('coin'); G.save(); render(); }
+      if (S.coins >= bp) { S.coins -= bp; G.add(d.buy, 1, d.buy === 'semya' ? 0.75 : 0.8); if (d.buy === 'krasnaya') G.unlock('kumach'); G.sfx('coin'); G.save(); render(); }
       return;
     }
     if (d.tool) {
@@ -598,6 +800,8 @@
       return;
     }
   }
+
+  function keepName() { var i = document.getElementById('edname'); if (i) ED.name = i.value; }
 
   function checkFinish() {
     var S = G.S, ch = chapter();

@@ -193,3 +193,32 @@ canvas.probe { width: 100%; height: auto; display: block; border-radius: 8px; ma
 .chapters li.past { background: var(--linen2); color: var(--wood); text-decoration: line-through; text-decoration-color: var(--madder); }
 .chapters li.now { background: var(--madder); border-color: var(--madder); color: var(--white); font-weight: 700; }
 .chest .nm small { display: block; font-weight: 400; font-size: 13px; color: var(--muted); }
+
+/* узоры и выбор цвета */
+.lbl { display: block; font-weight: 700; font-size: 14px; margin: 14px 0 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 12px; border-radius: 20px; border: 1px solid var(--wood3); background: transparent; color: var(--wood); font: 14px var(--body); cursor: pointer; }
+.chip i { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(0,0,0,.2); }
+.chip.on { background: var(--wood); color: var(--white); border-color: var(--wood); }
+.chip:focus-visible { outline: 3px solid var(--flax); outline-offset: 2px; }
+.wprev { width: 100%; height: 120px; display: block; border-radius: 8px; }
+.pgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.pcard { background: var(--linen3); border: 1px solid var(--linen2); border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.pcard .thumb { width: 100%; height: 84px; display: block; border-radius: 6px; }
+.pcard b { font-size: 15px; }
+.woven { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; font-size: 13px; color: var(--muted); min-height: 14px; }
+.woven i { width: 12px; height: 12px; border-radius: 50%; }
+.woven .sep { width: 6px; }
+.editor { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: stretch; }
+.draft { display: flex; flex-direction: column; gap: 3px; }
+.drow { display: grid; grid-template-columns: 22px repeat(4, 36px); gap: 3px; align-items: center; }
+.drow span { font-size: 12px; color: var(--muted); text-align: right; padding-right: 4px; }
+.drow.head b { text-align: center; font-size: 13px; }
+.cell { width: 36px; height: 30px; border: 1px solid var(--wood3); border-radius: 4px; background: var(--linen3); cursor: pointer; padding: 0; }
+.cell.on { background: var(--madder); border-color: var(--madder2); }
+.cell:focus-visible { outline: 3px solid var(--flax); }
+.dbtns { display: flex; gap: 6px; margin-top: 6px; }
+.edprev { width: 100%; height: 100%; min-height: 220px; display: block; border-radius: 8px; }
+#edname { width: 100%; font: 16px var(--body); padding: 10px 12px; border-radius: 10px; border: 1px solid var(--wood3); background: var(--linen3); color: var(--ink); -webkit-user-select: text; user-select: text; }
+#edname:focus-visible { outline: 3px solid var(--flax); }
+@media (max-width: 380px) { .drow { grid-template-columns: 18px repeat(4, 30px); } .cell { width: 30px; } }

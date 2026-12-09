@@ -52,6 +52,7 @@
       orderSeq: 1,
       chest: { beleno: 0, rushnik: 0, holst: 0 },
       chapter: 0, goal: {}, seenChapter: 0,
+      patterns: { romb: true, elka: true }, custom: [], album: {},
       book: { len: true },
       played: {},
       weather: 'dew',
@@ -330,6 +331,15 @@
     holst: '<rect x="4" y="6" width="16" height="12" rx="1"/><path d="M4 10h16M4 14h16M8 6v12M12 6v12M16 6v12"/>',
     cloth: '<path d="M4 7h13a3 3 0 010 6H4zM4 13h13a3 3 0 010 6H4"/><path d="M4 7v12"/>',
     white: '<path d="M4 7h13a3 3 0 010 6H4zM4 13h13a3 3 0 010 6H4"/><path d="M4 7v12"/><path d="M19 3l1 2 2 1-2 1-1 2-1-2-2-1 2-1z"/>',
+    leaf: '<path d="M5 19C5 10 11 5 20 4c-1 9-6 15-15 15z"/><path d="M5 19l9-9"/>',
+    bark: '<rect x="4" y="7" width="16" height="10" rx="2"/><path d="M8 7v10M12 7c-1 3 1 7 0 10M16 7v10"/>',
+    onion: '<path d="M12 3c-1 3-7 6-7 11a7 7 0 0014 0c0-5-6-8-7-11z"/><path d="M12 8c-2 2-3 5-3 7M12 8c2 2 3 5 3 7"/>',
+    root: '<path d="M12 3v6M8 9h8l-2 4-2 8-2-8z"/><path d="M10 15l-3 3M14 15l3 3"/>',
+    indigo: '<rect x="5" y="8" width="14" height="10" rx="1" fill="#2e4a8c" stroke="#2e4a8c"/><path d="M5 8l3-3h11v10l-0 3"/>',
+    salt: '<path d="M7 20h10l1-11H6z"/><path d="M6 9l2-4h8l2 4"/><path d="M10 13l1 1M13 15l1 1"/>',
+    jug: '<path d="M9 4h6M10 4v3c-3 2-4 5-4 8a6 6 0 0012 0c0-3-1-6-4-8V4"/><path d="M18 11c2 0 3 1 3 3s-1 3-3 3"/>',
+    pattern: '<path d="M12 3l9 9-9 9-9-9z"/><path d="M12 8l4 4-4 4-4-4z"/>',
+    pot: '<path d="M4 9h16v4a8 6 0 01-16 0z"/><path d="M3 9h18M8 21l1-2M16 21l-1-2M9 6c0-2 2-2 2-4M13 6c0-2 2-2 2-4"/>',
     skatert: '<path d="M3 8h18l-2 11H5z"/><path d="M3 8l2-3h14l2 3"/><path d="M8 12l2 2-2 2M12 12l2 2-2 2M16 12l2 2-2 2" stroke="#a8231d"/>',
     towel: '<rect x="6" y="3" width="12" height="18" rx="1"/><path d="M6 15h12M6 19h12" /><path d="M12 15.5l1.5 1.5-1.5 1.5-1.5-1.5z" fill="#a8231d" stroke="#a8231d"/>',
     coin: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4.5"/>',
@@ -350,6 +360,11 @@
     mute: '<path d="M4 10v4h4l5 4V6L8 10z"/><path d="M16 9l5 6M21 9l-5 6"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
     arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>'
+  };
+  /* иконка ресурса; крашеная нить — своим цветом */
+  G.resIcon = function (k) {
+    var r = G.RES[k], svg = G.icon(r.icon);
+    return r.dyed ? svg.split('#a8231d').join(r.dyed) : svg;
   };
   G.icon = function (name, cls) {
     return '<svg class="ic ' + (cls || '') + '" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + (P[name] || P.flower) + '</svg>';
