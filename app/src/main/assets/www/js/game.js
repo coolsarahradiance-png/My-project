@@ -281,7 +281,8 @@
     var gt = G.grandTotal();
     if (gt) st += ' Ты уже бабушка, внуков — ' + gt + '.' + (G.heroAge() >= 55 ? ' По праздникам дочери приводят их погостить.' : '');
     if (!st && !F.kids.length) st = F.on ? ' Детей пока нет.' : ' Беременность выключена в меню.';
-    var html = '<section class="grp"><h2>Семья</h2><article class="job helper"><div class="job-ic">' + I('mother') + '</div><div class="job-main"><h3>Ты, хозяйка</h3><p>' + esc(me + st) + '</p></div></article>';
+    var html = '<section class="grp"><h2>Семья</h2><article class="job helper"><div class="job-ic">' + I('mother') + '</div><div class="job-main"><h3>Ты, хозяйка</h3><p>' + esc(me + st) + '</p></div>' +
+      '<div class="job-act"><button class="btn ghost" data-life="1">Вся жизнь</button></div></article>';
     F.kids.forEach(function (k) {
       var a = G.kidAge(k), f = k.sex === 'f', can = !k.married && a >= G.KID_WORK_AGE;
       var dow = '';
@@ -825,7 +826,7 @@
         return S.coins < 3 ? 'Нужно 3 копейки повитухе за совет.' : null;
       },
       run: function (job) {
-        G.S.coins -= 3; G.unlock('povitukha');
+        G.S.coins -= 3; G.unlock('povitukha'); G.lifeAdd('mw'); G.lifeAdd('mwCoins', 3);
         var talk = G.midwifeTalk();
         G.save(); render();
         midwifeModal(talk, '', job);
@@ -1535,6 +1536,7 @@
     }
     if (d.helper) { helperPick(d.helper); return; }
     if (d.standing) { standingPick(d.standing); return; }
+    if (d.life) { lifeModal(); return; }
     if (d.dowry) { dowryModal(d.dowry); return; }
     if (d.dput) {
       var dp = d.dput.split(':'), dk = G.findKid(dp[0]);
@@ -1625,7 +1627,7 @@
       if (!S.tools[r.tool]) { S.tools[r.tool] = true; got.push(G.TOOLS[r.tool].name.toLowerCase()); if (r.tool === 'samopryalka') G.unlock('samopryalka'); }
       else if (r.coins) { S.coins += r.coins; got.push(G.kop(r.coins)); }
     } else if (r.coins) { S.coins += r.coins; got.push(G.kop(r.coins)); }
-    if (ch.id === 'pridanoe') S.finished = true;
+    if (ch.id === 'pridanoe') { S.finished = true; S.family.wedAbs = S.abs; S.family.log.push({ y: S.year, t: 'Свадьба: ты вышла замуж' }); }
     if (ch.id === 'uchenitsa') G.unlock('uchenie');
     S.chapter++; S.goal = {};
     var newHelper = S.chapter >= 3 && !S.grunya;
@@ -1650,11 +1652,74 @@
       (ch.rewardText ? '<p class="muted">Награда: ' + esc(ch.rewardText) + '.</p>' : ''), [{ label: 'За работу' }]);
   }
 
+  /* ---------- Жизнь героини: вся статистика ---------- */
+  function lifeModal() {
+    var S = G.S, F = S.family, L = G.life(), st = S.stats, YD = G.YEAR_DAYS;
+    var tr = function (nm, v, note) { return '<tr><td>' + esc(nm) + (note ? '<small>' + esc(note) + '</small>' : '') + '</td><td>' + v + '</td></tr>'; };
+    var tbl = function (title, rows) { rows = rows.filter(Boolean).join(''); return rows ? '<h3 class="lh">' + esc(title) + '</h3><table class="life">' + rows + '</table>' : ''; };
+    var plu = function (n, a, b, c) { return n + ' ' + G.plural(n, a, b, c); };
+    var kidAgeW = function (k) { var a = G.kidAge(k); return a < 1 ? 'до года' : G.ageWord(a); };
+    var age = G.heroAge(), kids = F.kids, sons = kids.filter(function (k) { return k.sex === 'm'; }).length, home = G.kidHome().length;
+    var wed = kids.filter(function (k) { return k.married; }).length;
+    var wedYears = F.wedAbs !== undefined ? Math.floor((S.abs - F.wedAbs) / YD) : null;
+    var html = '<h2>Жизнь героини</h2>';
+    html += tbl('Годы', [
+      tr('Возраст', G.ageWord(age)),
+      tr('Год в хозяйстве', S.year),
+      tr('Замужем', G.married() ? (wedYears !== null ? (wedYears ? G.ageWord(wedYears) : 'первый год') : 'да') : 'нет — копит приданое'),
+      tr('Сейчас', F.preg && F.preg.known ? 'в тягости, ' + G.pregMonth() + '-й месяц' : G.weakLeft() ? 'оправляется после многоплодных родов' : F.post > 0 ? 'оправляется после родов' : 'здорова')
+    ]);
+    if (G.married()) {
+      var oldest = kids[0], youngest = kids[kids.length - 1];
+      html += tbl('Дети и беременности', [
+        tr('Детей рождено', kids.length, kids.length ? 'сыновей ' + sons + ', дочерей ' + (kids.length - sons) : ''),
+        tr('Родов', L.births, [L.twins ? 'двоен: ' + L.twins : '', L.triplets ? 'троен: ' + L.triplets : '', L.hard ? 'трудных: ' + L.hard : ''].filter(Boolean).join(', ')),
+        tr('Беременностей', L.pregs, F.preg && !F.preg.known ? 'учтена и та, о которой ты ещё не знаешь' : ''),
+        tr('Не доношено', F.losses || 0, F.losses ? 'из них замечено: ' + (L.lossSeen || 0) + ', остальные — на раннем сроке' : ''),
+        L.pregs ? tr('Доношено', Math.round(L.births / Math.max(1, L.pregs - (F.preg ? 1 : 0)) * 100) + '%') : '',
+        tr('Живут дома', home),
+        wed ? tr('Выданы замуж', wed) : '',
+        G.grandTotal() ? tr('Внуков', G.grandTotal()) : '',
+        oldest ? tr('Старший — младший', esc(oldest.name) + ' (' + kidAgeW(oldest) + ')' + (youngest !== oldest ? ' — ' + esc(youngest.name) + ' (' + kidAgeW(youngest) + ')' : '')) : ''
+      ]);
+      html += tbl('Повитуха и молитва', [
+        tr('Визитов к повитухе', L.mw),
+        L.potion ? tr('Сохранных зелий', L.potion) : '',
+        L.sexAm ? tr('Оберегов на сына или дочь', L.sexAm) : '',
+        L.multiAm ? tr('Оберегов на двойню или тройню', L.multiAm) : '',
+        L.haste ? tr('Заговоров на скорое чадородие', L.haste) : '',
+        L.svc ? tr('Нашёптываний на двойню-тройню', L.svc) : '',
+        tr('Отдано повитухе', G.kop(L.mwCoins)),
+        tr('Свечей в церкви', L.church),
+        L.palomnik ? tr('Богомолий', L.palomnik) : '',
+        L.prayCoins ? tr('Отдано на свечи и молебны', G.kop(L.prayCoins)) : ''
+      ]);
+    }
+    var made = 0; Object.keys(S.museum || {}).forEach(function (k) { made += S.museum[k].n || 0; });
+    var exp = Object.keys(S.exp || {}).map(function (id) { return { j: jobById(id), n: S.exp[id] }; }).filter(function (x) { return x.j; })
+      .sort(function (a, b) { return b.n - a.n; }).slice(0, 5);
+    html += tbl('Ремесло', [
+      tr('Напрядено мотков', st.spun), tr('Соткано кусков', st.woven), made ? tr('Вещей в сундуке мастерства', made) : '',
+      tr('Продано на ярмарке', st.sold), tr('Выполнено заказов', st.orders), tr('Денег сейчас', G.kop(S.coins))
+    ].concat(exp.map(function (x) { return tr(x.j.title, plu(x.n, 'раз', 'раза', 'раз'), G.mastery(x.j.id).word); })));
+    if (kids.length) {
+      html += '<h3 class="lh">Дети поимённо</h3><table class="life">' + kids.map(function (k) {
+        var a = G.kidAge(k), what = k.married ? 'замужем' + (k.grand ? ', детей ' + k.grand : '') : a >= G.KID_WORK_AGE ? 'умение ' + G.qualityWord(k.skill).toLowerCase() + ', дел ' + k.done : a < 1 ? 'в люльке' : 'мал' + (k.sex === 'f' ? 'а' : '') + ' ещё';
+        return '<tr><td>' + (k.sex === 'f' ? '♀ ' : '♂ ') + esc(k.name) + '<small>' + esc(kidAgeW(k)) + '</small></td><td>' + esc(what) + '</td></tr>';
+      }).join('') + '</table>';
+    }
+    if (F.log && F.log.length) {
+      html += '<h3 class="lh">Летопись семьи</h3><ul class="lifelog">' + F.log.map(function (e) { return '<li><b>' + e.y + '-й год.</b> ' + esc(e.t) + '</li>'; }).join('') + '</ul>';
+    }
+    G.modal(html, [{ label: 'Закрыть' }]);
+  }
+
   function menu() {
     var S = G.S;
     G.modal('<h2>Меню</h2><p>Игра сохраняется сама после каждого дела.</p>', [
       { label: S.sound ? 'Выключить звук' : 'Включить звук', fn: function () { S.sound = !S.sound; G.save(); G.toast(S.sound ? 'Звук включён' : 'Звук выключен'); } },
       { label: S.family.on ? 'Без беременностей' : 'С беременностями', cls: 'ghost', fn: function () { S.family.on = !S.family.on; G.save(); render(); G.toast(S.family.on ? 'Героиня может забеременеть' : 'Новых беременностей не будет'); } },
+      { label: 'Жизнь героини', cls: 'ghost', fn: lifeModal },
       { label: 'Как играть', cls: 'ghost', fn: intro },
       { label: 'Начать заново', cls: 'ghost danger', fn: function () {
         G.modal('<h2>Начать заново?</h2><p>Всё хозяйство, сундук и летопись будут потеряны.</p>', [

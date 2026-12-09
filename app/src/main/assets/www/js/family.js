@@ -78,6 +78,20 @@
     s.family.kids.forEach(function (k) { if (k.married && k.grand === undefined) { k.grand = 0; k.gnext = s.abs + 50; } });
   };
 
+  /* Счётчики жизни героини: беременности, роды, повитуха, церковь. Для старых сохранений — по летописи семьи. */
+  G.life = function () {
+    var F = G.S.family;
+    if (!F.life) {
+      var L = F.life = { pregs: 0, births: 0, twins: 0, triplets: 0, hard: 0, mw: 0, mwCoins: 0, potion: 0, sexAm: 0, multiAm: 0, haste: 0, svc: 0, church: 0, palomnik: 0, prayCoins: 0 };
+      (F.log || []).forEach(function (e) {
+        if (/^Родил/.test(e.t)) { L.births++; if (/двойня/.test(e.t)) L.twins++; if (/тройня/.test(e.t)) L.triplets++; }
+      });
+      L.pregs = L.births + (F.losses || 0) + (F.preg ? 1 : 0);
+    }
+    return F.life;
+  };
+  G.lifeAdd = function (k, n) { var L = G.life(); L[k] = (L[k] || 0) + (n === undefined ? 1 : n); };
+
   G.married = function () { var S = G.S; return S.chapter >= 1 || S.finished; };
   G.heroAge = function () { return Math.floor((G.S.abs - G.S.family.heroBorn) / YD); };
   G.kidAge = function (k) { return Math.floor((G.S.abs - k.born) / YD); };
@@ -228,15 +242,16 @@
   G.hastePrice = function () { var a = G.heroAge(); return a < 30 ? 300 : a < 40 ? 400 : 500; };
   G.haste = function () {
     var S = G.S, F = S.family;
+    G.lifeAdd('haste'); G.lifeAdd('mwCoins', G.hastePrice());
     S.coins -= G.hastePrice();
     if (F.lockUntil === undefined || F.lockUntil > S.abs) F.lockUntil = S.abs;
     F.nextC = S.abs + Math.max(F.post, 1 + Math.floor(Math.random() * 10));
     F.nextFixed = true;
     return F.nextC - S.abs;
   };
-  G.setSexWish = function (sex) { G.S.family.sexWish = sex; G.S.coins -= 5; G.unlock('povitukha'); };
+  G.setSexWish = function (sex) { G.S.family.sexWish = sex; G.S.coins -= 5; G.lifeAdd('sexAm'); G.lifeAdd('mwCoins', 5); G.unlock('povitukha'); };
   /* оберег на двойню (+20%) или тройню (+7%) — до следующего зачатия */
-  G.setMultiWish = function (n) { G.S.family.multiWish = n; G.S.coins -= G.MULTI_AMULET[n]; G.unlock('dvoynya'); };
+  G.setMultiWish = function (n) { G.S.family.multiWish = n; G.S.coins -= G.MULTI_AMULET[n]; G.lifeAdd('multiAm'); G.lifeAdd('mwCoins', G.MULTI_AMULET[n]); G.unlock('dvoynya'); };
   /* Услуга повитухи для уже наступившей беременности (первый триместр): половина — двойня, половина — тройня. */
   G.multiServiceBlock = function () {
     var F = G.S.family, p = F.preg;
@@ -254,14 +269,14 @@
     return Math.min(200, 100 + (a >= 35 ? 50 : 0) + (a >= 45 ? 50 : 0) + (G.pregCount() > 1 || F.kids.length >= G.MANY_KIDS ? 50 : 0));
   };
   G.keepPreg = function () {
-    var p = G.S.family.preg;
-    G.S.coins -= G.keepPrice();
+    var p = G.S.family.preg, kp = G.keepPrice();
+    G.S.coins -= kp; G.lifeAdd('potion'); G.lifeAdd('mwCoins', kp);
     p.kept = true; delete p.loss;
     G.unlock('povitukha');
   };
   G.multiService = function () {
     var F = G.S.family, p = F.preg;
-    G.S.coins -= G.MULTI_SERVICE;
+    G.S.coins -= G.MULTI_SERVICE; G.lifeAdd('svc'); G.lifeAdd('mwCoins', G.MULTI_SERVICE);
     var n = Math.random() < 0.5 ? 2 : 3;
     if (F.kids.length + n > G.MAX_KIDS) n = G.MAX_KIDS - F.kids.length;
     p.count = Math.max(p.count || 1, n); p.svc = true; p.cknown = true;
@@ -283,7 +298,7 @@
   };
   G.pray = function (kind) {
     var P = G.PRAYER[kind], F = G.S.family;
-    G.S.coins -= P.cost;
+    G.S.coins -= P.cost; G.lifeAdd(kind); G.lifeAdd('prayCoins', P.cost);
     if (G.blessMult() <= P.mult) F.bless = { mult: P.mult, until: G.S.abs + P.took + P.days, kind: kind };
     else F.bless.until = Math.max(F.bless.until, G.S.abs + P.took + P.days);
     G.unlock('molitva');
@@ -401,6 +416,7 @@
         var knew = F.preg.known || pd >= F.preg.reveal, strained = F.strain > 1.5;
         F.preg = null; F.ail = null; F.strain = 0; F.post = knew ? 4 : 2; F.lastBirth = S.abs - 20; F.lockUntil = S.abs + 10; F.nextC = null;
         F.losses = (F.losses || 0) + 1;
+        if (knew) { F.log.push({ y: S.year, t: 'Не доносила ребёнка' }); G.lifeAdd('lossSeen'); }
         G.unlock('beremennost');
         events.push(knew
           ? { title: 'Беда', text: ['Ты скинула ребёнка. Повитуха велела лежать, свекровь затеплила лампадку в красном углу.',
@@ -421,6 +437,7 @@
       if (F.preg && pd >= G.pregTerm()) {
         var cnt = Math.min(G.pregCount(), G.MAX_KIDS - F.kids.length), hard = Math.random() < [0.15, 0.15, 0.4, 0.6][cnt];
         var ks = newKids(F, Math.max(1, cnt)), kid = ks[0];
+        G.lifeAdd('births'); if (ks.length === 2) G.lifeAdd('twins'); if (ks.length === 3) G.lifeAdd('triplets'); if (hard) G.lifeAdd('hard');
         F.preg = null; F.ail = null; F.strain = 0; F.lastBirth = S.abs; F.post = S.tools.banya ? (hard ? 5 : 3) : (hard ? 9 : 5); F.lockUntil = S.abs + G.nurseGap(); F.nextC = null;
         G.unlock('deti');
         if (ks.length > 1) {
@@ -453,6 +470,7 @@
         var mo = G.multiOdds(), x = Math.random(), cnt = x < mo.r ? 3 : x < mo.r + mo.t ? 2 : 1;
         cnt = Math.max(1, Math.min(cnt, G.MAX_KIDS - F.kids.length));
         F.multiWish = null;
+        G.life(); G.lifeAdd('pregs');
         F.preg = { start: S.abs, known: false, hidden: hidden, reveal: hidden ? rint(12, 14) : rint(5, 9), count: cnt };
         /* не всякая беременность донашивается: чаще всего теряют в первые месяцы */
         var lc = G.lossChance(age);
