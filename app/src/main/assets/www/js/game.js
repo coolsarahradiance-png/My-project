@@ -169,6 +169,8 @@
       var A = G.AILS[F.ail.id];
       st += F.preg && !F.preg.known ? ' Что-то нездоровится: ' + A.text.charAt(0).toLowerCase() + A.text.slice(1) : ' ' + A.name + ' (ещё ' + G.days(F.ail.left) + '): ' + A.text.charAt(0).toLowerCase() + A.text.slice(1);
     }
+    var bl = G.blessLeft();
+    if (bl && !(F.preg && F.preg.known)) st += ' Молитва о детях действует ещё ' + G.days(bl) + ' — зачать в ' + (G.blessMult() === 3 ? 'три' : 'два') + ' раза легче.';
     var gt = G.grandTotal();
     if (gt) st += ' Ты уже бабушка, внуков — ' + gt + '.' + (G.heroAge() >= 55 ? ' По праздникам дочери приводят их погостить.' : '');
     if (!st && !F.kids.length) st = F.on ? ' Детей пока нет.' : ' Беременность выключена в меню.';
@@ -598,24 +600,30 @@
         G.modal('<h2>Какой доской?</h2>', boards.map(function (b) { return { label: b.name, fn: function () { pickCloth(b); } }; }).concat([{ label: 'Отмена', cls: 'ghost' }]));
       } },
     { id: 'lace', group: 'Изба', title: 'Плести кружево', icon: 'lace', cost: 2, game: true,
-      desc: function () { return 'На валике, по сколку, тонкой нитью на коклюшках. 2 мотка тонкой пряжи на полосу кружева; чем лучше нить, тем дороже кружево.'; },
+      desc: function () { return 'На валике, по сколку, на коклюшках — белой или цветной нитью, в один или два цвета. 2 мотка на полосу кружева; чем лучше нить, тем дороже кружево. Сколков: ' + G.LACE.length + '.'; },
       avail: function (S) {
         if (!S.tools.valik) return 'Нужен валик с коклюшками — на ярмарке.';
-        if (G.cnt('tonkaya') < 2) return 'Нужно 2 мотка тонкой пряжи.';
+        if (laceThreads().reduce(function (a, k) { return a + G.cnt(k); }, 0) < 2) return 'Нужно 2 мотка тонкой пряжи или цветной нити.';
         return null;
       },
       run: function (job, fast) {
-        var go = function (lp) {
+        var go = function (lp, ls) {
+          var need = laceNeed(ls), names = [ls.c1, ls.c2].filter(function (c, i, a) { return a.indexOf(c) === i; });
+          var colored = ls.c1 !== 'tonkaya' || ls.c2 !== 'tonkaya';
           var apply = function (score) {
-            var r = G.take('tonkaya', 2), q = G.clamp(r.q * 0.45 + score * 0.55, 0.05, 1);
+            var qs = 0, n = 0, out = '';
+            Object.keys(need).forEach(function (k) { var r = G.take(k, need[k]); qs += r.q * r.n; n += r.n; out += resLine(k, -need[k]); });
+            var q = G.clamp((qs / Math.max(1, n)) * 0.45 + score * 0.55 + (colored ? 0.04 : 0), 0.05, 1);
+            var neut = function (k) { return k === 'tonkaya' ? 'белое' : G.RES[k].name.replace(' нить', '').toLowerCase().replace(/яя$/, 'ее').replace(/ая$/, 'ое'); };
+            var cw = neut(names[0]) + (names[1] ? ' с ' + neut(names[1]).replace(/ое$/, 'ым').replace(/ее$/, 'им') : '');
             G.add('kruzhevo', 1, q); G.unlock('kruzhevo');
-            G.recordItem('kruzhevo', q, 'сколок «' + lp.name + '»');
-            return { title: 'Кружево сплетено', html: meter(score) + '<ul class="out">' + resLine('tonkaya', -2) + resLine('kruzhevo', 1, q) + '</ul><p>Сколок «' + esc(lp.name) + '».</p>' };
+            G.recordItem('kruzhevo', q, 'сколок «' + lp.name + '», ' + cw);
+            return { title: 'Кружево сплетено', html: meter(score) + '<ul class="out">' + out + resLine('kruzhevo', 1, q) + '</ul><p>Сколок «' + esc(lp.name) + '», ' + esc(cw) + '.' + (colored ? ' Цветное кружево в редкость — его берут охотнее.' : '') + '</p>' };
           };
           if (fast) return quick(job, apply);
-          play(job, G.Lace({ rows: lp.rows }), '<p>Сколок приколот к валику, коклюшки — внизу. Плетут по ходам, они показаны вверху по порядку:</p><p><b>Крест</b> — проведи пальцем вбок по коклюшкам. <b>Перевить</b> — проведи вверх. <b>Булавка</b> — коснись мигающего прокола на сколке.</p><p>Плотные ромбы — полотнянка, ажурные — сетка. Ошибка путает нити; ровный темп ценится.</p>', apply);
+          play(job, G.Lace({ rows: lp.rows, c1: laceHex(ls.c1), c2: laceHex(ls.c2) }), '<p>Сколок приколот к валику, коклюшки — внизу. Плетут по ходам, они показаны вверху по порядку:</p><p><b>Крест</b> — проведи пальцем вбок по коклюшкам. <b>Перевить</b> — проведи вверх. <b>Булавка</b> — коснись мигающего прокола на сколке.</p><p>Плотные ромбы — полотнянка, ажурные — сетка. Ошибка путает нити; ровный темп ценится.</p>', apply);
         };
-        G.modal('<h2>Какой сколок?</h2>', G.LACE.map(function (lp) { return { label: lp.name, fn: function () { go(lp); } }; }).concat([{ label: 'Отмена', cls: 'ghost' }]));
+        laceSetup(function (ls) { go(G.LACE.filter(function (x) { return x.id === ls.pat; })[0], ls); });
       } },
     { id: 'oil', group: 'Изба', title: 'Бить масло', icon: 'jug', cost: 1,
       desc: function () { return 'Истолочь и отжать льняное семя: из трёх мер — кувшин постного масла.'; },
@@ -668,6 +676,26 @@
         play(job, G.Rope({ count: n }), '<p>Три пряди очёса натянуты от крюков к колесу. Крути <b>рукоять колеса пальцем по кругу</b>.</p><p>Сначала <b>сучи пряди</b> — по часовой стрелке, потом <b>свивай верёвку</b> — против. Следи за шкалой крутки и жми «Хватит», когда метка в синей полосе. Перекрутишь — пойдут заломы.</p>', apply);
       } },
     /* ---- Дорога ---- */
+    { id: 'church', group: 'Дорога', title: 'Сходить в церковь', icon: 'church', cost: 1,
+      desc: function () {
+        var left = G.blessLeft();
+        return 'Отстоять службу и поставить свечу Богородице и Параскеве — помолиться о детях. Свеча — 3 копейки; полгода зачать вдвое легче. ' +
+          'Богомолье к святому источнику — 3 дня и 15 копеек, зато целый год втрое легче.' + (left ? ' Молитва ещё действует ' + G.days(left) + '.' : '');
+      },
+      avail: function (S) { return G.prayBlock() || (S.coins < 3 ? 'Нет и трёх копеек на свечу.' : null); },
+      extra: function () {
+        return { label: 'Богомолье', fn: function () {
+          if (G.S.coins < 15) { G.modal('<h2>Богомолье</h2><p>На дорогу, свечи и молебен нужно 15 копеек.</p>'); return; }
+          G.pray('palomnik');
+          G.modal('<h2>Богомолье</h2><p>Три дня пешком до святого источника. Ты отстояла молебен у чудотворной иконы, умылась святой водой и набрала её с собой в бутылочку.</p><p class="muted">Целый год зачать втрое легче. Ушло 15 копеек и 3 дня.</p>',
+            [{ label: 'Дальше', fn: function () { afterWork(3); } }]);
+        } };
+      },
+      run: function (job) {
+        G.pray('church');
+        G.modal('<h2>В церкви</h2><p>Ты отстояла службу, поставила свечи Богородице и Параскеве Пятнице и попросила о детях. Батюшка благословил.</p><p class="muted">Полгода зачать вдвое легче. Свеча — 3 копейки.</p>',
+          [{ label: 'Дальше', fn: function () { afterWork(job.cost); } }]);
+      } },
     { id: 'fair', group: 'Дорога', title: 'Поехать на ярмарку', icon: 'coin', cost: 1,
       desc: function () { return 'Продать товар, купить семя, красную нить и снасти для хозяйства.'; },
       avail: function () { return null; },
@@ -854,6 +882,50 @@
     var c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
     var big = { warp: cfg.warp, rows: cfg.rows }, sc = stripeCols(PS, big), rows = sc.rows.map(function (col, i) { return { t: i % 2, col: col }; });
     G.drawCloth(c, 0, H, W, big.warp, H / rows.length, rows, false, sc.warp);
+  }
+
+  /* ---------- Кружево: сколок и нитки ---------- */
+  var LS = null;
+  function laceThreads() { return ['tonkaya'].concat(G.COLORS); }
+  function laceHex(k) { return k === 'tonkaya' ? '#f6f1e4' : G.RES[k].dyed; }
+  function laceNeed(ls) { var n = {}; if (ls.c1 === ls.c2) n[ls.c1] = 2; else { n[ls.c1] = 1; n[ls.c2] = 1; } return n; }
+  function laceSetup(cb) {
+    var have = laceThreads().filter(function (k) { return G.cnt(k); });
+    var first = G.cnt('tonkaya') >= 2 ? 'tonkaya' : have.filter(function (k) { return G.cnt(k) >= 2; })[0] || have[0];
+    LS = { pat: (G.LACE[0] || {}).id, c1: first, c2: G.cnt(first) >= 2 ? first : (have.filter(function (k) { return k !== first; })[0] || first) };
+    var chip = function (attr, val, label, dot) { return '<button class="chip" data-' + attr + '="' + esc(val) + '">' + (dot ? '<i style="background:' + dot + '"></i>' : '') + esc(label) + '</button>'; };
+    var tn = function (k) { return k === 'tonkaya' ? 'Белая' : G.RES[k].name.replace(' нить', ''); };
+    var html = '<h2>Кружево: сколок и нитки</h2><canvas id="lprev" class="wprev lprev"></canvas>' +
+      '<p class="lbl">Сколок</p><div class="chips">' + G.LACE.map(function (lp) { return chip('lpat', lp.id, lp.name); }).join('') + '</div>' +
+      '<p class="lbl">Полотнянка — плотные ромбы</p><div class="chips">' + have.map(function (k) { return chip('lc1', k, tn(k) + ' (' + G.cnt(k) + ')', laceHex(k)); }).join('') + '</div>' +
+      '<p class="lbl">Сетка — ажурные клетки</p><div class="chips">' + have.map(function (k) { return chip('lc2', k, tn(k), laceHex(k)); }).join('') + '</div>' +
+      '<p id="lneed" class="muted"></p>';
+    G.modal(html, [{ label: 'Плести', fn: function () { var p = LS; LS = null; cb(p); } }, { label: 'Отмена', cls: 'ghost', fn: function () { LS = null; helperReset(); } }]);
+    updateLace();
+  }
+  function updateLace() {
+    if (!LS) return;
+    var need = laceNeed(LS), ok = Object.keys(need).every(function (k) { return G.cnt(k) >= need[k]; });
+    document.querySelectorAll('#modal-body .chip').forEach(function (b) {
+      var d = b.dataset; b.classList.toggle('on', d.lpat === LS.pat || d.lc1 === LS.c1 || d.lc2 === LS.c2);
+    });
+    var n = document.getElementById('lneed');
+    if (n) n.textContent = 'Уйдёт: ' + Object.keys(need).map(function (k) { return need[k] + ' — ' + (k === 'tonkaya' ? 'тонкая пряжа (белая)' : G.RES[k].name.toLowerCase()); }).join(', ') + (ok ? '.' : '. Не хватает нитей.');
+    var btn = document.querySelector('#modal-body .modal-btns .btn');
+    if (btn) btn.disabled = !ok;
+    var cv = document.getElementById('lprev');
+    if (!cv) return;
+    var lp = G.LACE.filter(function (x) { return x.id === LS.pat; })[0];
+    var r = cv.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2), W = Math.max(60, Math.round(r.width)), H = Math.max(30, Math.round(r.height));
+    cv.width = W * dpr; cv.height = H * dpr;
+    var c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    c.fillStyle = '#3a2a1e'; c.fillRect(0, 0, W, H);
+    /* сколок повторяется по полосе, как на настоящей кружевной ленте */
+    var nr = lp.rows.length, nc = lp.rows[0].length, s = Math.min((H - 12) / nr, 34), reps = Math.max(1, Math.floor((W - 8) / (s * nc)));
+    var x0 = (W - reps * nc * s) / 2, y0 = (H - nr * s) / 2;
+    for (var rp = 0; rp < reps; rp++) lp.rows.forEach(function (row, ri) {
+      for (var k = 0; k < nc; k++) G.drawLaceEl(c, x0 + (rp * nc + k) * s, y0 + ri * s, s, row[k], laceHex(row[k] === 'x' ? LS.c1 : LS.c2));
+    });
   }
 
   function probe() {
@@ -1254,6 +1326,13 @@
       if (d.wcol) { if (WS.c2 === WS.c1) WS.c2 = d.wcol; WS.c1 = d.wcol; }
       if (d.wcol2) WS.c2 = d.wcol2;
       updateSetup(); return;
+    }
+    if (d.lpat || d.lc1 || d.lc2) {
+      if (!LS) return;
+      if (d.lpat) LS.pat = d.lpat;
+      if (d.lc1) LS.c1 = d.lc1;
+      if (d.lc2) LS.c2 = d.lc2;
+      updateLace(); return;
     }
     if (d.pkind || d.pc1 || d.pc2 || d.pw) {
       if (!PS) return;

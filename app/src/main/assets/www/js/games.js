@@ -1433,7 +1433,20 @@
   };
 
   /* ================= КРУЖЕВО ================= */
+  /* один элемент кружева: x — полотнянка (частая решётка в ромбе), o — сетка (ажурное колечко) */
+  G.drawLaceEl = function (c, x, y, s, t, col) {
+    var cx = x + s / 2, cy = y + s / 2;
+    c.strokeStyle = col; c.lineWidth = Math.max(1, s / 30);
+    c.beginPath(); c.moveTo(cx, y + 2); c.lineTo(x + s - 2, cy); c.lineTo(cx, y + s - 2); c.lineTo(x + 2, cy); c.closePath(); c.stroke();
+    if (t === 'x') {
+      for (var q = 1; q < 6; q++) { var tq = q / 6; c.beginPath(); c.moveTo(lerp(cx, x + s - 2, tq), lerp(y + 2, cy, tq)); c.lineTo(lerp(x + 2, cx, tq), lerp(cy, y + s - 2, tq)); c.stroke(); c.beginPath(); c.moveTo(lerp(cx, x + 2, tq), lerp(y + 2, cy, tq)); c.lineTo(lerp(x + s - 2, cx, tq), lerp(cy, y + s - 2, tq)); c.stroke(); }
+    } else {
+      c.beginPath(); c.arc(cx, cy, s * 0.14, 0, Math.PI * 2); c.stroke();
+      c.beginPath(); c.moveTo(cx, y + 2); c.lineTo(cx, y + s - 2); c.moveTo(x + 2, cy); c.lineTo(x + s - 2, cy); c.stroke();
+    }
+  };
   G.Lace = function (opts) {
+    var C1 = opts.c1 || '#f6f1e4', C2 = opts.c2 || '#f6f1e4';
     var rows = opts.rows, nr = rows.length, nc = rows[0].length;
     var els = [];
     for (var r = 0; r < nr; r++) for (var k = 0; k < nc; k++) els.push({ r: r, k: k, t: rows[r][k] });
@@ -1497,14 +1510,7 @@
         if (done || now) {
           var part = now ? (mi - moves.findIndex(function (m) { return m.e === i; })) / 3 : 1;
           c.save(); c.globalAlpha = now ? 0.4 + 0.6 * part : 1;
-          c.strokeStyle = '#f6f1e4'; c.lineWidth = 1.4;
-          c.beginPath(); c.moveTo(cx, y + 2); c.lineTo(x + s - 2, cy); c.lineTo(cx, y + s - 2); c.lineTo(x + 2, cy); c.closePath(); c.stroke();
-          if (e.t === 'x') {
-            for (var q = 1; q < 6; q++) { var tq = q / 6; c.beginPath(); c.moveTo(lerp(cx, x + s - 2, tq), lerp(y + 2, cy, tq)); c.lineTo(lerp(x + 2, cx, tq), lerp(cy, y + s - 2, tq)); c.stroke(); c.beginPath(); c.moveTo(lerp(cx, x + 2, tq), lerp(y + 2, cy, tq)); c.lineTo(lerp(x + s - 2, cx, tq), lerp(cy, y + s - 2, tq)); c.stroke(); }
-          } else {
-            c.beginPath(); c.arc(cx, cy, s * 0.14, 0, Math.PI * 2); c.stroke();
-            c.beginPath(); c.moveTo(cx, y + 2); c.lineTo(cx, y + s - 2); c.moveTo(x + 2, cy); c.lineTo(x + s - 2, cy); c.stroke();
-          }
+          G.drawLaceEl(c, x, y, s, e.t, e.t === 'x' ? C1 : C2);
           c.restore();
         }
         if (done) { c.fillStyle = '#b8b8b8'; c.beginPath(); c.arc(cx, y + s - 4, 3.5, 0, Math.PI * 2); c.fill(); }
@@ -1519,10 +1525,11 @@
       var nb = 8, bw = (W - 40) / nb, wp = cur >= 0 ? pinPos(els[cur]) : { x: W / 2, y: L.y0 + L.cell * nr };
       for (var b = 0; b < nb; b++) {
         var bx = 20 + (b + 0.5) * bw + (b % 2 ? -1 : 1) * swing * 8, by = L.by + 20;
-        c.strokeStyle = 'rgba(246,241,228,.7)'; c.lineWidth = 1;
-        c.beginPath(); c.moveTo(wp.x + (b - 3.5) * 3, wp.y); c.lineTo(bx, by); c.stroke();
+        var tc = b % 2 ? C2 : C1;
+        c.strokeStyle = tc; c.globalAlpha = 0.75; c.lineWidth = 1;
+        c.beginPath(); c.moveTo(wp.x + (b - 3.5) * 3, wp.y); c.lineTo(bx, by); c.stroke(); c.globalAlpha = 1;
         c.fillStyle = C.wood4; G.rr(c, bx - 6, by, 12, 58, 5); c.fill();
-        c.fillStyle = '#efe6cf'; c.fillRect(bx - 6, by + 6, 12, 12);
+        c.fillStyle = tc; c.fillRect(bx - 6, by + 6, 12, 12);
         c.fillStyle = C.wood2; c.beginPath(); c.arc(bx, by + 62, 7, 0, Math.PI * 2); c.fill();
       }
       /* очередь ходов */

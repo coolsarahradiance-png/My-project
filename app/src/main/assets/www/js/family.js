@@ -123,6 +123,31 @@
   G.lossChance = function (age) { return age < 30 ? 0.44 : age < 35 ? 0.5 : age < 40 ? 0.58 : age < 45 ? 0.66 : 0.8; };
   G.conceiveChance = function (age) { return age >= 16 && age < 45 ? 0.035 : age >= 45 && age < 55 ? 0.008 : 0; };
 
+  /* Молитва о чадородии: на время зачать легче. */
+  G.blessMult = function () { var b = G.S.family.bless; return b && G.S.abs < b.until ? b.mult : 1; };
+  G.blessLeft = function () { var b = G.S.family.bless; return b && G.S.abs < b.until ? b.until - G.S.abs : 0; };
+  G.PRAYER = {
+    church: { mult: 2, days: 24, cost: 3, took: 1 },  /* служба и свеча: полгода вдвое легче */
+    palomnik: { mult: 3, days: 48, cost: 15, took: 3 } /* богомолье к святому источнику: год втрое легче */
+  };
+  G.pray = function (kind) {
+    var P = G.PRAYER[kind], F = G.S.family;
+    G.S.coins -= P.cost;
+    if (G.blessMult() <= P.mult) F.bless = { mult: P.mult, until: G.S.abs + P.took + P.days, kind: kind };
+    else F.bless.until = Math.max(F.bless.until, G.S.abs + P.took + P.days);
+    G.unlock('molitva');
+  };
+  /* почему сейчас не о чем молиться (или null) */
+  G.prayBlock = function () {
+    var S = G.S, F = S.family;
+    if (!G.married()) return 'О детях молятся замужние. Сначала — приданое и свадьба.';
+    if (!F.on) return 'Беременности выключены в меню.';
+    if (F.preg && F.preg.known) return 'Ты и так носишь ребёнка — молись, чтобы родился здоровым.';
+    if (G.heroAge() >= 55) return 'Своих детей уже не будет — теперь молятся о внуках.';
+    if (F.kids.length >= 12) return 'Двенадцать детей — больше Бог не даст.';
+    return null;
+  };
+
   /* сколько уже лежит в сундуке дочери */
   G.dowryCount = function (k) {
     var t = 0, h = 0;
@@ -202,7 +227,7 @@
       /* зачатие: с 16 до 45 — ребёнок примерно раз в два года, с 45 до 55 — раз в четыре, дальше — уже внуки */
       var age = G.heroAge();
       /* за жизнь — от восьми до двенадцати детей: после двенадцатого «больше Бог не дал» */
-      if (F.kids.length < 12 && Math.random() < G.conceiveChance(age)) {
+      if (F.kids.length < 12 && Math.random() < G.conceiveChance(age) * G.blessMult()) {
         var hidden = Math.random() < 0.25; /* в 75% случаев замечает уже в первом триместре */
         F.preg = { start: S.abs, known: false, hidden: hidden, reveal: hidden ? rint(12, 14) : rint(5, 9) };
         /* не всякая беременность донашивается: чаще всего теряют в первые месяцы */

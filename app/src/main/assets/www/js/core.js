@@ -436,6 +436,7 @@
     stamp: '<rect x="4" y="12" width="16" height="7" rx="1"/><path d="M10 12V7h4v5M9 4h6v3H9z"/><path d="M7 15h2M11 15h2M15 15h2" stroke="#2e4a8c"/>',
     pestr: '<rect x="4" y="4" width="16" height="16" rx="1"/><path d="M4 9h16M4 15h16M9 4v16M15 4v16" stroke="#a8231d"/>',
     girl: '<circle cx="12" cy="7" r="3.2"/><path d="M8.8 7c-1 3-1 6 1 7M15 9l2 6"/><path d="M7 21l2-7h6l2 7z"/>',
+    church: '<path d="M12 2v4M10.2 3.8h3.6"/><path d="M6 21V11l6-5 6 5v10z"/><path d="M10 21v-4a2 2 0 0 1 4 0v4"/><path d="M3 21h18"/>',
     boy: '<circle cx="12" cy="6.5" r="3"/><path d="M9 4.5c1-1.5 5-1.5 6 0"/><path d="M8 21v-8a4 4 0 0 1 8 0v8M10 21v-4M14 21v-4"/>',
     baby: '<path d="M3 11h18c0 5-4 8-9 8s-9-3-9-8z"/><circle cx="9" cy="8" r="2.6"/><path d="M12 11c1-2 4-3 7-2"/>',
     mother: '<circle cx="11" cy="6" r="3"/><path d="M7.5 21l1-8c.3-2 2-3 3.5-3s3 1 3.3 3c1.6.8 2.2 2.5 1.7 4l-1 4z"/>',
