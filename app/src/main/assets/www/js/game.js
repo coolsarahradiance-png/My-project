@@ -277,7 +277,7 @@
         } else go(hasK ? 'kudel' : 'ochyos');
       } },
     { id: 'weave', group: 'Изба', title: 'Ткать', icon: 'holst', cost: 1, game: true,
-      desc: function (S) { return 'Холст — 3 мотка толстой. Полотно — 3 мотка тонкой.' + (S.tools.krosna4 ? ' Рушник — 2 тонкой и 1 красной.' : ''); },
+      desc: function (S) { return 'Холст — 3 мотка толстой. Полотно — 3 мотка тонкой.' + (S.tools.krosna4 ? ' Рушник — 2 тонкой и 1 красной, скатерть — 3 тонкой и 2 красной.' : ''); },
       avail: function (S) {
         var ok = Object.keys(G.CLOTH).some(function (k) { return canWeave(k, S); });
         return ok ? null : 'Не хватает пряжи: нужно 3 мотка одного вида.';
@@ -292,9 +292,9 @@
             var q = G.clamp((qs / ns) * (0.6 + 0.4 * score), 0.05, 1);
             G.add(type, 1, q);
             S.stats.woven++;
-            G.unlock('krosna'); G.unlock(type === 'rushnik' ? 'branoe' : 'perepletenie');
+            G.unlock('krosna'); G.unlock(cfg.shafts === 4 ? 'branoe' : 'perepletenie'); if (type === 'skatert') G.unlock('skatert');
             var used = Object.keys(cfg.need).map(function (k) { return resLine(k, -cfg.need[k]); }).join('');
-            return { title: cfg.name + ' соткан' + (type === 'polotno' ? 'о' : ''), html: meter(score) + '<ul class="out">' + used + resLine(type, 1, q) + '</ul>' };
+            return { title: cfg.name + ' соткан' + ({ polotno: 'о', skatert: 'а' }[type] || ''), html: meter(score) + '<ul class="out">' + used + resLine(type, 1, q) + '</ul>' };
           };
           if (fast) return quick(job, apply);
           play(job, G.Weave({ type: type }),
@@ -337,7 +337,7 @@
 
   function canWeave(k, S) {
     var cfg = G.CLOTH[k];
-    if (k === 'rushnik' && !S.tools.krosna4) return false;
+    if (G.CLOTH[k].shafts === 4 && !S.tools.krosna4) return false;
     return Object.keys(cfg.need).every(function (r) { return G.cnt(r) >= cfg.need[r]; });
   }
 
@@ -365,6 +365,8 @@
     $('weather').innerHTML = I(S.weather) + '<span>' + esc(w.name) + '</span>';
     $('coins').innerHTML = I('coin') + '<b>' + S.coins + '</b>';
     document.querySelectorAll('#tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === view || (view === 'fair' && b.dataset.v === 'yard')); });
+    var tl = document.querySelector('#tabs [data-v=chest] span');
+    if (tl) tl.textContent = chapter() ? chapter().tab : 'Хозяйство';
     var ob = document.querySelector('#tabs [data-v=orders] .badge');
     var ready = S.orders.filter(canFulfil).length;
     ob.textContent = ready || ''; ob.hidden = !ready;
@@ -388,7 +390,7 @@
       var why = j.avail(S);
       (why ? groups[j.group].off : groups[j.group].on).push({ j: j, why: why });
     });
-    var html = '<div class="scene"><canvas id="scene"></canvas></div><p class="fieldline">' + esc(fieldLine()) + '</p>';
+    var html = '<div class="scene"><canvas id="scene"></canvas></div><p class="fieldline">' + esc(fieldLine()) + '</p>' + goalStrip();
     order.forEach(function (gname) {
       var gr = groups[gname];
       html += '<section class="grp"><h2>' + gname + '</h2>';
@@ -410,7 +412,7 @@
   function barnView() {
     var S = G.S;
     var groups = [['Поле', ['semya', 'syrets', 'solomka', 'tresta']], ['Волокно', ['myaty', 'trepany', 'kudel', 'ochyos']],
-      ['Пряжа', ['tonkaya', 'tolstaya', 'krasnaya']], ['Ткани', ['holst', 'polotno', 'beleno', 'rushnik']]];
+      ['Пряжа', ['tonkaya', 'tolstaya', 'krasnaya']], ['Ткани', ['holst', 'polotno', 'beleno', 'rushnik', 'skatert']]];
     var html = '<h1 class="vt">Амбар</h1><p class="lead">Всё, что есть в хозяйстве. Качество переходит от этапа к этапу: хорошая треста даёт хорошую кудель, хорошая пряжа — хорошее полотно.</p>';
     groups.forEach(function (gr) {
       html += '<section class="grp"><h2>' + gr[0] + '</h2><ul class="inv">';
@@ -442,19 +444,46 @@
     return html;
   }
 
+  function chapter() { return G.CHAPTERS[G.S.chapter] || null; }
+  function goalCount(ch) {
+    var total = 0, have = 0;
+    Object.keys(ch.goal).forEach(function (k) { total += ch.goal[k]; have += Math.min(ch.goal[k], G.S.goal[k] || 0); });
+    return { total: total, have: have };
+  }
+  function goalStrip() {
+    var ch = chapter();
+    if (!ch) return '';
+    var c = goalCount(ch);
+    return '<button class="goalstrip" data-v="chest"><span>Глава ' + (G.S.chapter + 1) + ' из ' + G.CHAPTERS.length + ': <b>' + esc(ch.title) + '</b></span><span class="gs-n">' + c.have + ' / ' + c.total + '</span><i style="width:' + Math.round(c.have / c.total * 100) + '%"></i></button>';
+  }
   function chestView() {
-    var S = G.S, total = 0, have = 0;
-    var rows = Object.keys(G.CHEST_GOAL).map(function (k) {
-      var need = G.CHEST_GOAL[k], inn = S.chest[k] || 0;
-      total += need; have += Math.min(need, inn);
+    var S = G.S, ch = chapter();
+    if (!ch) return homesteadView();
+    var c = goalCount(ch);
+    var rows = Object.keys(ch.goal).map(function (k) {
+      var need = ch.goal[k], inn = S.goal[k] || 0;
       var cells = '';
       for (var i = 0; i < need; i++) cells += '<i class="' + (i < inn ? 'on' : '') + '">' + I(G.RES[k].icon) + '</i>';
-      return '<li><span class="nm">' + G.RES[k].name + '</span><span class="cells">' + cells + '</span>' +
-        (inn < need ? '<button class="btn small" data-chest="' + k + '"' + (G.cnt(k) ? '' : ' disabled') + '>Положить</button>' : '<span class="ok">готово</span>') + '</li>';
+      return '<li><span class="nm">' + G.RES[k].name + ' <small>есть ' + G.cnt(k) + '</small></span><span class="cells">' + cells + '</span>' +
+        (inn < need ? '<button class="btn small" data-chest="' + k + '"' + (G.cnt(k) ? '' : ' disabled') + '>Отдать</button>' : '<span class="ok">готово</span>') + '</li>';
     }).join('');
-    return '<h1 class="vt">Сундук приданого</h1><div class="chest-art">' + chestSvg(have / total) + '</div>' +
-      '<p class="lead">По приданому судили о мастерстве невесты. Сложи в сундук три белёных полотна, три рушника с узором и два холста.</p><ul class="chest">' + rows + '</ul>' +
-      '<p class="muted">Собрано ' + have + ' из ' + total + '.</p>';
+    var steps = G.CHAPTERS.map(function (x, i) { return '<li class="' + (i < S.chapter ? 'past' : i === S.chapter ? 'now' : '') + '">' + esc(x.title) + '</li>'; }).join('');
+    return '<ol class="chapters">' + steps + '</ol><h1 class="vt">' + esc(ch.title) + '</h1>' + (S.chapter === 0 ? '<div class="chest-art">' + chestSvg(c.have / c.total) + '</div>' : '') +
+      '<p class="lead">' + esc(ch.intro) + '</p><ul class="chest">' + rows + '</ul>' +
+      '<p class="muted">Собрано ' + c.have + ' из ' + c.total + '.' + (ch.rewardText ? ' Награда: ' + esc(ch.rewardText) + '.' : '') + '</p>';
+  }
+  function homesteadView() {
+    var S = G.S, st = S.stats;
+    var steps = G.CHAPTERS.map(function (x) { return '<li class="past">' + esc(x.title) + '</li>'; }).join('');
+    return '<ol class="chapters">' + steps + '</ol><h1 class="vt">Хозяйство мастерицы</h1>' +
+      '<p class="lead">Все главы пройдены. Хозяйство остаётся твоим: сей, бери заказы, торгуй на ярмарке, собирай летопись до конца.</p>' +
+      '<ul class="inv">' +
+      '<li>' + I('clock') + '<span class="nm">Лет в хозяйстве</span><span class="n">' + S.year + '</span><span></span></li>' +
+      '<li>' + I('holst') + '<span class="nm">Соткано кусков</span><span class="n">' + st.woven + '</span><span></span></li>' +
+      '<li>' + I('yarn') + '<span class="nm">Напрядено мотков</span><span class="n">' + st.spun + '</span><span></span></li>' +
+      '<li>' + I('scroll') + '<span class="nm">Выполнено заказов</span><span class="n">' + st.orders + '</span><span></span></li>' +
+      '<li>' + I('book') + '<span class="nm">Записей в летописи</span><span class="n">' + G.BOOK.filter(function (b) { return S.book[b.id]; }).length + ' / ' + G.BOOK.length + '</span><span></span></li>' +
+      '</ul><p class="muted">Хочешь пройти путь заново — «Начать заново» в меню.</p>';
   }
   function chestSvg(p) {
     var lid = p >= 1 ? -18 : 0;
@@ -560,23 +589,47 @@
     }
     if (d.chest) {
       var ck = d.chest;
-      if (G.cnt(ck) && (S.chest[ck] || 0) < G.CHEST_GOAL[ck]) {
-        G.take(ck, 1); S.chest[ck] = (S.chest[ck] || 0) + 1;
-        G.unlock('pridanoe'); G.sfx('good'); G.save(); render(); checkFinish();
+      var chp = chapter();
+      if (chp && G.cnt(ck) && (S.goal[ck] || 0) < chp.goal[ck]) {
+        G.take(ck, 1); S.goal[ck] = (S.goal[ck] || 0) + 1;
+        if (S.chapter === 0) { S.chest[ck] = S.goal[ck]; G.unlock('pridanoe'); }
+        G.sfx('good'); G.save(); render(); checkFinish();
       }
       return;
     }
   }
 
   function checkFinish() {
-    var S = G.S;
-    if (S.finished) return;
-    var done = Object.keys(G.CHEST_GOAL).every(function (k) { return (S.chest[k] || 0) >= G.CHEST_GOAL[k]; });
+    var S = G.S, ch = chapter();
+    if (!ch) return;
+    var done = Object.keys(ch.goal).every(function (k) { return (S.goal[k] || 0) >= ch.goal[k]; });
     if (!done) return;
-    S.finished = true; G.save();
-    G.modal('<h2>Сундук полон</h2><p>Три белёных полотна, три рушника с ромбами, два крепких холста — всё твоими руками, от семени до последнего ряда.</p>' +
-      '<p>На это ушло ' + (S.year > 1 ? S.year + ' ' + G.plural(S.year, 'год', 'года', 'лет') : 'меньше года') + '. Соткано кусков: ' + S.stats.woven + ', напрядено мотков: ' + S.stats.spun + ', выполнено заказов: ' + S.stats.orders + '.</p>' +
-      '<p>В деревне теперь говорят: вот мастерица. Хозяйство твоё — можно продолжать.</p>', [{ label: 'Продолжить' }]);
+    var r = ch.reward || {}, got = [];
+    if (r.strips) { S.field.strips += r.strips; got.push('полоса земли'); }
+    if (r.tool) {
+      if (!S.tools[r.tool]) { S.tools[r.tool] = true; got.push(G.TOOLS[r.tool].name.toLowerCase()); if (r.tool === 'samopryalka') G.unlock('samopryalka'); }
+      else if (r.coins) { S.coins += r.coins; got.push(G.kop(r.coins)); }
+    } else if (r.coins) { S.coins += r.coins; got.push(G.kop(r.coins)); }
+    if (ch.id === 'pridanoe') S.finished = true;
+    if (ch.id === 'uchenitsa') G.unlock('uchenie');
+    S.chapter++; S.goal = {};
+    G.save(); render();
+    var next = chapter();
+    var html = '<h2>Глава пройдена: ' + esc(ch.title) + '</h2><p>' + esc(ch.done) + '</p>' + (got.length ? '<p><b>Получено:</b> ' + esc(got.join(', ')) + '.</p>' : '');
+    if (!next) {
+      html += '<p>Это был весь путь — от первой горсти семени до ученицы, которой ты передала ремесло. За ' + S.year + ' ' + G.plural(S.year, 'год', 'года', 'лет') + ' соткано кусков: ' + S.stats.woven + ', напрядено мотков: ' + S.stats.spun + ', выполнено заказов: ' + S.stats.orders + '.</p><p>Хозяйство остаётся твоим — можно играть дальше.</p>';
+      G.modal(html, [{ label: 'Продолжить' }]);
+    } else {
+      G.modal(html, [{ label: 'Дальше', fn: chapterIntro }]);
+    }
+  }
+  function chapterIntro() {
+    var S = G.S, ch = chapter();
+    S.seenChapter = S.chapter; G.save();
+    if (!ch) return;
+    var need = Object.keys(ch.goal).map(function (k) { return ch.goal[k] + ' — ' + G.RES[k].name.toLowerCase(); }).join(', ');
+    G.modal('<h2>Глава ' + (S.chapter + 1) + '. ' + esc(ch.title) + '</h2><p>' + esc(ch.intro) + '</p><p><b>Нужно:</b> ' + esc(need) + '.</p>' +
+      (ch.rewardText ? '<p class="muted">Награда: ' + esc(ch.rewardText) + '.</p>' : ''), [{ label: 'За работу' }]);
   }
 
   function menu() {
@@ -597,7 +650,7 @@
     G.modal('<h2>Лён</h2><p>Северная деревня. У тебя две полосы земли, мешочек льняного семени, бабушкина прялка и старые кросна.</p>' +
       '<p>Пройди весь путь льна: <b>посей</b>, <b>прополи</b>, <b>вытереби</b> с корнем, <b>расстели</b> на росе, <b>помни</b>, <b>отрепли</b>, <b>вычеши</b>, <b>спряди</b> и <b>сотки</b>.</p>' +
       '<p>Каждое дело отнимает день, а в сезоне дней немного. Лён не ждёт: поздно вытеребишь — волокно огрубеет, передержишь на стлище — сгниёт.</p>' +
-      '<p>Цель — собрать <b>приданое</b>: три белёных полотна, три рушника с узором и два холста. Продавай лишнее на ярмарке, бери заказы, покупай самопрялку и кросна побольше.</p>',
+      '<p>Игра идёт главами. Первая — собрать <b>приданое</b>: три белёных полотна, три рушника с узором и два холста. Потом — обжить свой дом, взять купеческий подряд и вырастить ученицу. Продавай лишнее на ярмарке, бери заказы, покупай самопрялку и кросна побольше.</p>',
       [{ label: 'Начать' }]);
   }
 
@@ -635,5 +688,9 @@
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape') G.onBack(); });
     render();
     if (!saved) intro();
+    else if (G.S.pendingNote) {
+      var note = G.S.pendingNote; delete G.S.pendingNote; G.save();
+      G.modal('<h2>Свадьба</h2><p>' + esc(note) + '</p>', [{ label: 'Дальше', fn: chapterIntro }]);
+    } else if (G.S.seenChapter < G.S.chapter && chapter()) chapterIntro();
   };
 })();

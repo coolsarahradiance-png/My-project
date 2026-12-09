@@ -180,3 +180,16 @@ canvas.probe { width: 100%; height: auto; display: block; border-radius: 8px; ma
 #mg .sheet { position: absolute; }
 
 @media (prefers-reduced-motion: reduce) { #toast, .mg-prog i { transition: none; } }
+
+/* главы */
+.goalstrip { position: relative; display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; min-height: 48px; margin: 4px 0 0; padding: 10px 14px 14px; background: var(--wood); color: var(--linen); border: 0; border-radius: 10px; font: 15px/1.3 var(--body); text-align: left; cursor: pointer; overflow: hidden; }
+.goalstrip b { color: var(--white); }
+.goalstrip .gs-n { font-weight: 700; color: var(--straw); white-space: nowrap; }
+.goalstrip i { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--straw); }
+.goalstrip:focus-visible { outline: 3px solid var(--flax); outline-offset: 2px; }
+.chapters { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; padding: 0; margin: 18px 0 0; counter-reset: ch; }
+.chapters li { counter-increment: ch; font-size: 13px; padding: 4px 10px; border-radius: 20px; border: 1px solid var(--linen2); color: var(--muted); }
+.chapters li::before { content: counter(ch) '. '; }
+.chapters li.past { background: var(--linen2); color: var(--wood); text-decoration: line-through; text-decoration-color: var(--madder); }
+.chapters li.now { background: var(--madder); border-color: var(--madder); color: var(--white); font-weight: 700; }
+.chest .nm small { display: block; font-weight: 400; font-size: 13px; color: var(--muted); }

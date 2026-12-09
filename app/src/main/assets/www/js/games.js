@@ -760,9 +760,8 @@
       ? [{ l: 'А', lift: [0, 2] }, { l: 'Б', lift: [1, 3] }, { l: '1', lift: [0, 1] }, { l: '2', lift: [1, 2] }, { l: '3', lift: [2, 3] }, { l: '4', lift: [3, 0] }]
       : [{ l: 'А', lift: [0] }, { l: 'Б', lift: [1] }];
     var seq = [], red = [];
-    if (four) {
-      var P = [0, 1, 0, 1], D7 = [2, 3, 4, 5, 4, 3, 2];
-      [[P, 0], [D7, 1], [[0, 1], 0], [D7, 1], [P, 0]].forEach(function (part) { part[0].forEach(function (t) { seq.push(t); red.push(part[1]); }); });
+    if (cfg.draft) {
+      cfg.draft.forEach(function (part) { part[0].forEach(function (t) { seq.push(t); red.push(part[1]); }); });
     } else {
       for (var r = 0; r < cfg.rows; r++) { seq.push(r % 2); red.push(0); }
     }

@@ -51,6 +51,7 @@
       orders: [],
       orderSeq: 1,
       chest: { beleno: 0, rushnik: 0, holst: 0 },
+      chapter: 0, goal: {}, seenChapter: 0,
       book: { len: true },
       played: {},
       weather: 'dew',
@@ -67,6 +68,13 @@
     var s = null;
     try { s = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null'); } catch (e) { s = null; }
     if (!s || s.v !== 1) return null;
+    /* сохранения до появления глав: сундук был единственной целью */
+    if (s.chapter === undefined) {
+      s.chapter = s.finished ? 1 : 0;
+      s.goal = s.finished ? {} : (s.chest || {});
+      s.seenChapter = 0;
+      if (s.finished) { s.field.strips++; s.coins += 60; s.pendingNote = 'Свадьба сыграна: в награду за приданое — полоса земли и 60 копеек. Начинается новая глава.'; }
+    }
     /* дополняем недостающие поля, если сохранение старше кода */
     var base = G.newState();
     Object.keys(base).forEach(function (k) { if (s[k] === undefined) s[k] = base[k]; });
@@ -322,6 +330,7 @@
     holst: '<rect x="4" y="6" width="16" height="12" rx="1"/><path d="M4 10h16M4 14h16M8 6v12M12 6v12M16 6v12"/>',
     cloth: '<path d="M4 7h13a3 3 0 010 6H4zM4 13h13a3 3 0 010 6H4"/><path d="M4 7v12"/>',
     white: '<path d="M4 7h13a3 3 0 010 6H4zM4 13h13a3 3 0 010 6H4"/><path d="M4 7v12"/><path d="M19 3l1 2 2 1-2 1-1 2-1-2-2-1 2-1z"/>',
+    skatert: '<path d="M3 8h18l-2 11H5z"/><path d="M3 8l2-3h14l2 3"/><path d="M8 12l2 2-2 2M12 12l2 2-2 2M16 12l2 2-2 2" stroke="#a8231d"/>',
     towel: '<rect x="6" y="3" width="12" height="18" rx="1"/><path d="M6 15h12M6 19h12" /><path d="M12 15.5l1.5 1.5-1.5 1.5-1.5-1.5z" fill="#a8231d" stroke="#a8231d"/>',
     coin: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="4.5"/>',
     sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/>',
