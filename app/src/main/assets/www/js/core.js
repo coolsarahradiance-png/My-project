@@ -41,7 +41,8 @@
     res.ochyos = { n: 1, q: 0.5 };
     return {
       v: 1,
-      year: 1, season: 0, day: 1,
+      year: 1, season: 0, day: 5, abs: 4,
+      family: G.newFamily(),
       coins: 40,
       res: res,
       field: { strips: 2, sown: 0, sowQ: 0, weedQ: 0, weeded: false, growth: -1, pulled: false, lost: false, seedQ: 0.7 },
@@ -78,6 +79,7 @@
       if (s.finished) { s.field.strips++; s.coins += 60; s.pendingNote = 'Свадьба сыграна: в награду за приданое — полоса земли и 60 копеек. Начинается новая глава.'; }
     }
     /* дополняем недостающие поля, если сохранение старше кода */
+    G.migrateFamily(s);
     var base = G.newState();
     Object.keys(base).forEach(function (k) { if (s[k] === undefined) s[k] = base[k]; });
     G.RES_ORDER.forEach(function (k) { if (!s.res[k]) s.res[k] = { n: 0, q: 0.6 }; });
@@ -97,10 +99,11 @@
 
   /* ---------- Календарь ---------- */
   G.dayIndex = function () {
-    var S = G.S, n = (S.year - 1) * 37;
-    for (var i = 0; i < S.season; i++) n += G.SEASONS[i].days;
-    return n + S.day - 1;
+    var S = G.S;
+    return (S.year - 1) * G.YEAR_DAYS + S.season * 12 + S.day - 1;
   };
+  /* месяц и число внутри месяца: 4 дня на месяц */
+  G.month = function () { var S = G.S; return G.SEASONS[S.season].m[Math.min(2, Math.floor((S.day - 1) / 4))]; };
   G.weekday = function () { return G.dayIndex() % 7; };
   G.isFriday = function () { return G.weekday() === 4; };
   G.holiday = function () {
@@ -114,7 +117,7 @@
   };
   G.posidelki = function () {
     var S = G.S;
-    return (S.season === 2 && S.day >= 9) || (S.season === 3 && S.day < 12);
+    return (S.season === 2 && S.day >= 5) || (S.season === 3 && S.day < 12);
   };
 
   /* ---------- Рынок ---------- */
@@ -242,6 +245,7 @@
         events.push({ title: hol.name, text: [hol.text] });
         G.unlock('kalendar'); if (hol.id === 'pokrov') G.unlock('posidelki');
       }
+      G.familyDay(events);
     }
     G.save();
     return events.filter(Boolean);
@@ -432,6 +436,9 @@
     stamp: '<rect x="4" y="12" width="16" height="7" rx="1"/><path d="M10 12V7h4v5M9 4h6v3H9z"/><path d="M7 15h2M11 15h2M15 15h2" stroke="#2e4a8c"/>',
     pestr: '<rect x="4" y="4" width="16" height="16" rx="1"/><path d="M4 9h16M4 15h16M9 4v16M15 4v16" stroke="#a8231d"/>',
     girl: '<circle cx="12" cy="7" r="3.2"/><path d="M8.8 7c-1 3-1 6 1 7M15 9l2 6"/><path d="M7 21l2-7h6l2 7z"/>',
+    boy: '<circle cx="12" cy="6.5" r="3"/><path d="M9 4.5c1-1.5 5-1.5 6 0"/><path d="M8 21v-8a4 4 0 0 1 8 0v8M10 21v-4M14 21v-4"/>',
+    baby: '<path d="M3 11h18c0 5-4 8-9 8s-9-3-9-8z"/><circle cx="9" cy="8" r="2.6"/><path d="M12 11c1-2 4-3 7-2"/>',
+    mother: '<circle cx="11" cy="6" r="3"/><path d="M7.5 21l1-8c.3-2 2-3 3.5-3s3 1 3.3 3c1.6.8 2.2 2.5 1.7 4l-1 4z"/>',
     tub: '<path d="M4 8h16l-2 12H6z"/><path d="M4 12h16M5 16h14"/><path d="M9 6c0-2 2-2 2-4M14 6c0-2 2-2 2-4"/>',
     shirt: '<path d="M9 3l-5 3 1.5 4L7 9.5V21h10V9.5l1.5.5L20 6l-5-3c-.5 1.5-1.7 2.3-3 2.3S9.5 4.5 9 3z"/><path d="M10 8l2 2 2-2M10 17l2-2 2 2" stroke="#a8231d"/>',
     needle: '<path d="M4 20L18 6"/><ellipse cx="19" cy="5" rx="1.6" ry="1" transform="rotate(-45 19 5)"/><path d="M19 5c3 3-2 6-6 9s-7 4-5 7" stroke="#a8231d"/>',

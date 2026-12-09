@@ -232,3 +232,5 @@ canvas.probe { width: 100%; height: auto; display: block; border-radius: 8px; ma
 .qb.inline { display: inline-block; vertical-align: middle; width: 60px; margin-left: 6px; }
 .job.helper { border-left: 3px solid var(--flax); }
 #date .hol { color: #e8c25a; }
+#date .preg{color:#8a3b52}
+.preg-note{border-left:3px solid #b77b8c;padding-left:8px}

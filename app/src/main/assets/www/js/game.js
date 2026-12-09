@@ -59,7 +59,7 @@
       return '<h2>' + esc(e.title) + '</h2>' + e.text.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('');
     }).join('');
     var S = G.S;
-    if (S.season === 0 && S.day === 1) html += '<p>Пора готовить пашню и семена к посеву.</p>';
+    if (S.season === 0 && S.day === 1) html += '<p>Пора готовить семена: лён сеют с конца апреля, когда прогреется пашня.</p>';
     if (S.season === 3) html += '<p class="muted">Зимой в поле работы нет — время прясть и ткать.</p>';
     G.modal(html, [{ label: 'Дальше', fn: checkFinish }]);
   }
@@ -69,7 +69,10 @@
     G.MG.start(game, {
       title: job.title, how: how,
       onFinish: function (g) {
-        var r = apply(g.score, g);
+        var pn = G.workPenalty(job.id);
+        var r = apply(g.score * pn.mult, g);
+        if (pn.note) r.html += pn.note;
+        G.noteWork(job.id);
         G.S.played[job.id] = true;
         G.save();
         return r;
@@ -79,7 +82,10 @@
   }
   function quick(job, apply) {
     if (HELPER) { HELPER = false; return helperRun(job, apply); }
-    var r = apply(0.5, { quick: true, tears: 0, breaks: 0, errors: 0 });
+    var pn = G.workPenalty(job.id);
+    var r = apply(0.5 * pn.mult, { quick: true, tears: 0, breaks: 0, errors: 0 });
+    if (pn.note) r.html += pn.note;
+    G.noteWork(job.id);
     G.save();
     G.modal('<h2>' + esc(r.title) + '</h2>' + quickNote() + r.html, [{ label: 'Дальше', fn: function () { afterWork(job.cost); } }]);
   }
@@ -87,28 +93,37 @@
   /* дело без мини-игры: итог и потраченный день (или работа Груни) */
   function plainDone(job, title, html) {
     if (HELPER) { HELPER = false; return helperFinish(job, { title: title, html: html }); }
+    G.noteWork(job.id);
     G.save();
     G.modal('<h2>' + esc(title) + '</h2>' + html, [{ label: 'Дальше', fn: function () { afterWork(job.cost); } }]);
   }
 
   /* ---------- Груня: работает сама, не тратя дней мастерицы ---------- */
-  var HELPER = false;
+  var HELPER = false, WHO = null;
   var HELPER_JOBS = ['weed', 'break', 'scutch', 'hackle', 'spin', 'rope', 'dye', 'buck', 'gather', 'oil', 'sortseed'];
   function helperReset() { HELPER = false; }
+  /* помощник: Груня или ребёнок старше семи лет */
+  function helperOf(key) {
+    var S = G.S;
+    if (key === 'grunya') return S.grunya ? { name: 'Груня', ref: S.grunya, jobs: HELPER_JOBS, cap: 0.88, f: true } : null;
+    var k = G.findKid(key);
+    if (!k || k.married || G.kidAge(k) < G.KID_WORK_AGE) return null;
+    return { name: k.name, ref: k, jobs: G.KID_JOBS[k.sex], cap: 0.92, f: k.sex === 'f', kid: true };
+  }
   function helperRun(job, apply) {
-    var gr = G.S.grunya, sc = G.clamp(gr.skill + G.rand(-0.06, 0.05), 0.15, 0.95);
+    var gr = WHO.ref, sc = G.clamp(gr.skill + G.rand(-0.06, 0.05), 0.1, 0.95);
     var r = apply(sc, { quick: true, tears: 0, breaks: 0, errors: 0 });
     helperFinish(job, r);
   }
   function helperFinish(job, r) {
-    var S = G.S, gr = S.grunya;
+    var h = WHO, gr = h.ref;
     gr.busy = Math.max(1, job.cost); gr.done++;
     var was = G.qualityWord(gr.skill);
-    gr.skill = Math.min(0.88, gr.skill + 0.015);
+    gr.skill = Math.min(h.cap, gr.skill + (h.kid ? 0.02 : 0.015));
     var grew = G.qualityWord(gr.skill) !== was;
     G.save(); render();
-    G.modal('<h2>Груня: ' + esc(r.title.charAt(0).toLowerCase() + r.title.slice(1)) + '</h2>' + r.html +
-      '<p class="muted">Груня работала сама — твой день не потрачен. Освободится через ' + G.days(gr.busy) + '.' + (grew ? ' Руки у неё становятся увереннее!' : '') + '</p>', [{ label: 'Хорошо', fn: checkFinish }]);
+    G.modal('<h2>' + esc(h.name) + ': ' + esc(r.title.charAt(0).toLowerCase() + r.title.slice(1)) + '</h2>' + r.html +
+      '<p class="muted">' + esc(h.name) + ' работал' + (h.f ? 'а' : '') + ' сам' + (h.f ? 'а' : '') + ' — твой день не потрачен. Освободится через ' + G.days(gr.busy) + '.' + (grew ? ' Руки становятся увереннее!' : '') + '</p>', [{ label: 'Хорошо', fn: checkFinish }]);
   }
   function grunyaCard() {
     var S = G.S, gr = S.grunya;
@@ -117,13 +132,72 @@
     return '<section class="grp"><h2>Помощница</h2><article class="job helper"><div class="job-ic">' + I('girl') + '</div><div class="job-main"><h3>Груня, ученица</h3>' +
       '<p>Умение: ' + G.qualityWord(gr.skill) + '<span class="qb inline"><i style="width:' + p + '%"></i></span>. Сделано дел: ' + gr.done + '. ' +
       (gr.busy > 0 ? 'Занята ещё ' + G.days(gr.busy) + '.' : 'Свободна — дай ей дело: твой день на это не тратится.') + '</p></div>' +
-      '<div class="job-act"><button class="btn" data-grunya="1"' + (gr.busy > 0 ? ' disabled' : '') + '>Дать дело</button></div></article></section>';
+      '<div class="job-act"><button class="btn" data-helper="grunya"' + (gr.busy > 0 ? ' disabled' : '') + '>Дать дело</button></div></article></section>';
   }
-  function grunyaPick() {
-    var S = G.S, list = JOBS.filter(function (j) { return HELPER_JOBS.indexOf(j.id) >= 0 && !j.avail(S); });
-    if (!list.length) { G.modal('<h2>Груне нечем заняться</h2><p>Сейчас нет простой работы, которую она может взять: полоть, мять, трепать, чесать, прясть, вить верёвки, красить, бучить, собирать сырьё, бить масло, отбирать семя.</p>'); return; }
-    G.modal('<h2>Что поручить Груне?</h2><p>Работает она похуже тебя, зато сама, и умение её растёт с каждым делом. Мини-игры не будет — результат зависит от её умения.</p>',
-      list.map(function (j) { return { label: j.title, fn: function () { HELPER = true; j.run(j, true); if (HELPER && !G.modalOpen()) HELPER = false; } }; }).concat([{ label: 'Отмена', cls: 'ghost' }]));
+  function helperPick(key) {
+    var S = G.S, h = helperOf(key);
+    if (!h || h.ref.busy > 0) return;
+    var list = JOBS.filter(function (j) { return h.jobs.indexOf(j.id) >= 0 && !j.avail(S); });
+    var can = h.jobs.map(function (id) { return JOBS.filter(function (j) { return j.id === id; })[0].title.toLowerCase(); }).join(', ');
+    var dat = G.dat(h.name);
+    if (!list.length) { G.modal('<h2>' + esc(dat.charAt(0).toUpperCase() + dat.slice(1)) + ' нечем заняться</h2><p>Сейчас нет работы, которую можно поручить: ' + esc(can) + '.</p>'); return; }
+    G.modal('<h2>Что поручить ' + esc(dat) + '?</h2><p>Мини-игры не будет — результат зависит от умения (' + G.qualityWord(h.ref.skill) + '), и оно растёт с каждым делом. Твой день не тратится.</p>',
+      list.map(function (j) { return { label: j.title, fn: function () { HELPER = true; WHO = h; j.run(j, true); if (HELPER && !G.modalOpen()) HELPER = false; } }; }).concat([{ label: 'Отмена', cls: 'ghost' }]));
+  }
+
+  /* ---------- Семья ---------- */
+  function kidLine(k) {
+    var a = G.kidAge(k), f = k.sex === 'f';
+    if (k.married) return 'Замужем, свадьбу играли в ' + k.married.year + '-м году.';
+    if (a < 1) return 'В люльке, у печи. Качаешь ногой, пока прядёшь.';
+    if (a < 4) return f ? 'Ковыляет по избе, тянет кудель из корзины.' : 'Ковыляет по избе, ловит кошку.';
+    if (a < G.KID_WORK_AGE) return (f ? 'Вертится у прялки, просит веретёнце. ' : 'Бегает с ребятами, таскает хворост. ') + 'Помогать станет с семи лет — через ' + G.ageWord(G.KID_WORK_AGE - a) + '.';
+    var p = Math.round(k.skill * 100);
+    return 'Умение: ' + G.qualityWord(k.skill) + '<span class="qb inline"><i style="width:' + p + '%"></i></span>. Сделано дел: ' + k.done + '. ' +
+      (k.busy > 0 ? 'Занят' + (f ? 'а' : '') + ' ещё ' + G.days(k.busy) + '.' : 'Свобод' + (f ? 'на' : 'ен') + '.');
+  }
+  function familyCard() {
+    var S = G.S, F = S.family;
+    if (!F || !G.married()) return '';
+    var me = 'Тебе ' + G.ageWord(G.heroAge()) + '.', st = '';
+    if (F.preg && F.preg.known) {
+      var left = Math.max(1, 36 - G.pregDay());
+      st = ' Ты носишь ребёнка — ' + G.pregMonth() + '-й месяц, роды примерно через ' + G.days(left) + '. Тяжёлая работа даётся труднее' + (G.trimester() === 2 ? ', особенно теперь' : '') + ' — поручай её помощникам.';
+    }
+    if (F.post > 0) st += ' Ты ещё не оправилась после родов: ' + G.days(F.post) + ' тяжёлая работа даётся труднее.';
+    if (F.ail) {
+      var A = G.AILS[F.ail.id];
+      st += F.preg && !F.preg.known ? ' Что-то нездоровится: ' + A.text.charAt(0).toLowerCase() + A.text.slice(1) : ' ' + A.name + ' (ещё ' + G.days(F.ail.left) + '): ' + A.text.charAt(0).toLowerCase() + A.text.slice(1);
+    }
+    if (!st && !F.kids.length) st = F.on ? ' Детей пока нет.' : ' Беременность выключена в меню.';
+    var html = '<section class="grp"><h2>Семья</h2><article class="job helper"><div class="job-ic">' + I('mother') + '</div><div class="job-main"><h3>Ты, хозяйка</h3><p>' + esc(me + st) + '</p></div></article>';
+    F.kids.forEach(function (k) {
+      var a = G.kidAge(k), f = k.sex === 'f', can = !k.married && a >= G.KID_WORK_AGE;
+      var dow = '';
+      if (f && !k.married && a >= G.DOWRY_AGE) {
+        var c = G.dowryCount(k);
+        dow = '<br>Приданое: ' + c.have + ' из ' + c.total + (a >= G.BRIDE_AGE ? '. ' + G.brideWord(G.matchChance(k)).replace(/^./, function (x) { return x.toUpperCase(); }) + '.' : '.');
+      }
+      html += '<article class="job helper' + (k.married ? ' off' : '') + '"><div class="job-ic">' + I(a < 1 ? 'baby' : f ? 'girl' : 'boy') + '</div><div class="job-main"><h3>' + esc(k.name) + (k.married ? '' : ', ' + G.ageWord(a)) + '</h3><p>' + kidLine(k) + dow + '</p></div>' +
+        '<div class="job-act">' + (can ? '<button class="btn" data-helper="' + k.id + '"' + (k.busy > 0 ? ' disabled' : '') + '>Дать дело</button>' : '') +
+        (dow ? '<button class="btn ghost" data-dowry="' + k.id + '">Сундук</button>' : '') + '</div></article>';
+    });
+    return html + '</section>';
+  }
+  function dowryModal(id) {
+    var k = G.findKid(id);
+    if (!k) return;
+    var c = G.dowryCount(k), a = G.kidAge(k);
+    var rows = Object.keys(G.DOWRY_GOAL).map(function (r) {
+      var need = G.DOWRY_GOAL[r], inn = k.dowry[r] || 0, cells = '';
+      for (var i = 0; i < need; i++) cells += '<i class="' + (i < inn ? 'on' : '') + '">' + G.resIcon(r) + '</i>';
+      return '<li><span class="nm">' + G.RES[r].name + ' <small>есть ' + G.cnt(r) + '</small></span><span class="cells">' + cells + '</span>' +
+        (inn < need ? '<button class="btn small" data-dput="' + k.id + ':' + r + '"' + (G.cnt(r) ? '' : ' disabled') + '>Положить</button>' : '<span class="ok">готово</span>') + '</li>';
+    }).join('');
+    var p = G.matchChance(k);
+    G.modal('<h2>Приданое: ' + esc(k.name) + '</h2><p>' + (a >= G.BRIDE_AGE ? 'Дочь на выданье — сваты придут на Покров, если сундук полон.' : 'К шестнадцати годам сундук должен быть полон: тогда на Покров придут сваты.') + '</p><ul class="chest">' + rows + '</ul>' +
+      '<p class="muted">Собрано ' + c.have + ' из ' + c.total + (c.have ? ', качество ' + G.qualityWord(c.q) : '') + '. Сейчас ' + esc(k.name) + ' — ' + esc(G.brideWord(p)) + '. Главное для сватов — её собственное умение: давай ей мять, трепать, чесать и прясть.</p>',
+      [{ label: 'Закрыть' }]);
   }
 
   /* ---------- Дела ---------- */
@@ -159,6 +233,7 @@
       desc: function () { return 'Разбросать семя по пашне. На полосу — 2 меры семени; отборное идёт в дело первым. Ровный посев — длинный, неветвистый лён.'; },
       avail: function (S) {
         if (S.season !== 0) return 'Сеют только весной.';
+        if (S.day < 5) return 'Земля ещё холодная. Лён сеют с конца апреля, когда прогреется пашня.';
         if (S.field.growth >= 0 || S.field.lost) return 'В этом году уже посеяно.';
         if (seedCount() < 2) return 'Нужно хотя бы 2 меры семени — купи на ярмарке.';
         return null;
@@ -601,10 +676,10 @@
         if (ev.length) showEvents(ev);
       } },
     { id: 'rest', group: 'Дорога', title: 'Отдохнуть', icon: 'clock', cost: 1,
-      desc: function () { return 'Пропустить день — пусть лён растёт и лежит на стлище.'; },
+      desc: function () { var F = G.S.family; return 'Пропустить день — пусть лён растёт и лежит на стлище.' + (F && (F.ail || F.preg || F.post) ? ' Отдых снимает усталость и помогает от недомоганий.' : ''); },
       avail: function () { return null; },
-      extra: function () { return { label: 'Три дня', fn: function () { afterWork(3); } }; },
-      run: function () { afterWork(1); } }
+      extra: function () { return { label: 'Три дня', fn: function () { var t = G.restFamily(); if (t) G.toast(t); afterWork(3); } }; },
+      run: function () { var t = G.restFamily(); if (t) G.toast(t); afterWork(1); } }
   ];
   /* в праздники рукоделье откладывают */
   JOBS.forEach(function (j) {
@@ -800,7 +875,7 @@
   function header() {
     var S = G.S, s = G.SEASONS[S.season], w = G.WEATHER[S.weather];
     var hol = G.holiday();
-    $('date').innerHTML = '<b>' + s.name + '</b> · год ' + S.year + ' · день ' + S.day + ' из ' + s.days + ', ' + G.WEEKDAYS[G.weekday()] + (hol ? ' · <b class="hol">' + esc(hol.name) + '</b>' : '');
+    $('date').innerHTML = '<b>' + s.name + '</b>, ' + G.month() + ' · год ' + S.year + ' · день ' + S.day + ' из ' + s.days + ', ' + G.WEEKDAYS[G.weekday()] + (hol ? ' · <b class="hol">' + esc(hol.name) + '</b>' : '') + famBadge();
     $('weather').innerHTML = I(S.weather) + '<span>' + esc(w.name) + '</span>';
     $('coins').innerHTML = I('coin') + '<b>' + S.coins + '</b>';
     document.querySelectorAll('#tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === view || ((view === 'fair' || view === 'patterns') && b.dataset.v === 'yard')); });
@@ -811,6 +886,13 @@
     ob.textContent = ready || ''; ob.hidden = !ready;
   }
 
+  function famBadge() {
+    var F = G.S.family;
+    if (!F) return '';
+    if (F.preg && F.preg.known) return ' · <b class="preg">' + (G.trimester() === 2 ? 'на сносях' : 'тяжёлая') + '</b>';
+    if (F.ail || F.post > 0) return ' · <b class="preg">нездоровится</b>';
+    return '';
+  }
   function fieldLine() {
     var S = G.S, f = S.field, st = G.stage();
     var s = 'Полос земли: ' + f.strips + '. ';
@@ -829,7 +911,7 @@
       var why = j.avail(S);
       (why ? groups[j.group].off : groups[j.group].on).push({ j: j, why: why });
     });
-    var html = '<div class="scene"><canvas id="scene"></canvas></div><p class="fieldline">' + esc(fieldLine()) + '</p>' + goalStrip() + grunyaCard();
+    var html = '<div class="scene"><canvas id="scene"></canvas></div><p class="fieldline">' + esc(fieldLine()) + '</p>' + goalStrip() + grunyaCard() + familyCard();
     order.forEach(function (gname) {
       var gr = groups[gname];
       html += '<section class="grp"><h2>' + gname + '</h2>';
@@ -1179,7 +1261,13 @@
       if (d.pw) PS.w = +d.pw;
       updatePestr(); return;
     }
-    if (d.grunya) { grunyaPick(); return; }
+    if (d.helper) { helperPick(d.helper); return; }
+    if (d.dowry) { dowryModal(d.dowry); return; }
+    if (d.dput) {
+      var dp = d.dput.split(':'), dk = G.findKid(dp[0]);
+      if (dk && G.putDowry(dk, dp[1])) { G.sfx('good'); G.save(); render(); dowryModal(dk.id); }
+      return;
+    }
     if (d.bbuy) {
       var bd = G.BOARDS.filter(function (x) { return x.id === d.bbuy; })[0];
       if (bd && S.coins >= bd.price) { S.coins -= bd.price; S.boards[bd.id] = true; S.tools.doska = true; G.sfx('coin'); G.toast('Доска «' + bd.name + '» куплена'); G.save(); render(); }
@@ -1293,6 +1381,7 @@
     var S = G.S;
     G.modal('<h2>Меню</h2><p>Игра сохраняется сама после каждого дела.</p>', [
       { label: S.sound ? 'Выключить звук' : 'Включить звук', fn: function () { S.sound = !S.sound; G.save(); G.toast(S.sound ? 'Звук включён' : 'Звук выключен'); } },
+      { label: S.family.on ? 'Без беременностей' : 'С беременностями', cls: 'ghost', fn: function () { S.family.on = !S.family.on; G.save(); render(); G.toast(S.family.on ? 'Героиня может забеременеть' : 'Новых беременностей не будет'); } },
       { label: 'Как играть', cls: 'ghost', fn: intro },
       { label: 'Начать заново', cls: 'ghost danger', fn: function () {
         G.modal('<h2>Начать заново?</h2><p>Всё хозяйство, сундук и летопись будут потеряны.</p>', [
