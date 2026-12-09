@@ -430,8 +430,7 @@
         S.seedHarvest = 0;
         G.add('solomka', r.n, r.q); G.add('semya', seeds, S.harvestSeedQ || 0.7);
         G.unlock('ochyos');
-        G.modal('<h2>Коробочки очёсаны</h2><ul class="out">' + resLine('solomka', r.n, r.q) + resLine('semya', seeds, S.harvestSeedQ || 0.7) + '</ul><p>' + (S.seedSam ? 'Урожай семени — ' + samWord(S.seedSam) + '. ' : '') + 'Отложи на посев будущей весной по 2 меры на полосу; остальное — на масло или на ярмарку.</p>',
-          [{ label: 'Дальше', fn: function () { afterWork(job.cost); } }]);
+        plainDone(job, 'Коробочки очёсаны', '<ul class="out">' + resLine('solomka', r.n, r.q) + resLine('semya', seeds, S.harvestSeedQ || 0.7) + '</ul><p>' + (S.seedSam ? 'Урожай семени — ' + samWord(S.seedSam) + '. ' : '') + 'Отложи на посев будущей весной по 2 меры на полосу; остальное — на масло или на ярмарку.</p>');
       } },
     { id: 'sortseed', group: 'Поле', title: 'Отобрать семя на посев', icon: 'seed', cost: 1,
       desc: function () { return 'Провеять и пересеять семя: тяжёлое и вызревшее — на посев, щуплое — на масло и продажу. Отборного сейчас: ' + G.cnt('semyaO') + '.'; },
