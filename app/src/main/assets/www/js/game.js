@@ -18,7 +18,7 @@
       el.addEventListener('click', function () {
         var b = modalStack[0].buttons[+el.dataset.i];
         G.closeModal();
-        if (b.fn) b.fn();
+        if (b.fn) b.fn(); else helperReset();
       });
     });
     var first = $('modal-body').querySelector('.btn');
@@ -78,12 +78,61 @@
     });
   }
   function quick(job, apply) {
+    if (HELPER) { HELPER = false; return helperRun(job, apply); }
     var r = apply(0.5, { quick: true, tears: 0, breaks: 0, errors: 0 });
     G.save();
     G.modal('<h2>' + esc(r.title) + '</h2>' + quickNote() + r.html, [{ label: 'Дальше', fn: function () { afterWork(job.cost); } }]);
   }
 
+  /* дело без мини-игры: итог и потраченный день (или работа Груни) */
+  function plainDone(job, title, html) {
+    if (HELPER) { HELPER = false; return helperFinish(job, { title: title, html: html }); }
+    G.save();
+    G.modal('<h2>' + esc(title) + '</h2>' + html, [{ label: 'Дальше', fn: function () { afterWork(job.cost); } }]);
+  }
+
+  /* ---------- Груня: работает сама, не тратя дней мастерицы ---------- */
+  var HELPER = false;
+  var HELPER_JOBS = ['weed', 'break', 'scutch', 'hackle', 'spin', 'rope', 'dye', 'buck', 'gather', 'oil', 'sortseed'];
+  function helperReset() { HELPER = false; }
+  function helperRun(job, apply) {
+    var gr = G.S.grunya, sc = G.clamp(gr.skill + G.rand(-0.06, 0.05), 0.15, 0.95);
+    var r = apply(sc, { quick: true, tears: 0, breaks: 0, errors: 0 });
+    helperFinish(job, r);
+  }
+  function helperFinish(job, r) {
+    var S = G.S, gr = S.grunya;
+    gr.busy = Math.max(1, job.cost); gr.done++;
+    var was = G.qualityWord(gr.skill);
+    gr.skill = Math.min(0.88, gr.skill + 0.015);
+    var grew = G.qualityWord(gr.skill) !== was;
+    G.save(); render();
+    G.modal('<h2>Груня: ' + esc(r.title.charAt(0).toLowerCase() + r.title.slice(1)) + '</h2>' + r.html +
+      '<p class="muted">Груня работала сама — твой день не потрачен. Освободится через ' + G.days(gr.busy) + '.' + (grew ? ' Руки у неё становятся увереннее!' : '') + '</p>', [{ label: 'Хорошо', fn: checkFinish }]);
+  }
+  function grunyaCard() {
+    var S = G.S, gr = S.grunya;
+    if (!gr) return '';
+    var p = Math.round(gr.skill * 100);
+    return '<section class="grp"><h2>Помощница</h2><article class="job helper"><div class="job-ic">' + I('girl') + '</div><div class="job-main"><h3>Груня, ученица</h3>' +
+      '<p>Умение: ' + G.qualityWord(gr.skill) + '<span class="qb inline"><i style="width:' + p + '%"></i></span>. Сделано дел: ' + gr.done + '. ' +
+      (gr.busy > 0 ? 'Занята ещё ' + G.days(gr.busy) + '.' : 'Свободна — дай ей дело: твой день на это не тратится.') + '</p></div>' +
+      '<div class="job-act"><button class="btn" data-grunya="1"' + (gr.busy > 0 ? ' disabled' : '') + '>Дать дело</button></div></article></section>';
+  }
+  function grunyaPick() {
+    var S = G.S, list = JOBS.filter(function (j) { return HELPER_JOBS.indexOf(j.id) >= 0 && !j.avail(S); });
+    if (!list.length) { G.modal('<h2>Груне нечем заняться</h2><p>Сейчас нет простой работы, которую она может взять: полоть, мять, трепать, чесать, прясть, вить верёвки, красить, бучить, собирать сырьё, бить масло, отбирать семя.</p>'); return; }
+    G.modal('<h2>Что поручить Груне?</h2><p>Работает она похуже тебя, зато сама, и умение её растёт с каждым делом. Мини-игры не будет — результат зависит от её умения.</p>',
+      list.map(function (j) { return { label: j.title, fn: function () { HELPER = true; j.run(j, true); if (HELPER && !G.modalOpen()) HELPER = false; } }; }).concat([{ label: 'Отмена', cls: 'ghost' }]));
+  }
+
   /* ---------- Дела ---------- */
+  function seedCount() { return G.cnt('semya') + G.cnt('semyaO'); }
+  /* посевное семя: сначала отборное, потом простое */
+  function takeSeed(n) {
+    var a = G.take('semyaO', Math.min(n, G.cnt('semyaO'))), b = G.take('semya', n - a.n);
+    return { o: a.n, p: b.n, q: (a.n * a.q + b.n * b.q) / Math.max(1, a.n + b.n) };
+  }
   /* «сам-пят»: во сколько раз собрано больше, чем посеяно */
   function samWord(x) {
     var n = Math.round(x);
@@ -107,20 +156,20 @@
   var JOBS = [
     /* ---- Поле ---- */
     { id: 'sow', group: 'Поле', title: 'Посеять лён', icon: 'seed', cost: 1, game: true,
-      desc: function () { return 'Разбросать семя по пашне. На полосу — 2 меры семени. Ровный посев — длинный, неветвистый лён.'; },
+      desc: function () { return 'Разбросать семя по пашне. На полосу — 2 меры семени; отборное идёт в дело первым. Ровный посев — длинный, неветвистый лён.'; },
       avail: function (S) {
         if (S.season !== 0) return 'Сеют только весной.';
         if (S.field.growth >= 0 || S.field.lost) return 'В этом году уже посеяно.';
-        if (G.cnt('semya') < 2) return 'Нужно хотя бы 2 меры семени — купи на ярмарке.';
+        if (seedCount() < 2) return 'Нужно хотя бы 2 меры семени — купи на ярмарке.';
         return null;
       },
       run: function (job, fast) {
-        var S = G.S, strips = Math.min(S.field.strips, Math.floor(G.cnt('semya') / 2));
+        var S = G.S, strips = Math.min(S.field.strips, Math.floor(seedCount() / 2));
         var apply = function (score) {
-          G.take('semya', strips * 2);
-          S.field.sown = strips; S.field.sowQ = score; S.field.growth = 0;
+          var sd = takeSeed(strips * 2);
+          S.field.sown = strips; S.field.sowQ = score; S.field.growth = 0; S.field.seedQ = sd.q;
           G.unlock('sev');
-          return { title: 'Посеяно', html: meter(score) + '<ul class="out">' + resLine('semya', -strips * 2) + '</ul><p>Засеяно полос: ' + strips + '. ' +
+          return { title: 'Посеяно', html: meter(score) + '<ul class="out">' + (sd.o ? resLine('semyaO', -sd.o) : '') + (sd.p ? resLine('semya', -sd.p) : '') + '</ul><p>Засеяно полос: ' + strips + '. Семя ' + G.qualityWord(sd.q).replace(/ее$/, 'его').replace(/ое$/, 'ого') + ' качества' + (sd.q >= 0.85 ? ' — всходы будут дружными.' : sd.q < 0.55 ? ' — всходы будут редкими.' : '.') + ' ' +
             (score > 0.75 ? 'Семя легло ровно — лён встанет густой стеной.' : score > 0.5 ? 'Где-то густо, где-то пусто, но в целом неплохо.' : 'Посев вышел неровный: в прогалах лён будет ветвиться.') + '</p>' };
         };
         if (fast) return quick(job, apply);
@@ -162,10 +211,12 @@
       run: function (job, fast) {
         var S = G.S, f = S.field, st = G.stage(), R = G.RIPE[st.key];
         var apply = function (score) {
-          var n = Math.max(1, Math.round(f.sown * 4 * (0.6 + 0.4 * f.sowQ) * (f.weeded ? 0.9 + 0.1 * f.weedQ : 0.8) * R.yield));
-          var q = R.fiber * (0.7 + 0.3 * f.sowQ) * (0.85 + 0.15 * score);
+          var sq = f.seedQ === undefined ? 0.7 : f.seedQ;
+          var n = Math.max(1, Math.round(f.sown * 4 * (0.6 + 0.4 * f.sowQ) * (f.weeded ? 0.9 + 0.1 * f.weedQ : 0.8) * R.yield * (0.8 + 0.3 * sq)));
+          var q = G.clamp(R.fiber * (0.7 + 0.3 * f.sowQ) * (0.85 + 0.15 * score) * (0.88 + 0.15 * sq), 0.05, 1);
           G.add('syrets', n, q);
-          var sm = R.seed * (0.8 + 0.2 * f.sowQ) * (f.weeded ? 0.92 + 0.08 * f.weedQ : 0.8) * (0.9 + 0.1 * score);
+          var sm = R.seed * (0.8 + 0.2 * f.sowQ) * (f.weeded ? 0.92 + 0.08 * f.weedQ : 0.8) * (0.9 + 0.1 * score) * (0.9 + 0.15 * sq);
+          S.harvestSeedQ = G.clamp({ green: 0.3, early: 0.7, yellow: 0.9, brown: 0.72 }[st.key] * (0.85 + 0.15 * score) * (0.9 + 0.1 * sq), 0.1, 1);
           var seeds = Math.max(1, Math.round(f.sown * 2 * sm));
           S.seedHarvest = (S.seedHarvest || 0) + seeds; S.seedSam = sm;
           f.pulled = true;
@@ -183,10 +234,21 @@
         var S = G.S, r = G.take('syrets', G.cnt('syrets'));
         var seeds = S.seedHarvest > 0 ? S.seedHarvest : Math.max(1, Math.round(r.n * (S.seedRate || 0.5) * 2));
         S.seedHarvest = 0;
-        G.add('solomka', r.n, r.q); G.add('semya', seeds, 0.7);
+        G.add('solomka', r.n, r.q); G.add('semya', seeds, S.harvestSeedQ || 0.7);
         G.unlock('ochyos');
-        G.modal('<h2>Коробочки очёсаны</h2><ul class="out">' + resLine('solomka', r.n, r.q) + resLine('semya', seeds) + '</ul><p>' + (S.seedSam ? 'Урожай семени — ' + samWord(S.seedSam) + '. ' : '') + 'Отложи на посев будущей весной по 2 меры на полосу; остальное — на масло или на ярмарку.</p>',
+        G.modal('<h2>Коробочки очёсаны</h2><ul class="out">' + resLine('solomka', r.n, r.q) + resLine('semya', seeds, S.harvestSeedQ || 0.7) + '</ul><p>' + (S.seedSam ? 'Урожай семени — ' + samWord(S.seedSam) + '. ' : '') + 'Отложи на посев будущей весной по 2 меры на полосу; остальное — на масло или на ярмарку.</p>',
           [{ label: 'Дальше', fn: function () { afterWork(job.cost); } }]);
+      } },
+    { id: 'sortseed', group: 'Поле', title: 'Отобрать семя на посев', icon: 'seed', cost: 1,
+      desc: function () { return 'Провеять и пересеять семя: тяжёлое и вызревшее — на посев, щуплое — на масло и продажу. Отборного сейчас: ' + G.cnt('semyaO') + '.'; },
+      avail: function () { return G.cnt('semya') >= 4 ? null : 'Нужно хотя бы 4 меры простого семени.'; },
+      run: function (job) {
+        var r = G.take('semya', G.cnt('semya')), k = Math.max(2, Math.round(r.n * 0.4)), rest = r.n - k;
+        var qb = Math.min(1, r.q + 0.2), qr = Math.max(0.1, r.q - 0.1);
+        G.add('semyaO', k, qb); if (rest) G.add('semya', rest, qr);
+        G.unlock('otbor');
+        plainDone(job, 'Семя отобрано', '<ul class="out">' + resLine('semya', -r.n) + resLine('semyaO', k, qb) + (rest ? resLine('semya', rest, qr) : '') + '</ul>' +
+          '<p>Отборным засевают поле в первую очередь: от него всходы дружнее, лён ровнее, урожай и волокно — лучше. Щуплое семя годится на масло.</p>');
       } },
     /* ---- Стлище ---- */
     { id: 'spread', group: 'Стлище', title: 'Расстелить на стлище', icon: 'straw', cost: 1,
@@ -264,17 +326,19 @@
       } },
     /* ---- Изба ---- */
     { id: 'spin', group: 'Изба', title: 'Прясть', icon: 'yarn', cost: 1, game: true,
-      desc: function (S) { return 'Из кудели — тонкая пряжа, из очёса — толстая. За день ' + (S.tools.samopryalka ? 'три мотка (самопрялка).' : 'два мотка.'); },
+      desc: function (S) { return 'Из кудели — тонкая пряжа, из очёса — толстая. За день ' + (S.tools.samopryalka ? 'три мотка (самопрялка)' : 'два мотка') + (G.posidelki() ? ' и ещё один на посиделках' : '') + '.' + (G.isFriday() ? ' Сегодня пятница: Параскева не велит прясть — пряжа выйдет хуже.' : ''); },
       avail: function () { return (G.cnt('kudel') || G.cnt('ochyos')) ? null : 'Нет ни кудели, ни очёса.'; },
       run: function (job, fast) {
         var go = function (mat) {
-          var S = G.S, wheel = S.tools.samopryalka, out = Math.min(G.cnt(mat), wheel ? 3 : 2), prod = mat === 'kudel' ? 'tonkaya' : 'tolstaya';
+          var S = G.S, wheel = S.tools.samopryalka, pos = G.posidelki(), fri = G.isFriday();
+          var out = Math.min(G.cnt(mat), (wheel ? 3 : 2) + (pos ? 1 : 0)), prod = mat === 'kudel' ? 'tonkaya' : 'tolstaya';
           var apply = function (score) {
-            var r = G.take(mat, out), q = r.q * (0.55 + 0.45 * score) + (mat === 'kudel' ? 0.05 : 0);
+            var r = G.take(mat, out), q = (r.q * (0.55 + 0.45 * score) + (mat === 'kudel' ? 0.05 : 0)) * (fri ? 0.9 : 1);
             G.add(prod, out, q);
             S.stats.spun += out;
             G.unlock('pryalka'); if (wheel) G.unlock('samopryalka');
-            return { title: 'Пряжа готова', html: meter(score) + '<ul class="out">' + resLine(mat, -out) + resLine(prod, out, q) + '</ul>' };
+            return { title: 'Пряжа готова', html: meter(score) + '<ul class="out">' + resLine(mat, -out) + resLine(prod, out, q) + '</ul>' +
+              (pos ? '<p class="muted">Пряли на посиделках, вместе — вышло на моток больше.</p>' : '') + (fri ? '<p class="muted">Пряла в пятницу — нить вышла хуже. Старухи качают головой.</p>' : '') };
           };
           if (fast) return quick(job, apply);
           play(job, G.Spin({ wheel: wheel, material: mat }),
@@ -287,7 +351,7 @@
         } else go(hasK ? 'kudel' : 'ochyos');
       } },
     { id: 'weave', group: 'Изба', title: 'Ткать', icon: 'holst', cost: 1, game: true,
-      desc: function (S) { return 'Холст — 3 мотка толстой. Полотно — 3 мотка тонкой.' + (S.tools.krosna4 ? ' Рушник — 2 тонкой и 1 цветной, скатерть — 3 тонкой и 2 цветной; узор и цвет на выбор.' : ''); },
+      desc: function (S) { return 'Холст — 3 мотка толстой. Полотно — 3 мотка тонкой. Пестрядь — 2 тонкой и 1–2 цветной.' + (S.tools.krosna4 ? ' Рушник — 2 тонкой и 1 цветной, скатерть — 3 тонкой и 2 цветной; узор и цвет на выбор.' : ''); },
       avail: function (S) {
         var ok = Object.keys(G.CLOTH).some(function (k) { return canWeave(k, S); });
         return ok ? null : 'Не хватает пряжи: нужно 3 мотка одного вида.';
@@ -296,12 +360,14 @@
         var S = G.S;
         var go = function (type, setup) {
           var cfg = G.CLOTH[type], need = weaveNeed(type, setup);
-          var motif = setup ? patMotif(setup.pat) : null;
+          var stripe = cfg.stripes ? stripeCols(setup, cfg) : null;
+          var motif = setup && !stripe ? patMotif(setup.pat) : null;
           var apply = function (score) {
             var qs = 0, ns = 0;
             Object.keys(need).forEach(function (k) { var r = G.take(k, need[k]); qs += r.q * r.n; ns += r.n; });
             var bonus = 0;
-            if (setup) {
+            if (stripe) bonus = setup.c2 !== 'white' && setup.c2 !== setup.c1 ? 0.05 : 0.02;
+            else if (setup) {
               var uniq = {}; motif.forEach(function (t) { uniq[t] = 1; });
               bonus = (setup.c2 !== setup.c1 ? 0.05 : 0) + 0.01 * Object.keys(uniq).length;
               var key = setup.pat + '|' + setup.c1 + (setup.c2 !== setup.c1 ? '|' + setup.c2 : '');
@@ -310,19 +376,24 @@
             }
             var q = G.clamp((qs / ns) * (0.6 + 0.4 * score) + bonus, 0.05, 1);
             G.add(type, 1, q);
+            G.recordItem(type, q, stripe ? (setup.kind === 'kletka' ? 'в клетку' : 'в полоску') + ', ' + G.RES[setup.c1].name.toLowerCase().replace(' нить', '') + (setup.c2 === 'white' ? ' с белым' : setup.c2 !== setup.c1 ? ' и ' + G.RES[setup.c2].name.toLowerCase().replace(' нить', '') : '')
+              : setup ? 'узор «' + patName(setup.pat) + '»' : '');
             S.stats.woven++;
+            if (stripe) G.unlock('pestryad');
             G.unlock('krosna'); G.unlock(cfg.shafts === 4 ? 'branoe' : 'perepletenie'); if (type === 'skatert') G.unlock('skatert');
             var used = Object.keys(need).map(function (k) { return resLine(k, -need[k]); }).join('');
-            return { title: cfg.name + ' соткан' + ({ polotno: 'о', skatert: 'а' }[type] || ''), html: meter(score) + '<ul class="out">' + used + resLine(type, 1, q) + '</ul>' +
-              (setup ? '<p>Узор «' + esc(patName(setup.pat)) + '», ' + esc(G.RES[setup.c1].name.toLowerCase()) + (setup.c2 !== setup.c1 ? ', кайма — ' + esc(G.RES[setup.c2].name.toLowerCase()) : '') + '. Узор отмечен в узорнике.</p>' : '') };
+            return { title: cfg.name + ' соткан' + ({ polotno: 'о', skatert: 'а', pestryad: 'а' }[type] || ''), html: meter(score) + '<ul class="out">' + used + resLine(type, 1, q) + '</ul>' +
+              (setup && !stripe ? '<p>Узор «' + esc(patName(setup.pat)) + '», ' + esc(G.RES[setup.c1].name.toLowerCase()) + (setup.c2 !== setup.c1 ? ', кайма — ' + esc(G.RES[setup.c2].name.toLowerCase()) : '') + '. Узор отмечен в узорнике.</p>' : '') };
           };
           if (fast) return quick(job, apply);
-          play(job, G.Weave({ type: type, draft: motif ? G.LOOM.draft(motif, cfg.band) : null, colors: setup ? { 1: G.RES[setup.c1].dyed, 2: G.RES[setup.c2].dyed } : null }),
-            '<p>' + esc(cfg.text) + '</p>' + (setup ? '<p>Узор: <b>' + esc(patName(setup.pat)) + '</b>. Подножки А и Б ткут белый фон, 1–4 — узор цветным утком.</p>' : '') +
+          play(job, G.Weave({ type: type, draft: motif ? G.LOOM.draft(motif, cfg.band) : null, colors: motif ? { 1: G.RES[setup.c1].dyed, 2: G.RES[setup.c2].dyed } : null,
+              warpCols: stripe ? stripe.warp : null, rowCols: stripe ? stripe.rows : null }),
+            '<p>' + esc(cfg.text) + '</p>' + (stripe ? '<p>Цветные нити уже в основе. Челноков два — цвет утка меняется сам, по полосам.</p>' : '') + (motif ? '<p>Узор: <b>' + esc(patName(setup.pat)) + '</b>. Подножки А и Б ткут белый фон, 1–4 — узор цветным утком.</p>' : '') +
             '<p>Каждый ряд — три движения: <b>нажми подножку</b>, указанную в схеме наверху, — откроется зев; <b>проведи челнок</b> через весь стан в сторону стрелки; <b>нажми на стан</b> — бёрдо прибьёт уток.</p><p>Ошибёшься подножкой — в ткани останется изъян. Ровный ритм тоже ценится.</p>', apply);
         };
         var pick = function (type) {
           if (G.CLOTH[type].colorNeed) weaveSetup(type, function (setup) { go(type, setup); });
+          else if (G.CLOTH[type].stripes) pestrSetup(function (setup) { go(type, setup); });
           else go(type, null);
         };
         var opts = Object.keys(G.CLOTH).filter(function (k) { return canWeave(k, S); });
@@ -387,6 +458,7 @@
             [es.c1, es.c2].forEach(function (c, i) { if (i && c === es.c1) return; var r = G.take(c, need[c]); qs += r.q * r.n; ns += r.n; });
             var q = G.clamp(cl.q * 0.3 + (qs / ns) * 0.25 + score * 0.45 + (es.cloth === 'beleno' ? 0.06 : 0) + (es.c1 !== es.c2 ? 0.03 : 0) - 0.05, 0.05, 1);
             G.add('rubaha', 1, q);
+            G.recordItem('rubaha', q, 'узор «' + mot.name + '», ' + G.RES[es.c1].name.toLowerCase().replace(' нить', '') + (es.c1 !== es.c2 ? ' и ' + G.RES[es.c2].name.toLowerCase().replace(' нить', '') : ''));
             var key = es.mot + '|' + es.c1 + '|' + es.c2;
             S.stitched[key] = (S.stitched[key] || 0) + 1;
             G.unlock('vyshivka');
@@ -400,30 +472,99 @@
             (es.c1 !== es.c2 ? 'Нитку меняй <b>катушками внизу</b>. ' : '') + 'Крестик мимо узора или не того цвета — ошибка; коснись его, чтобы распороть, но на это уходит время.</p><p>Шить нужно, пока горит лучина.</p>', apply);
         });
       } },
+    { id: 'buck', group: 'Изба', title: 'Бучить полотно', icon: 'tub', cost: 1, game: true,
+      desc: function () { return 'Выварить полотно в щёлоке на золе, подкидывая в кадку раскалённые камни. Бучёное белеет лучше и в любое время года. Золы: ' + G.cnt('zola') + ' (нужно 3).'; },
+      avail: function () {
+        if (!G.cnt('polotno')) return 'Нет полотна.';
+        if (G.cnt('zola') < 3) return 'Мало золы — она копится в печи каждый день (сейчас ' + G.cnt('zola') + ', нужно 3).';
+        return null;
+      },
+      run: function (job, fast) {
+        var n = Math.min(2, G.cnt('polotno'));
+        var apply = function (score) {
+          G.take('zola', 3);
+          var r = G.take('polotno', n), q = G.clamp(r.q * (0.96 + 0.08 * score), 0.05, 1);
+          G.add('buchenoe', n, q); G.unlock('buchenie');
+          return { title: 'Полотно выбучено', html: meter(score) + '<ul class="out">' + resLine('polotno', -n) + resLine('zola', -3) + resLine('buchenoe', n, q) + '</ul><p>Теперь его можно белить и летом — на траве, на солнце и росе.</p>' };
+        };
+        if (fast) return quick(job, apply);
+        play(job, G.Buck({}), '<p>Полотно уложено в кадку и залито щёлоком. Греют его не огнём, а <b>раскалёнными камнями</b> из печи.</p><p>Кнопкой внизу бросай камни, чтобы щёлок держался на кипу в синей полосе. Через край не перекипяти.</p><p>Когда холст вздувается <b>пузырём</b> — прижми пузырь пальцем ко дну, иначе там останется непробученное пятно.</p>', apply);
+      } },
+    { id: 'print', group: 'Изба', title: 'Набивать холст', icon: 'stamp', cost: 2, game: true,
+      desc: function () { return 'Резной доской нанести на холст состав, а потом опустить в куб с индиго: на синем поле останется белый узор. Нужны кусок холста или полотна и плитка индиго.'; },
+      avail: function (S) {
+        if (!S.tools.doska) return 'Нужна набивная доска — их продают на ярмарке.';
+        if (!G.cnt('holst') && !G.cnt('polotno')) return 'Нужен кусок холста или полотна.';
+        if (!G.cnt('indigo')) return 'Нужна плитка индиго.';
+        return null;
+      },
+      run: function (job, fast) {
+        var S = G.S;
+        var go = function (bd, cloth) {
+          var apply = function (score) {
+            var cl = G.take(cloth, 1); G.take('indigo', 1);
+            var q = G.clamp(cl.q * 0.35 + score * 0.5 + (cloth === 'polotno' ? 0.15 : 0.08), 0.05, 1);
+            G.add('nabojka', 1, q); G.unlock('nabojka');
+            G.recordItem('nabojka', q, 'доска «' + bd.name + '», по ' + (cloth === 'polotno' ? 'полотну' : 'холсту'));
+            return { title: 'Набойка готова', html: meter(score) + '<ul class="out">' + resLine(cloth, -1) + resLine('indigo', -1) + resLine('nabojka', 1, q) + '</ul><p>Узор «' + esc(bd.name) + '»: белый по синему.</p>' };
+          };
+          if (fast) return quick(job, apply);
+          play(job, G.Print({ rows: bd.rows }), '<p>Холст натянут на столе и размечен мелом. Над ним ходит резная доска «' + esc(bd.name) + '», смазанная составом.</p><p><b>Нажимай</b>, когда доска встанет над меловой меткой: отпечаток ляжет туда, где доска сейчас. Раппорты должны сходиться ровно, иначе узор «поедет».</p><p>Потом холст опустят в куб с индиго — и узор проявится.</p>', apply);
+        };
+        var boards = G.BOARDS.filter(function (b) { return S.boards[b.id]; });
+        var cloths = ['polotno', 'holst'].filter(function (k) { return G.cnt(k); });
+        var pickCloth = function (bd) {
+          if (cloths.length === 1) return go(bd, cloths[0]);
+          G.modal('<h2>По чему набивать?</h2><p>Полотно тоньше — набойка на нём дороже.</p>', cloths.map(function (k) { return { label: G.RES[k].name + ' (' + G.cnt(k) + ')', fn: function () { go(bd, k); } }; }).concat([{ label: 'Отмена', cls: 'ghost' }]));
+        };
+        if (boards.length === 1) return pickCloth(boards[0]);
+        G.modal('<h2>Какой доской?</h2>', boards.map(function (b) { return { label: b.name, fn: function () { pickCloth(b); } }; }).concat([{ label: 'Отмена', cls: 'ghost' }]));
+      } },
+    { id: 'lace', group: 'Изба', title: 'Плести кружево', icon: 'lace', cost: 2, game: true,
+      desc: function () { return 'На валике, по сколку, тонкой нитью на коклюшках. 2 мотка тонкой пряжи на полосу кружева; чем лучше нить, тем дороже кружево.'; },
+      avail: function (S) {
+        if (!S.tools.valik) return 'Нужен валик с коклюшками — на ярмарке.';
+        if (G.cnt('tonkaya') < 2) return 'Нужно 2 мотка тонкой пряжи.';
+        return null;
+      },
+      run: function (job, fast) {
+        var go = function (lp) {
+          var apply = function (score) {
+            var r = G.take('tonkaya', 2), q = G.clamp(r.q * 0.45 + score * 0.55, 0.05, 1);
+            G.add('kruzhevo', 1, q); G.unlock('kruzhevo');
+            G.recordItem('kruzhevo', q, 'сколок «' + lp.name + '»');
+            return { title: 'Кружево сплетено', html: meter(score) + '<ul class="out">' + resLine('tonkaya', -2) + resLine('kruzhevo', 1, q) + '</ul><p>Сколок «' + esc(lp.name) + '».</p>' };
+          };
+          if (fast) return quick(job, apply);
+          play(job, G.Lace({ rows: lp.rows }), '<p>Сколок приколот к валику, коклюшки — внизу. Плетут по ходам, они показаны вверху по порядку:</p><p><b>Крест</b> — проведи пальцем вбок по коклюшкам. <b>Перевить</b> — проведи вверх. <b>Булавка</b> — коснись мигающего прокола на сколке.</p><p>Плотные ромбы — полотнянка, ажурные — сетка. Ошибка путает нити; ровный темп ценится.</p>', apply);
+        };
+        G.modal('<h2>Какой сколок?</h2>', G.LACE.map(function (lp) { return { label: lp.name, fn: function () { go(lp); } }; }).concat([{ label: 'Отмена', cls: 'ghost' }]));
+      } },
     { id: 'oil', group: 'Изба', title: 'Бить масло', icon: 'jug', cost: 1,
       desc: function () { return 'Истолочь и отжать льняное семя: из трёх мер — кувшин постного масла.'; },
       avail: function () { return G.cnt('semya') >= 3 ? null : 'Нужно хотя бы 3 меры семени.'; },
       run: function (job) {
         var n = Math.min(3, Math.floor(G.cnt('semya') / 3));
         G.take('semya', n * 3); G.add('maslo', n, 0.8); G.unlock('maslo');
-        G.modal('<h2>Масло готово</h2><ul class="out">' + resLine('semya', -n * 3) + resLine('maslo', n, 0.8) + '</ul><p class="muted">Помни: семя нужно и на посев будущей весной.</p>',
-          [{ label: 'Дальше', fn: function () { afterWork(job.cost); } }]);
+        plainDone(job, 'Масло готово', '<ul class="out">' + resLine('semya', -n * 3) + resLine('maslo', n, 0.8) + '</ul><p class="muted">Помни: семя нужно и на посев будущей весной. Отборное семя на масло не идёт.</p>');
       } },
     { id: 'patterns', group: 'Изба', title: 'Узорник', icon: 'pattern', cost: 0, free: true,
       desc: function () { return 'Знакомые узоры, сотканные вещи и доска, чтобы придумать свой узор. Знаешь узоров: ' + knownPatterns().length + '.'; },
       avail: function () { return null; },
       run: function () { go('patterns'); } },
     { id: 'bleach', group: 'Изба', title: 'Белить полотно', icon: 'white', cost: 2,
-      desc: function () { return 'Расстелить полотно на весеннем снегу и солнце. До 2 кусков за раз, 2 дня.'; },
+      desc: function () { return 'Расстелить полотно на снегу или траве, на солнце. До 2 кусков за раз, 2 дня. Бучёное белеет лучше и в любое время года.'; },
       avail: function (S) {
-        if (!G.cnt('polotno')) return 'Нет полотна.';
-        if (S.season !== 3 && S.season !== 0) return 'Белят на снегу в конце зимы и весной.';
+        if (!G.cnt('polotno') && !G.cnt('buchenoe')) return 'Нет полотна.';
+        if (!G.cnt('buchenoe') && S.season !== 3 && S.season !== 0) return 'Небучёное полотно белят только на снегу — в конце зимы и весной. Выбучи его в щёлоке.';
         return null;
       },
       run: function (job) {
-        var r = G.take('polotno', Math.min(2, G.cnt('polotno'))), q = Math.min(1, r.q + 0.08);
+        var S = G.S, kind = G.cnt('buchenoe') ? 'buchenoe' : 'polotno';
+        var r = G.take(kind, Math.min(2, G.cnt(kind))), q = Math.min(1, r.q + (kind === 'buchenoe' ? 0.16 : 0.08));
         G.add('beleno', r.n, q); G.unlock('belenie');
-        G.modal('<h2>Полотно выбелено</h2><ul class="out">' + resLine('polotno', -r.n) + resLine('beleno', r.n, q) + '</ul><p>Полотно расстилали, поливали водой и снова сушили на солнце — пока серый лён не стал белым.</p>',
+        for (var i = 0; i < r.n; i++) G.recordItem('beleno', q, kind === 'buchenoe' ? 'бучёное, белено ' + (S.season === 3 || S.season === 0 ? 'на снегу' : 'на траве') : 'белено на снегу');
+        G.modal('<h2>Полотно выбелено</h2><ul class="out">' + resLine(kind, -r.n) + resLine('beleno', r.n, q) + '</ul><p>' + (kind === 'buchenoe' ? 'Бучёный холст белеет быстро: его расстилали, поливали и сушили на солнце.' : 'Полотно расстилали, поливали водой и снова сушили на солнце — пока серый лён не стал белым.') + '</p>',
           [{ label: 'Дальше', fn: function () { afterWork(job.cost); } }]);
       } },
     { id: 'gather', group: 'Лес и огород', title: 'Собрать красильное сырьё', icon: 'leaf', cost: 1,
@@ -431,10 +572,23 @@
       avail: function () { return null; },
       run: function (job) {
         var S = G.S, got = '';
-        G.GATHER[S.season].forEach(function (k) { var n = 2 + Math.round(Math.random()); G.add(k, n, 0.7); got += resLine(k, n); });
+        var h = G.holiday(), x2 = h && h.id === 'kupala';
+        G.GATHER[S.season].forEach(function (k) { var n = (2 + Math.round(Math.random())) * (x2 ? 2 : 1); G.add(k, n, 0.7); got += resLine(k, n); });
         G.unlock('kraski');
-        G.modal('<h2>Сырьё собрано</h2><ul class="out">' + got + '</ul><p class="muted">Весной и летом — берёзовый лист, летом и осенью — ольховая кора, осенью и зимой — луковая шелуха из запасов. Марену, индиго и квасцы продают на ярмарке.</p>',
-          [{ label: 'Дальше', fn: function () { afterWork(job.cost); } }]);
+        plainDone(job, 'Сырьё собрано', '<ul class="out">' + got + '</ul>' + (x2 ? '<p>Купальский сбор — вдвое больше обычного.</p>' : '') + '<p class="muted">Весной и летом — берёзовый лист, летом и осенью — ольховая кора, осенью и зимой — луковая шелуха из запасов. Марену, индиго и квасцы продают на ярмарке.</p>');
+      } },
+    { id: 'rope', group: 'Лес и огород', title: 'Вить верёвки', icon: 'rope', cost: 1, game: true,
+      desc: function () { return 'Из очёса: 3 горсти на верёвку, до двух за день. Пряди сучат в одну сторону, а свивают в другую.'; },
+      avail: function () { return G.cnt('ochyos') >= 3 ? null : 'Нужно 3 горсти очёса.'; },
+      run: function (job, fast) {
+        var n = Math.min(2, Math.floor(G.cnt('ochyos') / 3));
+        var apply = function (score) {
+          var r = G.take('ochyos', n * 3), q = G.clamp(r.q * 0.5 + score * 0.5, 0.05, 1);
+          G.add('verevka', n, q); G.unlock('verevki');
+          return { title: 'Верёвки готовы', html: meter(score) + '<ul class="out">' + resLine('ochyos', -n * 3) + resLine('verevka', n, q) + '</ul>' };
+        };
+        if (fast) return quick(job, apply);
+        play(job, G.Rope({ count: n }), '<p>Три пряди очёса натянуты от крюков к колесу. Крути <b>рукоять колеса пальцем по кругу</b>.</p><p>Сначала <b>сучи пряди</b> — по часовой стрелке, потом <b>свивай верёвку</b> — против. Следи за шкалой крутки и жми «Хватит», когда метка в синей полосе. Перекрутишь — пойдут заломы.</p>', apply);
       } },
     /* ---- Дорога ---- */
     { id: 'fair', group: 'Дорога', title: 'Поехать на ярмарку', icon: 'coin', cost: 1,
@@ -452,6 +606,12 @@
       extra: function () { return { label: 'Три дня', fn: function () { afterWork(3); } }; },
       run: function () { afterWork(1); } }
   ];
+  /* в праздники рукоделье откладывают */
+  JOBS.forEach(function (j) {
+    if (['spin', 'weave', 'embroider', 'lace'].indexOf(j.id) < 0) return;
+    var orig = j.avail;
+    j.avail = function (S) { return G.craftBlock() || orig(S); };
+  });
 
   /* что можно положить в котёл с этой краской (без dk — с любой имеющейся) */
   function dyeBases(dk) {
@@ -508,12 +668,16 @@
     var cfg = G.CLOTH[k];
     if (cfg.shafts === 4 && !S.tools.krosna4) return false;
     if (!Object.keys(cfg.need).every(function (r) { return G.cnt(r) >= cfg.need[r]; })) return false;
+    if (cfg.stripes) return G.COLORS.some(function (c) { return G.cnt(c) >= 1; });
     return !cfg.colorNeed || G.COLORS.some(function (c) { return G.cnt(c) >= cfg.colorNeed; });
   }
   function weaveNeed(type, setup) {
     var cfg = G.CLOTH[type], need = {};
     Object.keys(cfg.need).forEach(function (k) { need[k] = cfg.need[k]; });
-    if (setup) {
+    if (setup && cfg.stripes) {
+      need[setup.c1] = 1;
+      if (setup.c2 !== 'white') need[setup.c2] = (need[setup.c2] || 0) + 1;
+    } else if (setup) {
       need[setup.c1] = (need[setup.c1] || 0) + cfg.colorNeed;
       if (setup.c2 !== setup.c1) need[setup.c2] = (need[setup.c2] || 0) + 1;
     }
@@ -571,6 +735,50 @@
     drawPattern(document.getElementById('wprev'), patMotif(WS.pat), WS.c1, WS.c2, cfg.band, 48);
   }
 
+  /* пестрядь: цвета нитей основы и утка */
+  var WHITE = '#efe9dc';
+  function stripeCols(ps, cfg) {
+    var a = G.RES[ps.c1].dyed, b = ps.c2 === 'white' ? WHITE : G.RES[ps.c2].dyed, w = ps.w, warp = [], rows = [];
+    for (var i = 0; i < cfg.warp; i++) warp.push(Math.floor(i / w) % 2 ? b : a);
+    for (var r = 0; r < cfg.rows; r++) rows.push(ps.kind === 'kletka' ? (Math.floor(r / w) % 2 ? b : a) : WHITE);
+    return { warp: warp, rows: rows };
+  }
+  var PS = null;
+  function pestrSetup(cb) {
+    var cols = G.COLORS.filter(function (c) { return G.cnt(c); });
+    PS = { kind: 'kletka', c1: cols[0], c2: 'white', w: 3 };
+    var chip = function (attr, val, label, dot) {
+      return '<button class="chip" data-' + attr + '="' + esc(val) + '">' + (dot ? '<i style="background:' + dot + '"></i>' : '') + esc(label) + '</button>';
+    };
+    var html = '<h2>Пестрядь: клетка или полоса</h2><canvas id="pprev" class="wprev"></canvas>' +
+      '<p class="lbl">Рисунок</p><div class="chips">' + chip('pkind', 'kletka', 'Клетка') + chip('pkind', 'poloska', 'Полоска') + '</div>' +
+      '<p class="lbl">Первый цвет</p><div class="chips">' + cols.map(function (c) { return chip('pc1', c, G.RES[c].name.replace(' нить', '') + ' (' + G.cnt(c) + ')', G.RES[c].dyed); }).join('') + '</div>' +
+      '<p class="lbl">Второй цвет — белый или ещё один моток</p><div class="chips">' + chip('pc2', 'white', 'Белый', WHITE) + cols.map(function (c) { return chip('pc2', c, G.RES[c].name.replace(' нить', ''), G.RES[c].dyed); }).join('') + '</div>' +
+      '<p class="lbl">Ширина полос</p><div class="chips">' + chip('pw', '2', 'Мелкая') + chip('pw', '3', 'Средняя') + chip('pw', '5', 'Крупная') + '</div>' +
+      '<p id="pneed" class="muted"></p>';
+    G.modal(html, [{ label: 'Ткать', fn: function () { var p = PS; PS = null; cb(p); } }, { label: 'Отмена', cls: 'ghost', fn: function () { PS = null; helperReset(); } }]);
+    updatePestr();
+  }
+  function updatePestr() {
+    if (!PS) return;
+    var cfg = G.CLOTH.pestryad, need = weaveNeed('pestryad', PS), ok = Object.keys(need).every(function (k) { return G.cnt(k) >= need[k]; });
+    document.querySelectorAll('#modal-body .chip').forEach(function (b) {
+      var d = b.dataset;
+      b.classList.toggle('on', d.pkind === PS.kind || d.pc1 === PS.c1 || d.pc2 === PS.c2 || d.pw === String(PS.w));
+    });
+    var n = document.getElementById('pneed');
+    if (n) n.textContent = 'Уйдёт: ' + Object.keys(need).map(function (k) { return need[k] + ' — ' + G.RES[k].name.toLowerCase(); }).join(', ') + (ok ? '.' : '. Не хватает цветной нити.');
+    var btn = document.querySelector('#modal-body .modal-btns .btn');
+    if (btn) btn.disabled = !ok;
+    var cv = document.getElementById('pprev');
+    if (!cv) return;
+    var r = cv.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2), W = Math.max(60, Math.round(r.width)), H = Math.max(30, Math.round(r.height));
+    cv.width = W * dpr; cv.height = H * dpr;
+    var c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var big = { warp: cfg.warp, rows: cfg.rows }, sc = stripeCols(PS, big), rows = sc.rows.map(function (col, i) { return { t: i % 2, col: col }; });
+    G.drawCloth(c, 0, H, W, big.warp, H / rows.length, rows, false, sc.warp);
+  }
+
   function probe() {
     var s = G.S.stlan;
     if (!s) return;
@@ -591,7 +799,8 @@
   /* ---------- Экраны ---------- */
   function header() {
     var S = G.S, s = G.SEASONS[S.season], w = G.WEATHER[S.weather];
-    $('date').innerHTML = '<b>' + s.name + '</b> · год ' + S.year + ' · день ' + S.day + ' из ' + s.days;
+    var hol = G.holiday();
+    $('date').innerHTML = '<b>' + s.name + '</b> · год ' + S.year + ' · день ' + S.day + ' из ' + s.days + ', ' + G.WEEKDAYS[G.weekday()] + (hol ? ' · <b class="hol">' + esc(hol.name) + '</b>' : '');
     $('weather').innerHTML = I(S.weather) + '<span>' + esc(w.name) + '</span>';
     $('coins').innerHTML = I('coin') + '<b>' + S.coins + '</b>';
     document.querySelectorAll('#tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.v === view || ((view === 'fair' || view === 'patterns') && b.dataset.v === 'yard')); });
@@ -620,7 +829,7 @@
       var why = j.avail(S);
       (why ? groups[j.group].off : groups[j.group].on).push({ j: j, why: why });
     });
-    var html = '<div class="scene"><canvas id="scene"></canvas></div><p class="fieldline">' + esc(fieldLine()) + '</p>' + goalStrip();
+    var html = '<div class="scene"><canvas id="scene"></canvas></div><p class="fieldline">' + esc(fieldLine()) + '</p>' + goalStrip() + grunyaCard();
     order.forEach(function (gname) {
       var gr = groups[gname];
       html += '<section class="grp"><h2>' + gname + '</h2>';
@@ -641,10 +850,11 @@
 
   function barnView() {
     var S = G.S;
-    var groups = [['Поле', ['semya', 'syrets', 'solomka', 'tresta']], ['Волокно', ['myaty', 'trepany', 'kudel', 'ochyos']],
+    var groups = [['Поле', ['semya', 'semyaO', 'syrets', 'solomka', 'tresta']], ['Волокно', ['myaty', 'trepany', 'kudel', 'ochyos']],
       ['Пряжа', ['tonkaya', 'tolstaya', 'krasnaya', 'sinyaya', 'zheltaya', 'zolotaya', 'buraya', 'zelenaya', 'lilovaya', 'oranzhevaya']],
-      ['Краски', ['list', 'kora', 'shelukha', 'marena', 'indigo', 'kvastsy']],
-      ['Ткани и прочее', ['holst', 'polotno', 'beleno', 'rushnik', 'skatert', 'rubaha', 'maslo']]];
+      ['Краски и щёлок', ['list', 'kora', 'shelukha', 'marena', 'indigo', 'kvastsy', 'zola']],
+      ['Ткани', ['holst', 'polotno', 'buchenoe', 'beleno', 'pestryad', 'nabojka']],
+      ['Рукоделье и прочее', ['rushnik', 'skatert', 'rubaha', 'kruzhevo', 'maslo', 'verevka']]];
     var html = '<h1 class="vt">Амбар</h1><p class="lead">Всё, что есть в хозяйстве. Качество переходит от этапа к этапу: хорошая треста даёт хорошую кудель, хорошая пряжа — хорошее полотно.</p>';
     groups.forEach(function (gr) {
       html += '<section class="grp"><h2>' + gr[0] + '</h2><ul class="inv">';
@@ -702,8 +912,93 @@
     var steps = G.CHAPTERS.map(function (x, i) { return '<li class="' + (i < S.chapter ? 'past' : i === S.chapter ? 'now' : '') + '">' + esc(x.title) + '</li>'; }).join('');
     return '<ol class="chapters">' + steps + '</ol><h1 class="vt">' + esc(ch.title) + '</h1>' + (S.chapter === 0 ? '<div class="chest-art">' + chestSvg(c.have / c.total) + '</div>' : '') +
       '<p class="lead">' + esc(ch.intro) + '</p><ul class="chest">' + rows + '</ul>' +
-      '<p class="muted">Собрано ' + c.have + ' из ' + c.total + '.' + (ch.rewardText ? ' Награда: ' + esc(ch.rewardText) + '.' : '') + '</p>';
+      '<p class="muted">Собрано ' + c.have + ' из ' + c.total + '.' + (ch.rewardText ? ' Награда: ' + esc(ch.rewardText) + '.' : '') + '</p>' + cornerView();
   }
+
+  /* ---------- Красный угол: изба и лучшие вещи ---------- */
+  var MUSEUM = ['rushnik', 'skatert', 'rubaha', 'kruzhevo', 'nabojka', 'pestryad', 'beleno', 'polotno', 'holst'];
+  function cornerView() {
+    var S = G.S, made = MUSEUM.filter(function (k) { return S.museum[k]; });
+    var html = '<section class="grp"><h2>Красный угол</h2><canvas id="izba" class="izba"></canvas>';
+    if (!made.length) return html + '<p class="muted">Изба пока пустая. Всё, что ты соткёшь, вышьешь и сплетёшь, займёт здесь своё место — а лучшие вещи будут записаны ниже.</p></section>';
+    G.unlock('krasny');
+    html += '<p class="muted">Лучшая вещь каждого рода — та, что висит и лежит в избе.</p><ul class="inv museum">';
+    made.forEach(function (k) {
+      var m = S.museum[k];
+      html += '<li>' + G.resIcon(k) + '<span class="nm">' + G.RES[k].name + ' <i>' + G.qualityWord(m.best) + ' качество · год ' + m.year + ', ' + G.SEASONS[m.season].name.toLowerCase() + (m.note ? ' · ' + esc(m.note) : '') + '</i></span><span class="n">' + m.n + '</span>' +
+        '<span class="qb"><i style="width:' + Math.round(m.best * 100) + '%"></i></span></li>';
+    });
+    return html + '</ul><p class="muted">Число справа — сколько таких вещей сделано за всё время.</p></section>';
+  }
+  function drawIzba(cv) {
+    var S = G.S, has = function (k) { return !!S.museum[k]; };
+    var r = cv.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2), W = Math.max(200, Math.round(r.width)), H = Math.max(120, Math.round(r.height));
+    cv.width = W * dpr; cv.height = H * dpr;
+    var c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+    /* бревенчатые стены и угол */
+    var cx = W * 0.62, fy = H * 0.8;
+    c.fillStyle = '#7a5434'; c.fillRect(0, 0, W, fy);
+    c.strokeStyle = 'rgba(40,24,12,.45)'; c.lineWidth = 1.5;
+    for (var y = 14; y < fy; y += 18) { c.beginPath(); c.moveTo(0, y); c.lineTo(cx, y + 6); c.lineTo(W, y); c.stroke(); }
+    c.strokeStyle = 'rgba(30,18,8,.6)'; c.beginPath(); c.moveTo(cx, 0); c.lineTo(cx, fy); c.stroke();
+    c.fillStyle = '#5c3f27'; c.beginPath(); c.moveTo(0, fy); c.lineTo(W, fy); c.lineTo(W, H); c.lineTo(0, H); c.fill();
+    c.strokeStyle = 'rgba(0,0,0,.2)'; for (var x = -W; x < W * 2; x += 34) { c.beginPath(); c.moveTo(x, H); c.lineTo(x + (cx - x) * 0.25, fy); c.stroke(); }
+    /* окно */
+    var wx = W * 0.12, wy = H * 0.14, ww = W * 0.2, wh = H * 0.32;
+    c.fillStyle = '#f4efe4'; c.fillRect(wx - 6, wy - 6, ww + 12, wh + 12);
+    c.fillStyle = S.season === 3 ? '#cfdbe4' : '#a9c4dc'; c.fillRect(wx, wy, ww, wh);
+    c.fillStyle = '#6b4a30'; c.fillRect(wx + ww / 2 - 1.5, wy, 3, wh); c.fillRect(wx, wy + wh / 2 - 1.5, ww, 3);
+    if (has('kruzhevo')) {
+      c.fillStyle = '#fbf8ef'; c.fillRect(wx - 6, wy - 6, ww + 12, 10);
+      for (var k = 0; k < 7; k++) { var lx = wx - 6 + (k + 0.5) * (ww + 12) / 7; c.beginPath(); c.moveTo(lx - (ww + 12) / 14, wy + 4); c.lineTo(lx, wy + 16); c.lineTo(lx + (ww + 12) / 14, wy + 4); c.fill(); }
+      c.fillStyle = 'rgba(180,170,150,.6)'; for (k = 0; k < 7; k++) { c.beginPath(); c.arc(wx - 6 + (k + 0.5) * (ww + 12) / 7, wy + 8, 1.5, 0, Math.PI * 2); c.fill(); }
+    }
+    /* занавеска у полатей: набойка или пестрядь */
+    if (has('nabojka') || has('pestryad')) {
+      var px = W * 0.38, pw = W * 0.16, ph = fy * 0.78;
+      if (has('nabojka')) {
+        c.fillStyle = '#2e4a8c'; c.fillRect(px, 0, pw, ph);
+        c.fillStyle = '#f4efe4'; for (var yy = 8; yy < ph - 4; yy += 14) for (var xx = px + 6 + (yy % 28 ? 7 : 0); xx < px + pw - 4; xx += 14) { c.beginPath(); c.arc(xx, yy, 2.4, 0, Math.PI * 2); c.fill(); }
+      } else {
+        c.fillStyle = '#efe9dc'; c.fillRect(px, 0, pw, ph);
+        c.fillStyle = 'rgba(168,35,29,.55)'; for (yy = 0; yy < ph; yy += 12) c.fillRect(px, yy, pw, 5);
+        for (xx = px; xx < px + pw; xx += 12) c.fillRect(xx, 0, 5, ph);
+      }
+      c.fillStyle = C2.wood; c.fillRect(px - 6, 0, pw + 12, 5);
+    }
+    /* божница с лампадкой и рушником */
+    var bx = cx + 10, by = H * 0.2;
+    c.fillStyle = '#8a6a46'; c.beginPath(); c.moveTo(cx - 40, by); c.lineTo(cx + 40, by); c.lineTo(cx, by + 16); c.closePath(); c.fill();
+    c.fillStyle = '#c9a24a'; c.fillRect(cx - 14, by - 30, 28, 30); c.fillStyle = '#6b4a30'; c.fillRect(cx - 10, by - 26, 20, 22);
+    c.fillStyle = '#c94a3a'; c.beginPath(); c.arc(cx, by + 24, 4, 0, Math.PI * 2); c.fill();
+    var gl = c.createRadialGradient(cx, by + 24, 1, cx, by + 24, 22); gl.addColorStop(0, 'rgba(255,200,110,.5)'); gl.addColorStop(1, 'rgba(255,200,110,0)'); c.fillStyle = gl; c.fillRect(cx - 22, by + 2, 44, 44);
+    if (has('rushnik')) {
+      c.fillStyle = '#f2ecdf';
+      c.beginPath(); c.moveTo(cx - 44, by - 4); c.quadraticCurveTo(cx, by + 14, cx + 44, by - 4); c.lineTo(cx + 44, by + 66); c.lineTo(cx + 30, by + 66); c.lineTo(cx + 30, by + 8); c.quadraticCurveTo(cx, by + 22, cx - 30, by + 8); c.lineTo(cx - 30, by + 66); c.lineTo(cx - 44, by + 66); c.closePath(); c.fill();
+      c.fillStyle = '#a8231d'; [[cx - 44, cx - 30], [cx + 30, cx + 44]].forEach(function (e) { c.fillRect(e[0], by + 44, 14, 3); c.fillRect(e[0], by + 52, 14, 5); c.fillRect(e[0], by + 61, 14, 3); });
+    }
+    /* стол со скатертью */
+    var tx = cx - 6, ty = fy - 10, tw = W * 0.34;
+    c.fillStyle = '#6b4a30'; c.fillRect(tx - tw / 2 + 8, ty, 8, H - ty - 4); c.fillRect(tx + tw / 2 - 16, ty, 8, H - ty - 4);
+    if (has('skatert')) {
+      c.fillStyle = '#f2ecdf'; c.fillRect(tx - tw / 2, ty - 14, tw, 30);
+      c.fillStyle = '#a8231d'; for (k = 0; k < 9; k++) { var sx = tx - tw / 2 + 8 + k * (tw - 16) / 8; c.beginPath(); c.moveTo(sx, ty + 4); c.lineTo(sx + 4, ty + 8); c.lineTo(sx, ty + 12); c.lineTo(sx - 4, ty + 8); c.fill(); }
+    } else { c.fillStyle = '#8a6a46'; c.fillRect(tx - tw / 2, ty - 8, tw, 10); }
+    /* лавка с рубахой */
+    c.fillStyle = '#8a6a46'; c.fillRect(0, fy - 6, W * 0.34, 10); c.fillRect(W * 0.03, fy + 4, 6, H - fy - 6); c.fillRect(W * 0.28, fy + 4, 6, H - fy - 6);
+    if (has('rubaha')) {
+      var rx = W * 0.08, rw2 = W * 0.18;
+      c.fillStyle = '#f4efe4'; c.fillRect(rx, fy - 22, rw2, 16);
+      c.fillStyle = '#a8231d'; c.fillRect(rx, fy - 22, rw2, 3); for (k = 0; k < 5; k++) { c.fillRect(rx + 4 + k * rw2 / 5, fy - 15, 4, 4); }
+    }
+    /* сундук с белёным полотном */
+    var chx = W * 0.82, chw = W * 0.16;
+    c.fillStyle = '#6b4a30'; c.fillRect(chx, fy - 4, chw, H - fy - 2); c.fillStyle = '#a8231d'; c.fillRect(chx, fy + 4, chw, 3);
+    c.fillStyle = '#c9a24a'; c.fillRect(chx + chw / 2 - 5, fy + 10, 10, 10);
+    if (has('beleno')) { c.fillStyle = '#fbf8ef'; c.fillRect(chx + 4, fy - 16, chw - 8, 6); c.fillRect(chx + 6, fy - 10, chw - 12, 6); }
+    if (has('polotno') || has('holst')) { c.fillStyle = '#d9cfb8'; c.fillRect(W * 0.38, fy - 4, W * 0.1, 8); c.fillStyle = '#c6b892'; c.fillRect(W * 0.39, fy - 10, W * 0.08, 6); }
+  }
+  var C2 = { wood: '#4a3526' };
   function homesteadView() {
     var S = G.S, st = S.stats;
     var steps = G.CHAPTERS.map(function (x) { return '<li class="past">' + esc(x.title) + '</li>'; }).join('');
@@ -715,7 +1010,7 @@
       '<li>' + I('yarn') + '<span class="nm">Напрядено мотков</span><span class="n">' + st.spun + '</span><span></span></li>' +
       '<li>' + I('scroll') + '<span class="nm">Выполнено заказов</span><span class="n">' + st.orders + '</span><span></span></li>' +
       '<li>' + I('book') + '<span class="nm">Записей в летописи</span><span class="n">' + G.BOOK.filter(function (b) { return S.book[b.id]; }).length + ' / ' + G.BOOK.length + '</span><span></span></li>' +
-      '</ul><p class="muted">Хочешь пройти путь заново — «Начать заново» в меню.</p>';
+      '</ul><p class="muted">Хочешь пройти путь заново — «Начать заново» в меню.</p>' + cornerView();
   }
   function chestSvg(p) {
     var lid = p >= 1 ? -18 : 0;
@@ -763,6 +1058,20 @@
       var p = G.PATTERNS.concat(S.custom).filter(function (x) { return x.id === cv.dataset.pid; })[0];
       if (p) drawPattern(cv, p.motif, sample, sample, 14, 30);
     });
+    document.querySelectorAll('canvas.bthumb').forEach(function (cv) {
+      var b = G.BOARDS.filter(function (x) { return x.id === cv.dataset.bid; })[0];
+      if (!b) return;
+      var r = cv.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2), W = Math.max(60, Math.round(r.width)), H = Math.max(30, Math.round(r.height));
+      cv.width = W * dpr; cv.height = H * dpr;
+      var c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0);
+      c.fillStyle = '#2e4a8c'; c.fillRect(0, 0, W, H);
+      var cs = Math.min(W / 3, H) / 8;
+      for (var i = 0; i < 3; i++) {
+        var ox = W / 6 + i * W / 3 - cs * 3.5, oy = H / 2 - cs * 3.5;
+        c.fillStyle = '#f4efe4';
+        b.rows.forEach(function (row, rr) { for (var k = 0; k < 7; k++) if (row[k] === 'x') c.fillRect(ox + k * cs, oy + rr * cs, cs + 0.5, cs + 0.5); });
+      }
+    });
     var ep = document.getElementById('edprev');
     if (ep) drawPattern(ep, ED.motif, 'krasnaya', 'krasnaya', 18, 30);
   }
@@ -779,18 +1088,24 @@
 
   function fairView() {
     var S = G.S;
-    var html = '<div class="fair-head"><h1 class="vt">Ярмарка</h1><button class="btn ghost" data-go="yard">Домой</button></div><p class="lead">Цена зависит от качества товара.</p><section class="grp"><h2>Продать</h2><ul class="trade">';
+    var m = S.market || {}, mc = m.merchant, hol = G.holiday();
+    var news = { bad: 'В округе неурожай льна — сырьё и пряжа дороги.', good: 'Лён в округе уродился — сырьё дёшево.', avg: 'Урожай льна в округе средний.' }[m.crop || 'avg'];
+    var html = '<div class="fair-head"><h1 class="vt">Ярмарка</h1><button class="btn ghost" data-go="yard">Домой</button></div><p class="lead">Цена зависит от качества товара и от того, что нынче в ходу.</p>' +
+      '<div class="news"><p>' + esc(news) + '</p>' + (mc ? '<p><b>' + esc(mc.who) + '</b> ' + esc(mc.text) + ': за ' + esc(G.MARKET[mc.g].name) + ' платит в ' + String(mc.k).replace('.', ',') + ' раза больше.</p>' : '') +
+      (hol && hol.id === 'maslenitsa' ? '<p><b>Масленичная ярмарка:</b> ткани и рукоделье в цене.</p>' : '') + '</div>' +
+      '<section class="grp"><h2>Продать</h2><ul class="trade">';
+    G.unlock('rynok');
     var any = false;
     G.RES_ORDER.forEach(function (k) {
       var r = S.res[k]; if (!r.n) return; any = true;
-      var p = G.priceOf(k);
-      html += '<li>' + G.resIcon(k) + '<span class="nm">' + G.RES[k].name + ' <i>' + r.n + ' шт., ' + G.qualityWord(r.q) + '</i></span><span class="pr">' + p + ' коп.</span>' +
+      var p = G.priceOf(k), mu = G.mult(k), tr = mu > 1.07 ? '<b class="up">↑</b>' : mu < 0.93 ? '<b class="dn">↓</b>' : '';
+      html += '<li>' + G.resIcon(k) + '<span class="nm">' + G.RES[k].name + ' <i>' + r.n + ' шт., ' + G.qualityWord(r.q) + '</i></span><span class="pr">' + tr + p + ' коп.</span>' +
         '<button class="btn small" data-sell="' + k + '">Продать</button>' + (r.n > 1 ? '<button class="btn small ghost" data-sellall="' + k + '">Все</button>' : '') + '</li>';
     });
     if (!any) html += '<li class="empty-note">Продать пока нечего.</li>';
     html += '</ul></section><section class="grp"><h2>Купить</h2><ul class="trade">';
     ['semya', 'krasnaya', 'marena', 'indigo', 'kvastsy'].forEach(function (k) {
-      var p = G.RES[k].buy;
+      var p = G.buyPrice(k);
       html += '<li>' + G.resIcon(k) + '<span class="nm">' + G.RES[k].name + ' <i>' + ({ semya: '1 мера', krasnaya: '1 моток, покупной кумач', marena: '1 фунт, красная краска', indigo: '1 плитка, синяя краска', kvastsy: '1 фунт, протрава' }[k]) + '</i></span><span class="pr">' + p + ' коп.</span><button class="btn small" data-buy="' + k + '"' + (S.coins >= p ? '' : ' disabled') + '>Купить</button></li>';
     });
     html += '</ul></section>';
@@ -799,6 +1114,14 @@
       html += '<section class="grp"><h2>Образцы узоров</h2><p class="muted">Мастерицы из других сёл продают образцы — заправка ляжет в твой узорник.</p><div class="pgrid">';
       locked.forEach(function (p) {
         html += '<div class="pcard"><canvas class="thumb" data-pid="' + p.id + '"></canvas><b>' + esc(p.name) + '</b><button class="btn small" data-pbuy="' + p.id + '"' + (S.coins >= p.price ? '' : ' disabled') + '>' + p.price + ' коп.</button></div>';
+      });
+      html += '</div></section>';
+    }
+    var nb = G.BOARDS.filter(function (b) { return !S.boards[b.id]; });
+    if (nb.length) {
+      html += '<section class="grp"><h2>Набивные доски</h2><p class="muted">Резные доски для синей набойки. Одной доски хватает на всю жизнь.</p><div class="pgrid">';
+      nb.forEach(function (b) {
+        html += '<div class="pcard"><canvas class="thumb bthumb" data-bid="' + b.id + '"></canvas><b>' + esc(b.name) + '</b><button class="btn small" data-bbuy="' + b.id + '"' + (S.coins >= b.price ? '' : ' disabled') + '>' + b.price + ' коп.</button></div>';
       });
       html += '</div></section>';
     }
@@ -820,6 +1143,7 @@
     v.innerHTML = html;
     if (view === 'yard') { var cv = $('scene'); if (cv) G.drawScene(cv); }
     if (view === 'patterns' || view === 'fair') drawThumbs();
+    if (view === 'chest') { var iz = $('izba'); if (iz) drawIzba(iz); }
     v.dataset.view = view;
   }
   G.render = render;
@@ -846,6 +1170,20 @@
       if (d.wcol) { if (WS.c2 === WS.c1) WS.c2 = d.wcol; WS.c1 = d.wcol; }
       if (d.wcol2) WS.c2 = d.wcol2;
       updateSetup(); return;
+    }
+    if (d.pkind || d.pc1 || d.pc2 || d.pw) {
+      if (!PS) return;
+      if (d.pkind) PS.kind = d.pkind;
+      if (d.pc1) PS.c1 = d.pc1;
+      if (d.pc2) PS.c2 = d.pc2;
+      if (d.pw) PS.w = +d.pw;
+      updatePestr(); return;
+    }
+    if (d.grunya) { grunyaPick(); return; }
+    if (d.bbuy) {
+      var bd = G.BOARDS.filter(function (x) { return x.id === d.bbuy; })[0];
+      if (bd && S.coins >= bd.price) { S.coins -= bd.price; S.boards[bd.id] = true; S.tools.doska = true; G.sfx('coin'); G.toast('Доска «' + bd.name + '» куплена'); G.save(); render(); }
+      return;
     }
     if (d.emot || d.ecol || d.ecol2 || d.ecloth) {
       if (!ES) return;
@@ -877,7 +1215,7 @@
       G.save(); render(); return;
     }
     if (d.buy) {
-      var bp = G.RES[d.buy].buy;
+      var bp = G.buyPrice(d.buy);
       if (S.coins >= bp) { S.coins -= bp; G.add(d.buy, 1, d.buy === 'semya' ? 0.75 : 0.8); if (d.buy === 'krasnaya') G.unlock('kumach'); G.sfx('coin'); G.save(); render(); }
       return;
     }
@@ -888,6 +1226,7 @@
       if (d.tool === 'zemlya') { S.field.strips++; S.landBought++; }
       else S.tools[d.tool] = true;
       if (d.tool === 'samopryalka') G.unlock('samopryalka');
+      if (d.tool === 'valik') G.unlock('kruzhevo');
       G.sfx('coin'); G.toast('Куплено: ' + t.name.toLowerCase());
       G.save(); render(); return;
     }
@@ -928,9 +1267,12 @@
     if (ch.id === 'pridanoe') S.finished = true;
     if (ch.id === 'uchenitsa') G.unlock('uchenie');
     S.chapter++; S.goal = {};
+    var newHelper = S.chapter >= 3 && !S.grunya;
+    if (newHelper) S.grunya = G.newGrunya();
     G.save(); render();
     var next = chapter();
-    var html = '<h2>Глава пройдена: ' + esc(ch.title) + '</h2><p>' + esc(ch.done) + '</p>' + (got.length ? '<p><b>Получено:</b> ' + esc(got.join(', ')) + '.</p>' : '');
+    var html = '<h2>Глава пройдена: ' + esc(ch.title) + '</h2><p>' + esc(ch.done) + '</p>' + (got.length ? '<p><b>Получено:</b> ' + esc(got.join(', ')) + '.</p>' : '') +
+      (newHelper ? '<p><b>Соседская девочка Груня</b> теперь приходит помогать. Во дворе появилась её карточка: давай ей простую работу — она делает её сама, не тратя твоих дней.</p>' : '');
     if (!next) {
       html += '<p>Это был весь путь — от первой горсти семени до ученицы, которой ты передала ремесло. За ' + S.year + ' ' + G.plural(S.year, 'год', 'года', 'лет') + ' соткано кусков: ' + S.stats.woven + ', напрядено мотков: ' + S.stats.spun + ', выполнено заказов: ' + S.stats.orders + '.</p><p>Хозяйство остаётся твоим — можно играть дальше.</p>';
       G.modal(html, [{ label: 'Продолжить' }]);
@@ -971,7 +1313,7 @@
 
   /* ---------- Кнопка «Назад» Android и пауза ---------- */
   G.onBack = function () {
-    if (G.modalOpen()) { G.closeModal(); return true; }
+    if (G.modalOpen()) { G.closeModal(); helperReset(); return true; }
     if (G.MG.active()) { askAbort(); return true; }
     if (view !== 'yard') { go('yard'); return true; }
     return false;
@@ -987,7 +1329,7 @@
   G.boot = function () {
     var saved = G.load();
     if (saved) G.S = saved;
-    else { G.S = G.newState(); G.initYearOrders(); G.save(); }
+    else { G.S = G.newState(); G.initYearOrders(); G.rollYearMarket(); G.rollSeasonMarket(); G.save(); }
     document.body.addEventListener('click', onClick);
     $('menu').addEventListener('click', menu);
     $('mg-close').addEventListener('click', askAbort);

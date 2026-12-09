@@ -44,15 +44,16 @@
       year: 1, season: 0, day: 1,
       coins: 40,
       res: res,
-      field: { strips: 2, sown: 0, sowQ: 0, weedQ: 0, weeded: false, growth: -1, pulled: false, lost: false },
+      field: { strips: 2, sown: 0, sowQ: 0, weedQ: 0, weeded: false, growth: -1, pulled: false, lost: false, seedQ: 0.7 },
       stlan: null,
-      tools: { greben: false, samopryalka: false, krosna4: false },
+      tools: { greben: false, samopryalka: false, krosna4: false, valik: false, doska: false },
       landBought: 0,
       orders: [],
       orderSeq: 1,
       chest: { beleno: 0, rushnik: 0, holst: 0 },
       chapter: 0, goal: {}, seenChapter: 0,
       patterns: { romb: true, elka: true }, custom: [], album: {}, seedHarvest: 0, stitched: {},
+      boards: {}, museum: {}, market: null, grunya: null,
       book: { len: true },
       played: {},
       weather: 'dew',
@@ -80,12 +81,84 @@
     var base = G.newState();
     Object.keys(base).forEach(function (k) { if (s[k] === undefined) s[k] = base[k]; });
     G.RES_ORDER.forEach(function (k) { if (!s.res[k]) s.res[k] = { n: 0, q: 0.6 }; });
+    Object.keys(base.tools).forEach(function (k) { if (s.tools[k] === undefined) s.tools[k] = false; });
+    if (s.field.seedQ === undefined) s.field.seedQ = 0.7;
+    if (s.chapter >= 3 && !s.grunya) s.grunya = G.newGrunya();
+    if (!s.market) { var keep = G.S; G.S = s; G.rollYearMarket(); G.rollSeasonMarket(); G.S = keep; }
     return s;
   };
   G.resetSave = function () {
     try { localStorage.removeItem(SAVE_KEY); } catch (e) { }
     G.S = G.newState();
     G.initYearOrders();
+    G.rollYearMarket(); G.rollSeasonMarket();
+  };
+  G.newGrunya = function () { return { skill: 0.4, busy: 0, done: 0 }; };
+
+  /* ---------- Календарь ---------- */
+  G.dayIndex = function () {
+    var S = G.S, n = (S.year - 1) * 37;
+    for (var i = 0; i < S.season; i++) n += G.SEASONS[i].days;
+    return n + S.day - 1;
+  };
+  G.weekday = function () { return G.dayIndex() % 7; };
+  G.isFriday = function () { return G.weekday() === 4; };
+  G.holiday = function () {
+    var S = G.S;
+    return G.CALENDAR.filter(function (h) { return h.s === S.season && h.d === S.day; })[0] || null;
+  };
+  /* рукоделье, которое в праздник откладывают */
+  G.craftBlock = function () {
+    var h = G.holiday();
+    return h && h.block ? 'Сегодня ' + h.name + ' — прясть, ткать и шить не полагается.' : null;
+  };
+  G.posidelki = function () {
+    var S = G.S;
+    return (S.season === 2 && S.day >= 9) || (S.season === 3 && S.day < 12);
+  };
+
+  /* ---------- Рынок ---------- */
+  var GROUP_OF = null;
+  G.marketGroup = function (k) {
+    if (!GROUP_OF) { GROUP_OF = {}; Object.keys(G.MARKET).forEach(function (g) { G.MARKET[g].items.forEach(function (it) { GROUP_OF[it] = g; }); }); }
+    return GROUP_OF[k] || 'prochee';
+  };
+  G.rollYearMarket = function () {
+    var S = G.S, r = Math.random();
+    var crop = r < 0.25 ? 'bad' : r < 0.75 ? 'avg' : 'good';
+    S.market = S.market || {};
+    S.market.crop = crop;
+  };
+  G.rollSeasonMarket = function () {
+    var S = G.S, m = S.market, crop = m.crop || 'avg', mult = {};
+    Object.keys(G.MARKET).forEach(function (g) {
+      var base = 1;
+      if (g === 'syr') base = crop === 'bad' ? 1.35 : crop === 'good' ? 0.8 : 1;
+      if (g === 'pryazha') base = crop === 'bad' ? 1.15 : crop === 'good' ? 0.92 : 1;
+      mult[g] = Math.round(base * G.rand(0.88, 1.14) * 100) / 100;
+    });
+    var mc = G.pick(G.MERCHANTS);
+    m.mult = mult;
+    m.merchant = { g: mc.g, who: mc.who, text: mc.text, k: Math.round(G.rand(1.3, 1.5) * 100) / 100 };
+  };
+  G.mult = function (k) {
+    var S = G.S, m = S.market, g = G.marketGroup(k), v = (m && m.mult && m.mult[g]) || 1;
+    if (m && m.merchant && m.merchant.g === g) v *= m.merchant.k;
+    var h = G.holiday();
+    if (h && h.id === 'maslenitsa' && (g === 'tkan' || g === 'izdelia')) v *= 1.15;
+    return v;
+  };
+  /* без купца — чтобы показать покупную цену */
+  G.buyPrice = function (k) {
+    var m = G.S.market, g = G.marketGroup(k), v = (m && m.mult && m.mult[g]) || 1;
+    return Math.max(1, Math.round(G.RES[k].buy * v));
+  };
+
+  /* ---------- Красный угол: лучшие вещи ---------- */
+  G.recordItem = function (k, q, note) {
+    var S = G.S, m = S.museum[k] || (S.museum[k] = { n: 0, best: 0 });
+    m.n++;
+    if (q >= m.best) { m.best = q; m.year = S.year; m.season = S.season; m.note = note || ''; }
   };
 
   /* ---------- Ресурсы ---------- */
@@ -106,7 +179,7 @@
   };
   G.priceOf = function (k) {
     var r = G.RES[k];
-    return Math.max(1, Math.round(r.sell * (0.5 + G.S.res[k].q)));
+    return Math.max(1, Math.round(r.sell * (0.5 + G.S.res[k].q) * G.mult(k)));
   };
   G.unlock = function (id) {
     if (!G.S.book[id]) {
@@ -149,6 +222,9 @@
         S.stlan.prog += G.WEATHER[S.weather].rate * G.rand(0.8, 1.2);
         S.stlan.days++;
       }
+      /* печь топят каждый день, а с осени — жарче: копится зола */
+      if (S.season >= 2 || S.day % 2 === 0) { if (S.res.zola.n < 20) G.add('zola', 1, 0.7); }
+      if (S.grunya && S.grunya.busy > 0) S.grunya.busy--;
       S.day++;
       if (S.day > G.SEASONS[S.season].days) {
         S.day = 1;
@@ -161,6 +237,11 @@
         events.push(G.newSeason());
       }
       G.rollWeather();
+      var hol = G.holiday();
+      if (hol) {
+        events.push({ title: hol.name, text: [hol.text] });
+        G.unlock('kalendar'); if (hol.id === 'pokrov') G.unlock('posidelki');
+      }
     }
     G.save();
     return events.filter(Boolean);
@@ -178,7 +259,6 @@
     if (S.season === 3 && S.stlan) {
       msg.push('Треста осталась на стлище под снегом. Её ещё можно поднять, но вылежка почти встала.');
     }
-    if (S.season === 3) G.unlock('posidelki');
     /* просроченные заказы */
     var keep = [];
     S.orders.forEach(function (o) {
@@ -189,6 +269,9 @@
     });
     S.orders = keep;
     G.genOrders(S.season === 3 ? 2 : 1);
+    G.rollSeasonMarket();
+    var mc = S.market.merchant;
+    msg.push('На ярмарку приехал ' + mc.who.charAt(0).toLowerCase() + mc.who.slice(1) + ' — ' + mc.text + '.');
     return { title: s.name, text: msg };
   };
 
@@ -196,7 +279,9 @@
     var S = G.S;
     S.field.sown = 0; S.field.growth = -1; S.field.pulled = false; S.field.lost = false;
     S.field.weeded = false; S.field.sowQ = 0; S.field.weedQ = 0;
-    return null;
+    G.rollYearMarket();
+    var w = { bad: 'Худые вести: в округе неурожай льна. Сырьё и пряжа в этом году будут дороги.', good: 'В округе лён уродился — волокна и семени много, цены на сырьё упадут.', avg: '' }[S.market.crop];
+    return w ? { title: 'Год ' + S.year, text: [w] } : null;
   };
 
   /* ---------- Заказы ---------- */
@@ -341,6 +426,13 @@
     pattern: '<path d="M12 3l9 9-9 9-9-9z"/><path d="M12 8l4 4-4 4-4-4z"/>',
     pot: '<path d="M4 9h16v4a8 6 0 01-16 0z"/><path d="M3 9h18M8 21l1-2M16 21l-1-2M9 6c0-2 2-2 2-4M13 6c0-2 2-2 2-4"/>',
     skatert: '<path d="M3 8h18l-2 11H5z"/><path d="M3 8l2-3h14l2 3"/><path d="M8 12l2 2-2 2M12 12l2 2-2 2M16 12l2 2-2 2" stroke="#a8231d"/>',
+    ash: '<path d="M5 19h14l-2-6H7z"/><path d="M9 13c0-2 1-3 0-5M13 13c0-2 1-3 0-5M16 13c0-1.5.6-2 0-3.5"/>',
+    rope: '<path d="M7 3c4 2 6 4 6 7s-4 4-4 7 2 4 6 4"/><path d="M11 3c4 2 6 4 6 7s-4 4-4 7 2 4 4 4"/><path d="M8 6l3 1M10 11l3 1M9 16l3 1"/>',
+    lace: '<path d="M3 8h18"/><path d="M3 8c1.5 5 4.5 5 6 0 1.5 5 4.5 5 6 0 1.5 5 4.5 5 6 0"/><circle cx="6" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="18" cy="12" r="1"/><path d="M6 15v3M12 15v4M18 15v3"/>',
+    stamp: '<rect x="4" y="12" width="16" height="7" rx="1"/><path d="M10 12V7h4v5M9 4h6v3H9z"/><path d="M7 15h2M11 15h2M15 15h2" stroke="#2e4a8c"/>',
+    pestr: '<rect x="4" y="4" width="16" height="16" rx="1"/><path d="M4 9h16M4 15h16M9 4v16M15 4v16" stroke="#a8231d"/>',
+    girl: '<circle cx="12" cy="7" r="3.2"/><path d="M8.8 7c-1 3-1 6 1 7M15 9l2 6"/><path d="M7 21l2-7h6l2 7z"/>',
+    tub: '<path d="M4 8h16l-2 12H6z"/><path d="M4 12h16M5 16h14"/><path d="M9 6c0-2 2-2 2-4M14 6c0-2 2-2 2-4"/>',
     shirt: '<path d="M9 3l-5 3 1.5 4L7 9.5V21h10V9.5l1.5.5L20 6l-5-3c-.5 1.5-1.7 2.3-3 2.3S9.5 4.5 9 3z"/><path d="M10 8l2 2 2-2M10 17l2-2 2 2" stroke="#a8231d"/>',
     needle: '<path d="M4 20L18 6"/><ellipse cx="19" cy="5" rx="1.6" ry="1" transform="rotate(-45 19 5)"/><path d="M19 5c3 3-2 6-6 9s-7 4-5 7" stroke="#a8231d"/>',
     towel: '<rect x="6" y="3" width="12" height="18" rx="1"/><path d="M6 15h12M6 19h12" /><path d="M12 15.5l1.5 1.5-1.5 1.5-1.5-1.5z" fill="#a8231d" stroke="#a8231d"/>',

@@ -223,3 +223,12 @@ canvas.probe { width: 100%; height: auto; display: block; border-radius: 8px; ma
 #edname:focus-visible { outline: 3px solid var(--flax); }
 @media (max-width: 380px) { .drow { grid-template-columns: 18px repeat(4, 30px); } .cell { width: 30px; } }
 .wprev.eprev { height: 170px; }
+.izba { width: 100%; height: 230px; display: block; border-radius: 8px; margin-bottom: 10px; }
+.museum li .nm i { display: block; }
+.news { background: rgba(201, 162, 74, .14); border-left: 3px solid var(--madder); padding: 8px 12px; border-radius: 6px; margin: 0 0 14px; }
+.news p { margin: 4px 0; }
+.trade .pr .up { color: #2f7a2f; margin-right: 3px; }
+.trade .pr .dn { color: var(--madder); margin-right: 3px; }
+.qb.inline { display: inline-block; vertical-align: middle; width: 60px; margin-left: 6px; }
+.job.helper { border-left: 3px solid var(--flax); }
+#date .hol { color: #e8c25a; }
