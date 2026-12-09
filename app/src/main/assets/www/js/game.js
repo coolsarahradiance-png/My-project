@@ -382,10 +382,10 @@
       } },
     /* ---- Обработка ---- */
     { id: 'break', group: 'Обработка волокна', title: 'Мять', icon: 'myaty', cost: 1, game: true, quickable: true,
-      desc: function () { return 'Сломать одревесневший стебель на мялке. До 4 горстей тресты за день.'; },
+      desc: function () { return 'Сломать одревесневший стебель на мялке. До ' + (G.S.tools.myalka ? 6 : 4) + ' горстей тресты за день.'; },
       avail: function () { return G.cnt('tresta') ? null : 'Нет тресты.'; },
       run: function (job, fast) {
-        var n = Math.min(4, G.cnt('tresta'));
+        var n = Math.min(G.S.tools.myalka ? 6 : 4, G.cnt('tresta'));
         var apply = function (score) {
           var r = G.take('tresta', n), q = r.q * (0.75 + 0.25 * score);
           G.add('myaty', n, q); G.unlock('myalka');
@@ -395,10 +395,10 @@
         play(job, G.Break({ count: n }), '<p>Горсть тресты движется по мялке. Тёмные полосы — коленца, где стебель ещё цел.</p><p>Нажимай в любом месте экрана в тот миг, когда коленце под верхней челюстью (в светлой полосе). Сломанная часть становится мягкой и волнистой.</p>', apply);
       } },
     { id: 'scutch', group: 'Обработка волокна', title: 'Трепать', icon: 'fiber', cost: 1, game: true,
-      desc: function () { return 'Выбить трепалом остатки костры. До 4 горстей за день.'; },
+      desc: function () { return 'Выбить трепалом остатки костры. До ' + (G.S.tools.trepalo ? 6 : 4) + ' горстей за день.'; },
       avail: function () { return G.cnt('myaty') ? null : 'Нет мятого льна.'; },
       run: function (job, fast) {
-        var n = Math.min(4, G.cnt('myaty'));
+        var n = Math.min(G.S.tools.trepalo ? 6 : 4, G.cnt('myaty'));
         var apply = function (score) {
           var r = G.take('myaty', n), q = G.clamp(r.q * (0.78 + 0.25 * score), 0.05, 1);
           G.add('trepany', n, q); G.unlock('trepalo');
@@ -426,12 +426,12 @@
       } },
     /* ---- Изба ---- */
     { id: 'spin', group: 'Изба', title: 'Прясть', icon: 'yarn', cost: 1, game: true,
-      desc: function (S) { return 'Из кудели — тонкая пряжа, из очёса — толстая. За день ' + (S.tools.samopryalka ? 'три мотка (самопрялка)' : 'два мотка') + (G.posidelki() ? ' и ещё один на посиделках' : '') + '.' + (G.isFriday() ? ' Сегодня пятница: Параскева не велит прясть — пряжа выйдет хуже.' : ''); },
+      desc: function (S) { return 'Из кудели — тонкая пряжа, из очёса — толстая. За день ' + (S.tools.samopryalka ? 'три мотка (самопрялка)' : 'два мотка') + (S.tools.motovilo ? ', с мотовилом — ещё один' : '') + (G.posidelki() ? ' и ещё один на посиделках' : '') + '.' + (G.isFriday() ? ' Сегодня пятница: Параскева не велит прясть — пряжа выйдет хуже.' : ''); },
       avail: function () { return (G.cnt('kudel') || G.cnt('ochyos')) ? null : 'Нет ни кудели, ни очёса.'; },
       run: function (job, fast) {
         var go = function (mat) {
           var S = G.S, wheel = S.tools.samopryalka, pos = G.posidelki(), fri = G.isFriday();
-          var out = Math.min(G.cnt(mat), (wheel ? 3 : 2) + (pos ? 1 : 0)), prod = mat === 'kudel' ? 'tonkaya' : 'tolstaya';
+          var out = Math.min(G.cnt(mat), (wheel ? 3 : 2) + (pos ? 1 : 0) + (S.tools.motovilo ? 1 : 0)), prod = mat === 'kudel' ? 'tonkaya' : 'tolstaya';
           var apply = function (score) {
             var r = G.take(mat, out), q = (r.q * (0.55 + 0.45 * score) + (mat === 'kudel' ? 0.05 : 0)) * (fri ? 0.9 : 1);
             G.add(prod, out, q);
@@ -474,7 +474,7 @@
               S.album[key] = (S.album[key] || 0) + 1;
               G.unlock('zapravka');
             }
-            var q = G.clamp((qs / ns) * (0.6 + 0.4 * score) + bonus, 0.05, 1);
+            var q = G.clamp((qs / ns) * (0.6 + 0.4 * score) + bonus + (G.S.tools.berdo ? 0.05 : 0), 0.05, 1);
             G.add(type, 1, q);
             G.recordItem(type, q, stripe ? (setup.kind === 'kletka' ? 'в клетку' : 'в полоску') + ', ' + G.RES[setup.c1].name.toLowerCase().replace(' нить', '') + (setup.c2 === 'white' ? ' с белым' : setup.c2 !== setup.c1 ? ' и ' + G.RES[setup.c2].name.toLowerCase().replace(' нить', '') : '')
               : setup ? 'узор «' + patName(setup.pat) + '»' : '');
@@ -514,7 +514,7 @@
           var n = Math.min(3, G.cnt(base)), mord = G.cnt('kvastsy') > 0;
           var apply = function (score) {
             G.take(dk, 1); if (mord) G.take('kvastsy', 1);
-            var r = G.take(base, n), q = G.clamp(r.q * (0.6 + 0.4 * score) * (mord ? 1 : 0.85) + 0.04, 0.05, 1);
+            var r = G.take(base, n), q = G.clamp(r.q * (0.6 + 0.4 * score) * (mord ? 1 : 0.85) + 0.04 + (G.S.tools.kotel ? 0.05 : 0), 0.05, 1);
             G.add(out, n, q);
             G.unlock('kraski'); if (mord) G.unlock('protrava'); if (over) G.unlock('smeshenie');
             return { title: over ? 'Пряжа перекрашена' : 'Пряжа окрашена', html: meter(score) + '<ul class="out">' + resLine(base, -n) + resLine(dk, -1) + (mord ? resLine('kvastsy', -1) : '') + resLine(out, n, q) + '</ul>' +
@@ -720,7 +720,7 @@
     { id: 'midwife', group: 'Дорога', title: 'Сходить к повитухе', icon: 'baby', cost: 1,
       desc: function () {
         var F = G.S.family;
-        return 'Бабка-повитуха скажет, тяжёлая ли ты и когда понесёшь, даст оберег на сына или на дочь и научит, как кормить. За совет — 3 копейки.' +
+        return 'Бабка-повитуха скажет, тяжёлая ли ты и когда понесёшь, даст оберег на сына или на дочь, научит, как кормить, а за большие деньги (300–500 копеек) заговорит на скорое чадородие — понесёшь в ближайшие 10 дней. За совет — 3 копейки.' +
           (F.sexWish ? ' Оберег на ' + (F.sexWish === 'm' ? 'сына' : 'дочь') + ' при тебе.' : '') + (F.shortNurse ? ' Кормишь недолго — пауза после родов 10 дней.' : '');
       },
       avail: function (S) {
@@ -748,6 +748,8 @@
       extra: function () { return { label: 'Три дня', fn: function () { var t = G.restFamily(); if (t) G.toast(t); afterWork(3); } }; },
       run: function () { var t = G.restFamily(); if (t) G.toast(t); afterWork(1); } }
   ];
+  /* с лошадью ярмарка не отнимает дня */
+  JOBS.forEach(function (j) { if (j.id === 'fair') Object.defineProperty(j, 'cost', { get: function () { return G.S && G.S.tools.loshad ? 0 : 1; } }); });
   /* в праздники рукоделье откладывают */
   JOBS.forEach(function (j) {
     if (['spin', 'weave', 'embroider', 'lace'].indexOf(j.id) < 0) return;
@@ -933,6 +935,16 @@
       if (F.sexWish !== 'm') btns.push({ label: 'Оберег на сына', cls: 'ghost', fn: function () { G.setSexWish('m'); again('Повитуха дала топорик-оберег: положи мужу под подушку. Следующим будет сын — 7 шансов из 10.'); } });
       if (F.sexWish !== 'f') btns.push({ label: 'Оберег на дочь', cls: 'ghost', fn: function () { G.setSexWish('f'); again('Повитуха дала веретёнце-оберег: держи у изголовья. Следующей будет дочь — 7 шансов из 10.'); } });
     }
+    if (G.fertile() && !F.preg) {
+      var hp = G.hastePrice();
+      if (F.nextFixed) html += '<p class="muted"><b>Заговор на скорое чадородие уже сделан — понесёшь в ближайшие дни.</b></p>';
+      else btns.push({ label: 'Заговор на скорое чадородие — ' + hp + ' коп.', cls: 'ghost', fn: function () {
+        if (S.coins < hp) { again('На заговор нужно ' + hp + ' копеек, а у тебя ' + S.coins + '.'); return; }
+        var n = G.haste();
+        talk = ['Повитуха напарила тебя в бане с травами, пошептала над водой и опоясала красной ниткой.'];
+        again('Понесёшь в ближайшие 10 дней — по приметам через ' + G.days(n) + '. Ушло ' + hp + ' копеек.');
+      } });
+    }
     btns.push(F.shortNurse
       ? { label: 'Кормить как положено', cls: 'ghost', fn: function () { G.setShortNurse(false); again('Будешь кормить грудью как положено: после родов 30 дней без беременности.'); } }
       : { label: 'Кормить недолго', cls: 'ghost', fn: function () { G.setShortNurse(true); again('Повитуха научила отлучать дитя рано, на рожок с жёваным хлебом: после родов снова сможешь понести через 10 дней.'); } });
@@ -1048,7 +1060,7 @@
       gr.on.forEach(function (o) {
         var j = o.j, ex = j.extra ? j.extra() : null;
         html += '<article class="job">' + '<div class="job-ic">' + I(j.icon) + '</div><div class="job-main"><h3>' + j.title + '</h3><p>' + esc(j.desc(S)) + '</p></div>' +
-          '<div class="job-act"><button class="btn" data-job="' + j.id + '">' + (j.free ? 'Открыть' : (j.game ? 'Взяться' : 'Сделать') + ' <small>' + G.days(j.cost) + '</small>') + '</button>' +
+          '<div class="job-act"><button class="btn" data-job="' + j.id + '">' + (j.free ? 'Открыть' : (j.game ? 'Взяться' : 'Сделать') + ' <small>' + (j.cost ? G.days(j.cost) : 'без траты дня') + '</small>') + '</button>' +
           (j.game && S.played[j.id] ? '<button class="btn ghost" data-quick="' + j.id + '">Без игры <small>' + Math.round(G.mastery(j.id).q * 100) + '%</small></button>' : '') +
           (ex ? '<button class="btn ghost" data-extra="' + j.id + '">' + ex.label + '</button>' : '') + '</div></article>';
       });
@@ -1337,13 +1349,16 @@
       });
       html += '</div></section>';
     }
-    html += '<section class="grp"><h2>Для хозяйства</h2>';
-    Object.keys(G.TOOLS).forEach(function (k) {
+    var toolCard = function (k) {
       var t = G.TOOLS[k], price = k === 'zemlya' ? t.price + 25 * S.landBought : t.price;
       var owned = k !== 'zemlya' && S.tools[k];
       html += '<article class="job tool"><div class="job-main"><h3>' + t.name + '</h3><p>' + esc(t.text) + '</p></div><div class="job-act">' +
         (owned ? '<span class="ok">есть</span>' : '<button class="btn" data-tool="' + k + '"' + (S.coins >= price ? '' : ' disabled') + '>' + price + ' коп.</button>') + '</div></article>';
-    });
+    };
+    html += '<section class="grp"><h2>Для хозяйства</h2>';
+    Object.keys(G.TOOLS).filter(function (k) { return !G.TOOLS[k].up; }).forEach(toolCard);
+    html += '</section><section class="grp"><h2>Улучшения</h2><p class="muted">Покупаются один раз и работают всегда.</p>';
+    Object.keys(G.TOOLS).filter(function (k) { return G.TOOLS[k].up; }).forEach(toolCard);
     html += '</section>';
     return html;
   }

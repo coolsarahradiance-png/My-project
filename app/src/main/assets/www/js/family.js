@@ -103,7 +103,7 @@
     var F = G.S.family, out = '';
     if (!F) return out;
     if (F.preg || F.post) F.strain = 0;
-    if (F.ail && Math.random() < 0.6) { out = 'Отлежалась — ' + G.AILS[F.ail.id].name.toLowerCase() + ' отступила.'; F.ail = null; }
+    if (F.ail && (G.S.tools.banya || Math.random() < 0.6)) { out = 'Отлежалась — ' + G.AILS[F.ail.id].name.toLowerCase() + ' отступила.'; F.ail = null; }
     return out;
   };
 
@@ -138,8 +138,9 @@
      Если шанс изменился (молитва, возраст), день выбирается заново — по статистике это то же, что бросать кубик каждый день. */
   G.rollNext = function () {
     var S = G.S, F = S.family;
-    if (!G.fertile()) { F.nextC = null; return false; }
+    if (!G.fertile()) { F.nextC = null; F.nextFixed = false; return false; }
     var p = G.dayChance();
+    if (F.nextFixed && F.nextC != null) return true; /* заговор повитухи: день уже назначен */
     if (F.nextC == null || F.nextCp !== p) {
       var from = Math.max(S.abs, G.lockUntil(), S.abs + F.post);
       F.nextC = from + Math.floor(Math.log(1 - Math.random()) / Math.log(1 - p));
@@ -175,6 +176,16 @@
       : 'Повитуха посчитала по луне и по приметам: «Понесёшь через ' + lo + '–' + hi + ' ' + G.plural(hi, 'день', 'дня', 'дней') + '».' + (G.blessMult() > 1 ? '' : ' Помолишься — будет скорее.'));
     if (age >= 45) out.push('«Годы уже не те — понести трудно, а доносить ещё труднее».');
     return out;
+  };
+  /* Заговор на скорое чадородие: травы, баня, заговор — понесёшь в ближайшие 10 дней, даже если ещё кормишь. */
+  G.hastePrice = function () { var a = G.heroAge(); return a < 30 ? 300 : a < 40 ? 400 : 500; };
+  G.haste = function () {
+    var S = G.S, F = S.family;
+    S.coins -= G.hastePrice();
+    if (F.lockUntil === undefined || F.lockUntil > S.abs) F.lockUntil = S.abs;
+    F.nextC = S.abs + Math.max(F.post, 1 + Math.floor(Math.random() * 10));
+    F.nextFixed = true;
+    return F.nextC - S.abs;
   };
   G.setSexWish = function (sex) { G.S.family.sexWish = sex; G.S.coins -= 5; G.unlock('povitukha'); };
   /* выбор кормления меняет предсказанный день, только если сейчас идёт пауза после родов */
@@ -237,7 +248,7 @@
     if (F.ail) { F.ail.left--; if (F.ail.left <= 0) F.ail = null; }
     if (F.preg && !F.ail) {
       var d = G.pregDay();
-      var ch = 0.07 + 0.05 * Math.min(3, F.strain) + (d < 12 ? 0.04 : 0);
+      var ch = (0.07 + 0.05 * Math.min(3, F.strain) + (d < 12 ? 0.04 : 0)) * (S.tools.banya ? 0.5 : 1);
       if (Math.random() < ch) {
         var pool = Object.keys(G.AILS).filter(function (id) { var A = G.AILS[id]; return d >= A.from && d < A.to; });
         if (pool.length) {
@@ -275,7 +286,7 @@
       if (F.preg && pd >= 36) {
         var hard = Math.random() < 0.15;
         var kid = newKid(F);
-        F.preg = null; F.ail = null; F.strain = 0; F.lastBirth = S.abs; F.post = hard ? 9 : 5; F.lockUntil = S.abs + G.nurseGap(); F.nextC = null;
+        F.preg = null; F.ail = null; F.strain = 0; F.lastBirth = S.abs; F.post = S.tools.banya ? (hard ? 5 : 3) : (hard ? 9 : 5); F.lockUntil = S.abs + G.nurseGap(); F.nextC = null;
         F.log.push({ y: S.year, t: 'Родил' + (kid.sex === 'f' ? 'ась дочь ' : 'ся сын ') + kid.name });
         G.unlock('deti');
         events.push({ title: kid.sex === 'f' ? 'Родилась дочь' : 'Родился сын', text: [
@@ -286,7 +297,7 @@
     } else if (G.rollNext() && S.abs >= F.nextC && S.abs >= G.lockUntil() && F.post === 0) {
       /* зачатие: день заранее «выпадает» с ежедневным шансом (см. rollNext) — так повитуха может его предсказать */
       var age = G.heroAge();
-      F.nextC = null;
+      F.nextC = null; F.nextFixed = false;
       {
         var hidden = Math.random() < 0.25; /* в 75% случаев замечает уже в первом триместре */
         F.preg = { start: S.abs, known: false, hidden: hidden, reveal: hidden ? rint(12, 14) : rint(5, 9) };
