@@ -221,6 +221,8 @@
     var events = [];
     for (var i = 0; i < n; i++) {
       var S = G.S;
+      /* помощники с постоянным делом берутся за него с утра */
+      if (G.onDayStart) G.onDayStart();
       /* рост льна */
       if (S.field.growth >= 0 && !S.field.pulled && !S.field.lost) {
         if (S.season <= 1 || (S.season === 2)) S.field.growth++;

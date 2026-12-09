@@ -80,11 +80,11 @@
   function afterWork(days) {
     var ev = G.passDays(days);
     render();
-    if (ev.length) showEvents(ev);
+    if (ev.length || STAND_LOG.length) showEvents(ev);
     else checkFinish();
   }
   function showEvents(ev) {
-    var html = ev.map(function (e) {
+    var html = standHtml() + ev.map(function (e) {
       return '<h2>' + esc(e.title) + '</h2>' + e.text.map(function (t) { return /^[А-ЯЁ][а-яё]+: «/.test(t) ? sayHtml(t) : '<p>' + esc(t) + '</p>'; }).join('');
     }).join('');
     var S = G.S;
@@ -131,7 +131,66 @@
   }
 
   /* ---------- Груня: работает сама, не тратя дней мастерицы ---------- */
-  var HELPER = false, WHO = null, HUSBAND = false;
+  var HELPER = false, WHO = null, HUSBAND = false, AUTO = null, STAND_LOG = [];
+  function jobById(id) { return JOBS.filter(function (j) { return j.id === id; })[0] || null; }
+  /* выбор в окне; когда помощник работает сам по постоянному делу — первый вариант */
+  function choose(html, btns) { if (AUTO) return btns[0].fn(); G.modal(html, btns); }
+  /* ---------- Постоянное дело помощника ---------- */
+  function standingHelpers() {
+    var S = G.S, keys = S.grunya ? ['grunya'] : [];
+    if (S.family) G.kidHome().forEach(function (k) { keys.push(String(k.id)); });
+    return keys.map(helperOf).filter(function (h) { return h && h.ref.standing; });
+  }
+  /* свободные помощники сами делают своё постоянное дело; результат — в STAND_LOG */
+  function runStanding() {
+    var out = [];
+    standingHelpers().forEach(function (h) {
+      var gr = h.ref, j = jobById(gr.standing);
+      if (!j || h.jobs.indexOf(j.id) < 0) { gr.standing = null; return; }
+      if (gr.busy > 0) return;
+      var why = j.avail(G.S);
+      if (why) { if (gr.idle !== why) { gr.idle = why; out.push({ h: h, j: j, idle: why }); } return; }
+      gr.idle = null;
+      AUTO = out; HELPER = true; WHO = h;
+      try { j.run(j, true); } catch (e) { gr.standing = null; out.push({ h: h, j: j, idle: 'не вышло — постоянное дело снято' }); }
+      HELPER = false; AUTO = null;
+    });
+    return out;
+  }
+  G.onDayStart = function () { STAND_LOG = STAND_LOG.concat(runStanding()); };
+  function standHtml() {
+    if (!STAND_LOG.length) return '';
+    var html = '<h2>Помощники</h2>' + STAND_LOG.map(function (x) {
+      var who = '<b>' + esc(x.h.name) + '</b> — ' + esc(x.j.title.toLowerCase());
+      if (x.idle) return '<p class="muted">' + who + ': ждёт. ' + esc(x.idle) + '</p>';
+      var ul = (x.r.html.match(/<ul class="out">[\s\S]*?<\/ul>/) || [''])[0];
+      return '<p>' + who + ': работа на ' + Math.round(x.score * 100) + '%' + (x.grew ? '. Руки становятся увереннее!' : '') + '</p>' + ul;
+    }).join('');
+    STAND_LOG = [];
+    return html;
+  }
+  /* окно выбора постоянного дела */
+  function standingPick(key) {
+    var S = G.S, h = helperOf(key);
+    if (!h) return;
+    var dat = G.dat(h.name), cur = h.ref.standing ? jobById(h.ref.standing) : null;
+    var list = h.jobs.map(jobById).filter(Boolean);
+    G.modal('<h2>Постоянное дело: ' + esc(h.name) + '</h2>' +
+      '<p>' + esc(h.name) + ' будет ' + (h.f ? 'сама' : 'сам') + ' браться за это дело каждый день, как только ' + 'освободится' + ' и найдётся из чего работать, — тебе не придётся поручать заново. Твоих дней это не тратит. Разовое дело можно дать и поверх.</p>' +
+      (cur ? '<p class="muted">Сейчас: <b>' + esc(cur.title.toLowerCase()) + '</b>.</p>' : ''),
+      list.map(function (j) {
+        var why = j.avail(S);
+        return { label: (cur && cur.id === j.id ? '✓ ' : '') + j.title + (why ? ' (пока нечего)' : ''), cls: cur && cur.id === j.id ? '' : 'ghost', fn: function () { setStanding(h, j.id); } };
+      }).concat(cur ? [{ label: 'Снять постоянное дело', cls: 'ghost', fn: function () { h.ref.standing = null; h.ref.idle = null; G.save(); render(); } }] : [])
+        .concat([{ label: 'Отмена', cls: 'ghost' }]));
+  }
+  function setStanding(h, id) {
+    h.ref.standing = id; h.ref.idle = null;
+    STAND_LOG = STAND_LOG.concat(runStanding());
+    G.save(); render();
+    var j = jobById(id);
+    G.modal('<h2>' + esc(h.name) + ': постоянное дело</h2><p>Теперь ' + esc(h.name) + ' каждый день ' + (h.f ? 'сама' : 'сам') + ' берётся за дело «' + esc(j.title.toLowerCase()) + '».</p>' + standHtml(), [{ label: 'Хорошо', fn: checkFinish }]);
+  }
   /* муж пашет и сеет за жену, если она в тягости (или ещё слаба после многоплодных родов) */
   function husbandHelps() { var F = G.S.family; return !!(F && G.married() && ((F.preg && F.preg.known) || G.weakLeft())); }
   var HUSBAND_SAY = ['Сиди уж, мать, — не бабье это дело в тягости за сохой ходить.', 'Вспахал, засеял — гляди, как ровно легло. Ты своё носи, а поле — моё.', 'Отец мой так же матери помогал, когда она нас носила.', 'Ты мне главное — здоровых роди. А лён я и сам посею.'];
@@ -148,14 +207,15 @@
   function helperRun(job, apply) {
     var gr = WHO.ref, sc = G.clamp(gr.skill + G.rand(-0.06, 0.05), 0.1, 0.95);
     var r = apply(sc, { quick: true, tears: 0, breaks: 0, errors: 0 });
-    helperFinish(job, r);
+    helperFinish(job, r, sc);
   }
-  function helperFinish(job, r) {
+  function helperFinish(job, r, sc) {
     var h = WHO, gr = h.ref;
     gr.busy = Math.max(1, job.cost); gr.done++;
     var was = G.qualityWord(gr.skill);
     gr.skill = Math.min(h.cap, gr.skill + (h.kid ? 0.02 : 0.015));
     var grew = G.qualityWord(gr.skill) !== was;
+    if (AUTO) { AUTO.push({ h: h, j: job, r: r, score: sc === undefined ? gr.skill : sc, grew: grew }); return; }
     G.save(); render();
     var said = Math.random() < 0.6 ? sayHtml(G.sayText('done', { name: h.name, f: h.f, kid: !!h.kid })) : '';
     G.modal('<h2>' + esc(h.name) + ': ' + esc(r.title.charAt(0).toLowerCase() + r.title.slice(1)) + '</h2>' + r.html + said +
@@ -167,8 +227,15 @@
     var p = Math.round(gr.skill * 100);
     return '<section class="grp"><h2>Помощница</h2><article class="job helper"><div class="job-ic">' + I('girl') + '</div><div class="job-main"><h3>Груня, ученица</h3>' +
       '<p>Умение: ' + G.qualityWord(gr.skill) + '<span class="qb inline"><i style="width:' + p + '%"></i></span>. Сделано дел: ' + gr.done + '. ' +
-      (gr.busy > 0 ? 'Занята ещё ' + G.days(gr.busy) + '.' : 'Свободна — дай ей дело: твой день на это не тратится.') + '</p></div>' +
-      '<div class="job-act"><button class="btn" data-helper="grunya"' + (gr.busy > 0 ? ' disabled' : '') + '>Дать дело</button></div></article></section>';
+      (gr.busy > 0 ? 'Занята ещё ' + G.days(gr.busy) + '.' : 'Свободна — дай ей дело: твой день на это не тратится.') + standLine(gr) + '</p></div>' +
+      '<div class="job-act"><button class="btn" data-helper="grunya"' + (gr.busy > 0 ? ' disabled' : '') + '>Дать дело</button>' + standBtn('grunya', gr) + '</div></article></section>';
+  }
+  function standLine(ref) {
+    var j = ref.standing && jobById(ref.standing);
+    return j ? '<br><b>Постоянное дело:</b> ' + esc(j.title.toLowerCase()) + (ref.idle ? ' — ждёт: ' + esc(ref.idle.charAt(0).toLowerCase() + ref.idle.slice(1)) : '') + '.' : '';
+  }
+  function standBtn(key, ref) {
+    return '<button class="btn ghost" data-standing="' + key + '">' + (ref.standing ? 'Сменить' : 'Постоянно') + '</button>';
   }
   function helperPick(key) {
     var S = G.S, h = helperOf(key);
@@ -221,8 +288,8 @@
         var c = G.dowryCount(k);
         dow = '<br>Приданое: ' + c.have + ' из ' + c.total + (a >= G.BRIDE_AGE ? '. ' + G.brideWord(G.matchChance(k)).replace(/^./, function (x) { return x.toUpperCase(); }) + '.' : '.');
       }
-      html += '<article class="job helper' + (k.married ? ' off' : '') + '"><div class="job-ic">' + I(a < 1 ? 'baby' : f ? 'girl' : 'boy') + '</div><div class="job-main"><h3>' + esc(k.name) + (k.married ? '' : ', ' + G.ageWord(a)) + '</h3><p>' + kidLine(k) + dow + '</p></div>' +
-        '<div class="job-act">' + (can ? '<button class="btn" data-helper="' + k.id + '"' + (k.busy > 0 ? ' disabled' : '') + '>Дать дело</button>' : '') +
+      html += '<article class="job helper' + (k.married ? ' off' : '') + '"><div class="job-ic">' + I(a < 1 ? 'baby' : f ? 'girl' : 'boy') + '</div><div class="job-main"><h3>' + esc(k.name) + (k.married ? '' : ', ' + G.ageWord(a)) + '</h3><p>' + kidLine(k) + (can ? standLine(k) : '') + dow + '</p></div>' +
+        '<div class="job-act">' + (can ? '<button class="btn" data-helper="' + k.id + '"' + (k.busy > 0 ? ' disabled' : '') + '>Дать дело</button>' + standBtn(k.id, k) : '') +
         (dow ? '<button class="btn ghost" data-dowry="' + k.id + '">Сундук</button>' : '') + '</div></article>';
     });
     return html + '</section>';
@@ -473,7 +540,7 @@
         };
         var hasK = G.cnt('kudel'), hasO = G.cnt('ochyos');
         if (hasK && hasO) {
-          G.modal('<h2>Что прясть?</h2><p>Кудель — тонкая пряжа на полотно и рушники. Очёс — толстая на холст.</p>',
+          choose('<h2>Что прясть?</h2><p>Кудель — тонкая пряжа на полотно и рушники. Очёс — толстая на холст.</p>',
             [{ label: 'Кудель (' + hasK + ')', fn: function () { go('kudel'); } }, { label: 'Очёс (' + hasO + ')', fn: function () { go('ochyos'); } }, { label: 'Отмена', cls: 'ghost' }]);
         } else go(hasK ? 'kudel' : 'ochyos');
       } },
@@ -556,7 +623,7 @@
         var pickBase = function (dk) {
           var bases = dyeBases(dk);
           if (bases.length === 1) return go(dk, bases[0]);
-          G.modal('<h2>Что класть в котёл?</h2><p>Белая пряжа возьмёт чистый цвет краски. Уже окрашенная — смешает два цвета.</p>',
+          choose('<h2>Что класть в котёл?</h2><p>Белая пряжа возьмёт чистый цвет краски. Уже окрашенная — смешает два цвета.</p>',
             bases.map(function (b) {
               var out = b === 'tonkaya' ? G.DYES[dk].yarn : G.MIX[b][dk];
               return { label: G.RES[b].name.replace(' нить', '').replace('Пряжа тонкая', 'Белая пряжа') + ' (' + G.cnt(b) + ') → ' + G.RES[out].name.toLowerCase(), fn: function () { go(dk, b); } };
@@ -564,7 +631,7 @@
         };
         var have = Object.keys(G.DYES).filter(function (k) { return G.cnt(k) && dyeBases(k).length; });
         if (have.length === 1) return pickBase(have[0]);
-        G.modal('<h2>Чем красить?</h2><p>Каждая краска даёт свой цвет, а поверх другой краски — новый.</p>',
+        choose('<h2>Чем красить?</h2><p>Каждая краска даёт свой цвет, а поверх другой краски — новый.</p>',
           have.map(function (k) { return { label: G.RES[k].name + ' → ' + G.RES[G.DYES[k].yarn].name.toLowerCase(), fn: function () { pickBase(k); } }; }).concat([{ label: 'Отмена', cls: 'ghost' }]));
       } },
     { id: 'embroider', group: 'Изба', title: 'Вышивать рубаху', icon: 'needle', cost: 2, game: true,
@@ -769,7 +836,7 @@
         G.unlock('yarmarka');
         var ev = G.passDays(job.cost);
         view = 'fair'; render();
-        if (ev.length) showEvents(ev);
+        if (ev.length || STAND_LOG.length) showEvents(ev);
       } },
     { id: 'rest', group: 'Дорога', title: 'Отдохнуть', icon: 'clock', cost: 1,
       desc: function () { var F = G.S.family; return 'Пропустить день — пусть лён растёт и лежит на стлище.' + (F && (F.ail || F.preg || F.post) ? ' Отдых снимает усталость и помогает от недомоганий.' : ''); },
@@ -1457,6 +1524,7 @@
       updatePestr(); return;
     }
     if (d.helper) { helperPick(d.helper); return; }
+    if (d.standing) { standingPick(d.standing); return; }
     if (d.dowry) { dowryModal(d.dowry); return; }
     if (d.dput) {
       var dp = d.dput.split(':'), dk = G.findKid(dp[0]);
