@@ -66,6 +66,16 @@
     return '<p class="muted">' + esc(m.say) + ' Сделано раз: ' + m.n + ' — ' + esc(m.word) + (m.next ? '; ещё ' + (m.next.from - m.n) + ' — и будешь «' + esc(m.next.word) + '»' : '') + '.</p>';
   }
 
+  /* реплика домашних, пока мать работает сама */
+  function homeLine(jobId) {
+    var F = G.S.family, t = '';
+    if (!F || !G.married()) return '';
+    if (F.preg && F.preg.known && (G.PHYS[jobId] || 0) >= 0.6) { if (Math.random() < 0.7) t = G.sayText('heavy'); }
+    else if (Math.random() < 0.15) t = G.sayText('watch');
+    return sayHtml(t);
+  }
+  function sayHtml(t) { return t ? '<p class="say">' + esc(t) + '</p>' : ''; }
+
   /* ---------- Время и сводки ---------- */
   function afterWork(days) {
     var ev = G.passDays(days);
@@ -75,7 +85,7 @@
   }
   function showEvents(ev) {
     var html = ev.map(function (e) {
-      return '<h2>' + esc(e.title) + '</h2>' + e.text.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('');
+      return '<h2>' + esc(e.title) + '</h2>' + e.text.map(function (t) { return /^[А-ЯЁ][а-яё]+: «/.test(t) ? sayHtml(t) : '<p>' + esc(t) + '</p>'; }).join('');
     }).join('');
     var S = G.S;
     if (S.season === 0 && S.day === 1) html += '<p>Пора готовить семена: лён сеют с конца апреля, когда прогреется пашня.</p>';
@@ -91,6 +101,7 @@
         var pn = G.workPenalty(job.id);
         var r = apply(g.score * pn.mult, g);
         if (pn.note) r.html += pn.note;
+        r.html += homeLine(job.id);
         G.noteWork(job.id);
         G.S.played[job.id] = true; addExp(job.id);
         G.save();
@@ -105,6 +116,7 @@
     var base = m.q >= 1 ? 1 : G.clamp(m.q + G.rand(-0.02, 0.02), 0, 1);
     var r = apply(base * pn.mult, { quick: true, tears: 0, breaks: 0, errors: 0 });
     if (pn.note) r.html += pn.note;
+    r.html += homeLine(job.id);
     G.noteWork(job.id); addExp(job.id);
     G.save();
     G.modal('<h2>' + esc(r.title) + '</h2>' + quickNote(m) + r.html, [{ label: 'Дальше', fn: function () { afterWork(job.cost); } }]);
@@ -119,7 +131,10 @@
   }
 
   /* ---------- Груня: работает сама, не тратя дней мастерицы ---------- */
-  var HELPER = false, WHO = null;
+  var HELPER = false, WHO = null, HUSBAND = false;
+  /* муж пашет и сеет за жену, если она в тягости (или ещё слаба после многоплодных родов) */
+  function husbandHelps() { var F = G.S.family; return !!(F && G.married() && ((F.preg && F.preg.known) || G.weakLeft())); }
+  var HUSBAND_SAY = ['Сиди уж, мать, — не бабье это дело в тягости за сохой ходить.', 'Вспахал, засеял — гляди, как ровно легло. Ты своё носи, а поле — моё.', 'Отец мой так же матери помогал, когда она нас носила.', 'Ты мне главное — здоровых роди. А лён я и сам посею.'];
   var HELPER_JOBS = ['weed', 'break', 'scutch', 'hackle', 'spin', 'rope', 'dye', 'buck', 'gather', 'oil', 'sortseed'];
   function helperReset() { HELPER = false; }
   /* помощник: Груня или ребёнок старше семи лет */
@@ -142,7 +157,8 @@
     gr.skill = Math.min(h.cap, gr.skill + (h.kid ? 0.02 : 0.015));
     var grew = G.qualityWord(gr.skill) !== was;
     G.save(); render();
-    G.modal('<h2>' + esc(h.name) + ': ' + esc(r.title.charAt(0).toLowerCase() + r.title.slice(1)) + '</h2>' + r.html +
+    var said = Math.random() < 0.6 ? sayHtml(G.sayText('done', { name: h.name, f: h.f, kid: !!h.kid })) : '';
+    G.modal('<h2>' + esc(h.name) + ': ' + esc(r.title.charAt(0).toLowerCase() + r.title.slice(1)) + '</h2>' + r.html + said +
       '<p class="muted">' + esc(h.name) + ' работал' + (h.f ? 'а' : '') + ' сам' + (h.f ? 'а' : '') + ' — твой день не потрачен. Освободится через ' + G.days(gr.busy) + '.' + (grew ? ' Руки становятся увереннее!' : '') + '</p>', [{ label: 'Хорошо', fn: checkFinish }]);
   }
   function grunyaCard() {
@@ -181,15 +197,17 @@
     if (!F || !G.married()) return '';
     var me = 'Тебе ' + G.ageWord(G.heroAge()) + '.', st = '';
     if (F.preg && F.preg.known) {
-      var left = Math.max(1, 36 - G.pregDay());
-      st = ' Ты носишь ребёнка — ' + G.pregMonth() + '-й месяц, роды примерно через ' + G.days(left) + '. Тяжёлая работа даётся труднее' + (G.trimester() === 2 ? ', особенно теперь' : '') + ' — поручай её помощникам.';
+      var left = Math.max(1, G.pregTerm() - G.pregDay()), mc = G.countKnown() && G.pregCount() > 1;
+      st = ' Ты носишь ' + (mc ? G.multiWord(G.pregCount()) : 'ребёнка') + ' — ' + G.pregMonth() + '-й месяц, роды примерно через ' + G.days(left) + '. Тяжёлая работа даётся труднее' + (mc ? ', чем обычно, — многоплодную носить вдвое тяжелее' : G.trimester() === 2 ? ', особенно теперь' : '') + ' — поручай её помощникам.';
     }
-    if (F.post > 0) st += ' Ты ещё не оправилась после родов: ' + G.days(F.post) + ' тяжёлая работа даётся труднее.';
+    if (G.weakLeft()) st += ' После многоплодных родов тебе нездоровится ещё ' + G.days(G.weakLeft()) + ': любая работа идёт хуже.';
+    else if (F.post > 0) st += ' Ты ещё не оправилась после родов: ' + G.days(F.post) + ' тяжёлая работа даётся труднее.';
     if (F.ail) {
       var A = G.AILS[F.ail.id];
       st += F.preg && !F.preg.known ? ' Что-то нездоровится: ' + A.text.charAt(0).toLowerCase() + A.text.slice(1) : ' ' + A.name + ' (ещё ' + G.days(F.ail.left) + '): ' + A.text.charAt(0).toLowerCase() + A.text.slice(1);
     }
     if (F.sexWish) st += ' Оберег на ' + (F.sexWish === 'm' ? 'сына' : 'дочь') + ' при тебе.';
+    if (F.multiWish) st += ' Оберег на ' + G.multiWord(F.multiWish) + ' при тебе.';
     var bl = G.blessLeft();
     if (bl && !(F.preg && F.preg.known)) st += ' Молитва о детях действует ещё ' + G.days(bl) + ' — зачать в ' + (G.blessMult() === 3 ? 'три' : 'два') + ' раза легче.';
     var gt = G.grandTotal();
@@ -255,7 +273,9 @@
   var JOBS = [
     /* ---- Поле ---- */
     { id: 'sow', group: 'Поле', title: 'Посеять лён', icon: 'seed', cost: 1, game: true,
-      desc: function () { return 'Разбросать семя по пашне. На полосу — 2 меры семени; отборное идёт в дело первым. Ровный посев — длинный, неветвистый лён.'; },
+      desc: function () { return 'Разбросать семя по пашне. На полосу — 2 меры семени; отборное идёт в дело первым. Ровный посев — длинный, неветвистый лён.' +
+        (husbandHelps() ? ' Ты в тягости — муж сам вспашет пашню и может посеять за тебя, не тратя твоего дня. А если сеешь сама, то после его вспашки тебе вдвое легче.' : ''); },
+      extra: function () { return husbandHelps() ? { label: 'Муж посеет', fn: function () { HUSBAND = true; var j = JOBS.filter(function (x) { return x.id === 'sow'; })[0]; j.run(j, true); } } : null; },
       avail: function (S) {
         if (S.season !== 0) return 'Сеют только весной.';
         if (S.day < 5) return 'Земля ещё холодная. Лён сеют с конца апреля, когда прогреется пашня.';
@@ -272,6 +292,13 @@
           return { title: 'Посеяно', html: meter(score) + '<ul class="out">' + (sd.o ? resLine('semyaO', -sd.o) : '') + (sd.p ? resLine('semya', -sd.p) : '') + '</ul><p>Засеяно полос: ' + strips + '. Семя ' + G.qualityWord(sd.q).replace(/ее$/, 'его').replace(/ое$/, 'ого') + ' качества' + (sd.q >= 0.85 ? ' — всходы будут дружными.' : sd.q < 0.55 ? ' — всходы будут редкими.' : '.') + ' ' +
             (score > 0.75 ? 'Семя легло ровно — лён встанет густой стеной.' : score > 0.5 ? 'Где-то густо, где-то пусто, но в целом неплохо.' : 'Посев вышел неровный: в прогалах лён будет ветвиться.') + '</p>' };
         };
+        if (HUSBAND) {
+          HUSBAND = false;
+          var hr = apply(G.rand(0.7, 0.86));
+          G.save(); render();
+          G.modal('<h2>Муж вспахал и посеял</h2>' + hr.html + sayHtml('Муж: ' + G.quote(G.pick(HUSBAND_SAY))) + '<p class="muted">Твой день не потрачен.</p>', [{ label: 'Хорошо', fn: checkFinish }]);
+          return;
+        }
         if (fast) return quick(job, apply);
         play(job, G.Sow({ max: 10 }),
           '<p>Сеешь ' + strips + ' ' + G.plural(strips, 'полосу', 'полосы', 'полос') + '. Пашня поделена на клетки: <b>тёмные с пунктиром</b> — ещё пустые. Каждое движение пальцем — взмах горстью: под ним клетки <b>прокрашиваются золотистым</b>.</p><p>Сей, пока не прокрасится вся пашня, — но взмахов не больше <b>десяти</b>. Горсть одна на взмах: длинный взмах сеет реже, короткий — гуще. Двойной посев по одному месту даёт <b>рыжие</b> клетки-загущения, семя за межой пропадает. Чем ровнее густота, тем выше качество.</p>', apply);
@@ -721,7 +748,9 @@
       desc: function () {
         var F = G.S.family;
         return 'Бабка-повитуха скажет, тяжёлая ли ты и когда понесёшь, даст оберег на сына или на дочь, научит, как кормить, а за большие деньги (300–500 копеек) заговорит на скорое чадородие — понесёшь в ближайшие 10 дней. За совет — 3 копейки.' +
-          (F.sexWish ? ' Оберег на ' + (F.sexWish === 'm' ? 'сына' : 'дочь') + ' при тебе.' : '') + (F.shortNurse ? ' Кормишь недолго — пауза после родов 10 дней.' : '');
+          ' Есть у неё и обереги на двойню и тройню, а коли уже понесла — за 1000 копеек пошепчет, чтобы было двое или трое.' +
+          (F.sexWish ? ' Оберег на ' + (F.sexWish === 'm' ? 'сына' : 'дочь') + ' при тебе.' : '') + (F.multiWish ? ' Оберег на ' + G.multiWord(F.multiWish) + ' при тебе.' : '') + (F.shortNurse ? ' Кормишь недолго — пауза после родов 10 дней.' : '') +
+          (G.banLeft() ? ' После многоплодных родов повитуха не берётся помогать с зачатием ещё ' + G.days(G.banLeft()) + '.' : '');
       },
       avail: function (S) {
         if (!G.married()) return 'К повитухе ходят замужние. Сначала — приданое и свадьба.';
@@ -925,9 +954,11 @@
 
   /* ---------- Повитуха ---------- */
   function midwifeModal(talk, note, job) {
-    var S = G.S, F = S.family, can = G.fertile() || (F.preg && F.preg.known);
+    var S = G.S, F = S.family, ban = G.banLeft() > 0, can = !ban && (G.fertile() || (F.preg && F.preg.known));
+    var mo = G.multiOdds();
     var html = '<h2>У повитухи</h2>' + talk.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('') + (note ? '<p class="muted"><b>' + esc(note) + '</b></p>' : '') +
       '<p class="muted">Оберег на сына — топорик под подушку, на дочь — веретёнце: 5 копеек; ребёнок желанного пола родится в 7 случаях из 10. ' +
+      'Двойня родится в ' + Math.round(mo.t * 100) + ' случаях из 100, тройня — в ' + Math.round(mo.r * 100) + (mo.big ? ' (после богомолья чаще)' : '') + '. Оберег на двойню — 20 копеек (+20), на тройню — 40 копеек (+7). ' +
       (F.shortNurse ? 'Сейчас ты кормишь недолго: после родов снова сможешь понести через 10 дней.' : 'Кормить грудью положено долго — 30 дней без беременности; можно отлучать раньше, на рожок, — тогда 10 дней.') + '</p>';
     var again = function (n) { G.save(); render(); midwifeModal(talk, n, job); };
     var btns = [];
@@ -935,7 +966,19 @@
       if (F.sexWish !== 'm') btns.push({ label: 'Оберег на сына', cls: 'ghost', fn: function () { G.setSexWish('m'); again('Повитуха дала топорик-оберег: положи мужу под подушку. Следующим будет сын — 7 шансов из 10.'); } });
       if (F.sexWish !== 'f') btns.push({ label: 'Оберег на дочь', cls: 'ghost', fn: function () { G.setSexWish('f'); again('Повитуха дала веретёнце-оберег: держи у изголовья. Следующей будет дочь — 7 шансов из 10.'); } });
     }
-    if (G.fertile() && !F.preg) {
+    if (can && G.fertile() && !F.preg) {
+      if (F.multiWish !== 2 && S.coins >= 20) btns.push({ label: 'Оберег на двойню — 20 коп.', cls: 'ghost', fn: function () { G.setMultiWish(2); again('Повитуха дала двойной орешек-сросток: зашей в пояс. Двойня теперь много вероятнее.'); } });
+      if (F.multiWish !== 3 && S.coins >= 40) btns.push({ label: 'Оберег на тройню — 40 коп.', cls: 'ghost', fn: function () { G.setMultiWish(3); again('Повитуха дала колосок о трёх зёрнах-близнецах: положи под образа. Тройня теперь вероятнее.'); } });
+    }
+    if (F.preg && F.preg.known && !G.multiServiceBlock()) {
+      btns.push({ label: 'Пошептать на двойню или тройню — ' + G.MULTI_SERVICE + ' коп.', cls: 'ghost', fn: function () {
+        if (S.coins < G.MULTI_SERVICE) { again('За такое повитуха берёт ' + G.MULTI_SERVICE + ' копеек, а у тебя ' + S.coins + '.'); return; }
+        var n = G.multiService();
+        talk = ['Повитуха долго шептала над тобой с ковшом святой воды и разломила над животом двойной калач.'];
+        again('«' + (n === 3 ? 'Трое у тебя будет' : 'Двое у тебя будет') + '. Только знай: носить такое тяжело, а после родов сезон пролежишь». Ушло ' + G.MULTI_SERVICE + ' копеек.');
+      } });
+    }
+    if (can && G.fertile() && !F.preg) {
       var hp = G.hastePrice();
       if (F.nextFixed) html += '<p class="muted"><b>Заговор на скорое чадородие уже сделан — понесёшь в ближайшие дни.</b></p>';
       else btns.push({ label: 'Заговор на скорое чадородие — ' + hp + ' коп.', cls: 'ghost', fn: function () {

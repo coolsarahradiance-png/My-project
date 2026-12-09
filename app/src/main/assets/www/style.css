@@ -235,3 +235,4 @@ canvas.probe { width: 100%; height: auto; display: block; border-radius: 8px; ma
 #date .preg{color:#8a3b52}
 .preg-note{border-left:3px solid #b77b8c;padding-left:8px}
 .wprev.lprev{height:120px}
+.say{font-style:italic;color:#5a4636;border-left:3px solid #c9a86a;padding-left:8px;margin:6px 0}

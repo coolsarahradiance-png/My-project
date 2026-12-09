@@ -32,6 +32,27 @@
       text: 'Отекают ноги и пальцы — нитку держать неловко.' }
   };
   var TRI_PHYS = [0.04, 0.1, 0.2];
+  G.MAX_KIDS = 15;   /* больше Бог не даст */
+  G.MANY_KIDS = 12;  /* после двенадцати понести и доносить заметно труднее */
+
+  /* сколько детей носит (1–3), срок родов (двойню и тройню рожают раньше) */
+  G.pregCount = function () { var p = G.S.family.preg; return p ? (p.count || 1) : 0; };
+  G.pregTerm = function () { var p = G.S.family.preg; return 36 - 2 * ((p && p.count || 1) - 1); };
+  G.countKnown = function () { var p = G.S.family.preg; return !!(p && p.known && p.cknown); };
+  G.multiWord = function (n) { return n === 3 ? 'тройню' : n === 2 ? 'двойню' : 'одного'; };
+  /* после двойни и тройни мать сезон (12 дней) нездорова, а повитуха столько же не берётся помогать с зачатием */
+  G.weakLeft = function () { var F = G.S.family; return F.weakUntil && G.S.abs < F.weakUntil ? F.weakUntil - G.S.abs : 0; };
+  G.banLeft = function () { var F = G.S.family; return F.mwBan && G.S.abs < F.mwBan ? F.mwBan - G.S.abs : 0; };
+  /* шансы двойни и тройни при зачатии: обычно 10% и 3%, после богомолья 25% и 5%, обереги прибавляют */
+  G.multiOdds = function () {
+    var F = G.S.family, big = G.blessLeft() > 0 && F.bless && F.bless.kind === 'palomnik';
+    var t = big ? 0.25 : 0.10, r = big ? 0.05 : 0.03;
+    if (F.multiWish === 2) t += 0.2;
+    if (F.multiWish === 3) r += 0.07;
+    return { t: t, r: r, big: big };
+  };
+  G.MULTI_AMULET = { 2: 20, 3: 40 };
+  G.MULTI_SERVICE = 1000;
 
   /* падежи женских имён на -а/-я */
   G.gen = function (n) { return n.replace(/я$/, 'и').replace(/а$/, 'ы'); };
@@ -76,16 +97,18 @@
     if (!F) return { mult: 1, note: '' };
     var w = G.PHYS[jobId] || 0, f = G.FINE[jobId] || 0, pen = 0, why = [];
     if (F.preg) {
-      var t = G.trimester(), p = w * TRI_PHYS[t] + f * (t === 2 ? 0.03 : 0);
-      if (p > 0 && F.preg.known) why.push(t === 2 ? 'на последних месяцах тяжело работать' : 'тяжёлая работа даётся труднее');
+      var t = G.trimester(), heavy = 1 + 0.5 * (G.pregCount() - 1), p = (w * TRI_PHYS[t] + f * (t === 2 ? 0.03 : 0)) * heavy;
+      if (p > 0 && F.preg.known) why.push(G.countKnown() && heavy > 1 ? 'носить ' + G.multiWord(G.pregCount()) + ' вдвое тяжелее' : t === 2 ? 'на последних месяцах тяжело работать' : 'тяжёлая работа даётся труднее');
+      if (jobId === 'sow' && F.preg.known) { p *= 0.5; why.push('муж вспахал пашню, тебе осталось только сеять'); }
       pen += p;
     }
-    if (F.post > 0 && w) { pen += w * 0.18; why.push('ты ещё не оправилась после родов'); }
+    if (G.weakLeft()) { pen += 0.06 + w * 0.12; why.push('после многоплодных родов ты ещё слаба'); }
+    else if (F.post > 0 && w) { pen += w * 0.18; why.push('ты ещё не оправилась после родов'); }
     if (F.ail) {
       var A = G.AILS[F.ail.id], a = (A.all || 0) + w * (A.phys || 0) + f * (A.fine || 0);
       if (a > 0) { pen += a; why.push(A.name.toLowerCase()); }
     }
-    pen = Math.min(0.45, pen);
+    pen = Math.min(G.pregCount() > 1 || G.weakLeft() ? 0.55 : 0.45, pen);
     if (pen < 0.005) return { mult: 1, note: '' };
     var pct = Math.round(pen * 100);
     var note = F.preg && !F.preg.known
@@ -96,7 +119,7 @@
   /* тяжёлый труд во время беременности копит усталость — чаще недомогания */
   G.noteWork = function (jobId) {
     var F = G.S.family;
-    if (F && F.preg) F.strain = Math.min(4, F.strain + (G.PHYS[jobId] || 0));
+    if (F && F.preg) F.strain = Math.min(4, F.strain + (G.PHYS[jobId] || 0) * (1 + 0.3 * (G.pregCount() - 1)));
   };
   /* отдых снимает усталость и часто — недомогание */
   G.restFamily = function () {
@@ -107,16 +130,26 @@
     return out;
   };
 
-  function newKid(F) {
+  function newKid(F, force) {
     /* оберег от повитухи склоняет к желанному полу: 70 из 100 */
-    var sex = F.sexWish ? (Math.random() < 0.7 ? F.sexWish : (F.sexWish === 'f' ? 'm' : 'f')) : (Math.random() < 0.5 ? 'f' : 'm');
-    F.sexWish = null;
+    var sex = force || (F.sexWish ? (Math.random() < 0.7 ? F.sexWish : (F.sexWish === 'f' ? 'm' : 'f')) : (Math.random() < 0.5 ? 'f' : 'm'));
     var used = F.kids.map(function (k) { return k.name; });
     var pool = (sex === 'f' ? G.NAMES_F : G.NAMES_M).filter(function (n) { return used.indexOf(n) < 0; });
     var name = G.pick(pool.length ? pool : (sex === 'f' ? G.NAMES_F : G.NAMES_M));
     var k = { id: F.seq++, name: name, sex: sex, born: G.S.abs, skill: 0.25, busy: 0, done: 0, dowry: {}, dq: 0, married: null, tries: 0 };
     F.kids.push(k);
     return k;
+  }
+  /* роды: один, двое или трое; близнецы чаще одного пола */
+  function newKids(F, n) {
+    var first = newKid(F), out = [first];
+    for (var i = 1; i < n; i++) out.push(newKid(F, Math.random() < 0.4 ? first.sex : null));
+    F.sexWish = null;
+    return out;
+  }
+  function kidsList(ks) {
+    var w = ks.map(function (k) { return (k.sex === 'f' ? 'дочь ' : 'сын ') + k.name; });
+    return w.length > 1 ? w.slice(0, -1).join(', ') + ' и ' + w[w.length - 1] : w[0];
   }
 
   /* Шанс зачатия за день. Цикл: 36 дней беременности + 30 дней кормления + ожидание.
@@ -131,9 +164,10 @@
   /* может ли вообще ещё понести (без учёта паузы после родов) */
   G.fertile = function () {
     var F = G.S.family;
-    return F.on && G.married() && !F.preg && F.kids.length < 12 && G.conceiveChance(G.heroAge()) > 0;
+    return F.on && G.married() && !F.preg && F.kids.length < G.MAX_KIDS && G.conceiveChance(G.heroAge()) > 0;
   };
-  G.dayChance = function () { return G.conceiveChance(G.heroAge()) * G.blessMult(); };
+  /* после двенадцати детей понести втрое труднее */
+  G.dayChance = function () { return G.conceiveChance(G.heroAge()) * G.blessMult() * (G.S.family.kids.length >= G.MANY_KIDS ? 0.3 : 1); };
   /* Заранее выбрать день зачатия: каждый день с вероятностью p, начиная с конца паузы.
      Если шанс изменился (молитва, возраст), день выбирается заново — по статистике это то же, что бросать кубик каждый день. */
   G.rollNext = function () {
@@ -152,16 +186,25 @@
   G.midwifeTalk = function () {
     var S = G.S, F = S.family, out = [];
     if (F.preg) {
-      var d = G.pregDay(), m = G.pregMonth(), left = Math.max(1, 36 - d);
+      var d = G.pregDay(), m = G.pregMonth(), n = G.pregCount();
       if (!F.preg.known) {
         F.preg.known = true; F.preg.reveal = d;
         out.push('Повитуха пощупала живот, посмотрела глаза и улыбнулась: «Да ты, милая, тяжёлая! Уже ' + m + '-й месяц».');
-      } else out.push('Повитуха пощупала живот: «Всё идёт как надо, ' + m + '-й месяц».');
-      out.push('Родишь примерно через ' + G.days(left) + '. Тяжёлого не поднимай, мять и трепать отдай другим.');
+      } else out.push('Повитуха пощупала живот: «' + (n > 1 && d >= 12 ? 'Тяжело тебе, вижу' : 'Всё идёт как надо') + ', ' + m + '-й месяц».');
+      if (!F.preg.mw) { F.preg.mw = true; out.push(G.midwifeLine()); }
+      /* со второго триместра по животу видно, сколько там */
+      if (d >= 12 && !F.preg.cknown) {
+        F.preg.cknown = true;
+        out.push(n === 3 ? '«Слушай-ка… три сердечка стучат! Тройня у тебя, матушка. Береги себя пуще глаза».'
+          : n === 2 ? '«Живот-то не по сроку велик — двойня у тебя! Двое сердечек бьются».' : '«Один там, крепкий».');
+      }
+      var left = Math.max(1, G.pregTerm() - d);
+      out.push('Родишь примерно через ' + G.days(left) + (n > 1 && F.preg.cknown ? ' — двойню и тройню рожают раньше срока' : '') + '. Тяжёлого не поднимай, мять и трепать отдай другим.');
+      if (n > 1 && F.preg.cknown) out.push('«Многоплодную носить вдвое тяжелее: и недомогания чаще, и работа хуже спорится. А после родов сезон пролежишь — не меньше».');
       return out;
     }
     if (!F.on) return ['Беременности выключены в меню — повитухе нечего сказать.'];
-    if (F.kids.length >= 12) return ['«Двенадцать детей подняла — больше Бог не даст. Отдыхай, матушка».'];
+    if (F.kids.length >= G.MAX_KIDS) return ['«Пятнадцать детей подняла — больше Бог не даст. Отдыхай, матушка».'];
     var age = G.heroAge();
     if (G.conceiveChance(age) <= 0) return ['«Годы твои вышли — теперь жди внуков».'];
     G.rollNext();
@@ -169,7 +212,9 @@
     if (lock > 0) out.push(F.shortNurse
       ? 'Ребёнка ты кормишь недолго, на рожке. Ещё ' + G.days(lock) + ' — и снова сможешь понести.'
       : 'Пока кормишь грудью, не понесёшь — ещё ' + G.days(lock) + '. Если невтерпёж, отлучай дитя раньше, на рожок.');
-    if (F.post > 0) out.push('После родов отлежись ещё ' + G.days(F.post) + '.');
+    if (G.banLeft()) out.push('«После такой тяжести тебе надо оправиться. Пока сезон не минет — ещё ' + G.days(G.banLeft()) + ' — ни заговаривать, ни обереги давать не стану. Сначала встань на ноги».');
+    else if (F.post > 0) out.push('После родов отлежись ещё ' + G.days(F.post) + '.');
+    if (F.kids.length >= G.MANY_KIDS) out.push('«' + F.kids.length + ' детей у тебя — понести теперь трудно, а доносить ещё труднее».');
     var n = F.nextC - now;
     var lo = Math.max(0, n - rint(1, 3)), hi = n + rint(1, 3);
     out.push(n <= 1 ? 'Повитуха пошептала над водой и сказала: «Скоро, совсем скоро — в ближайшие дни».'
@@ -188,6 +233,27 @@
     return F.nextC - S.abs;
   };
   G.setSexWish = function (sex) { G.S.family.sexWish = sex; G.S.coins -= 5; G.unlock('povitukha'); };
+  /* оберег на двойню (+20%) или тройню (+7%) — до следующего зачатия */
+  G.setMultiWish = function (n) { G.S.family.multiWish = n; G.S.coins -= G.MULTI_AMULET[n]; G.unlock('dvoynya'); };
+  /* Услуга повитухи для уже наступившей беременности (первый триместр): половина — двойня, половина — тройня. */
+  G.multiServiceBlock = function () {
+    var F = G.S.family, p = F.preg;
+    if (!p || !p.known) return 'нет беременности';
+    if (G.banLeft()) return 'повитуха отказывает';
+    if (p.svc) return 'уже сделано';
+    if (G.pregDay() >= 12) return 'поздно: только в первые три месяца';
+    if (F.kids.length + 2 > G.MAX_KIDS) return 'больше детей не будет';
+    return null;
+  };
+  G.multiService = function () {
+    var F = G.S.family, p = F.preg;
+    G.S.coins -= G.MULTI_SERVICE;
+    var n = Math.random() < 0.5 ? 2 : 3;
+    if (F.kids.length + n > G.MAX_KIDS) n = G.MAX_KIDS - F.kids.length;
+    p.count = Math.max(p.count || 1, n); p.svc = true; p.cknown = true;
+    G.unlock('dvoynya');
+    return p.count;
+  };
   /* выбор кормления меняет предсказанный день, только если сейчас идёт пауза после родов */
   G.setShortNurse = function (on) {
     var F = G.S.family; F.shortNurse = on;
@@ -215,8 +281,60 @@
     if (!F.on) return 'Беременности выключены в меню.';
     if (F.preg && F.preg.known) return 'Ты и так носишь ребёнка — молись, чтобы родился здоровым.';
     if (G.heroAge() >= 55) return 'Своих детей уже не будет — теперь молятся о внуках.';
-    if (F.kids.length >= 12) return 'Двенадцать детей — больше Бог не даст.';
+    if (F.kids.length >= G.MAX_KIDS) return 'Пятнадцать детей — больше Бог не даст.';
     return null;
+  };
+
+  /* ---------- Реплики домашних ----------
+     Строка — общая; пара [для девочки, для мальчика] — по полу говорящего ребёнка. */
+  G.LINES = {
+    /* мать в тягости берётся за тяжёлое */
+    heavyKid: ['Мамка, дай я! Тебе нельзя тяжёлое, бабка велела.', ['Мамонька, сядь, отдохни — я сама доделаю!', 'Мамонька, сядь, отдохни — я сам доделаю!'], 'Мам, а маленькому там не тряско?',
+      ['Мам, давай я помну, у меня уже руки сильные!', 'Мам, давай я потаскаю, я уже большой!'], 'Тятя заругает, что ты опять за трепало взялась.'],
+    heavyGr: ['Тётенька, ну чего ж ты сама-то? Отдай мне, мне не в тягость!', 'Ой, не надорвись — тебе беречься велено.', 'Я бы и сама управилась, ты только скажи.'],
+    /* просто смотрят, как мать работает */
+    watchKid: ['Мам, научи меня так же!', 'Ух, как ловко у тебя выходит!', ['А я вырасту — тоже так смогу?', 'А мне верёвку дашь потом свить?'], 'Мамка, а можно я посижу рядом, погляжу?'],
+    watchGr: ['Тётенька, я примечаю, как ты делаешь, — потом сама попробую.', 'Вот бы мне так же ловко!', 'У тебя и нитка не рвётся, и всё ровно…'],
+    /* помощники о сделанной работе */
+    doneKid: [['Мамка, глянь — ровно вышло?', 'Мамка, глянь — ладно вышло?'], ['Я быстро! Можно теперь к девкам на улицу?', 'Я быстро! Можно теперь с ребятами на речку?'],
+      'А завтра опять дашь? Мне нравится!', 'Руки гудят, а вышло ладно!', ['Бабушка сказала, я уже почти невеста-мастерица!', 'Тятя сказал, я уже мужик — справился!']],
+    doneGr: ['Готово, тётенька! Похвалишь?', 'Мамка моя так не умеет, а я умею!', 'Учусь, учусь — скоро как ты буду.', 'Пальцы саднит, да ничего — заживёт.', 'Можно я ещё приду?'],
+    /* новая беременность */
+    pregKid: ['Мамка, а будет братик или сестричка?', ['Я его качать буду! И песни петь!', 'Я ему свистульку вырежу!'], 'Опять маленький? Я люльку держать стану.', 'Чур, я имя придумаю!', 'Нас тогда ещё больше будет — за стол не влезем!'],
+    pregGr: ['Ой, тётенька, вот радость-то! Я теперь больше помогать стану.', 'Я и пелёнки постираю, и воды наношу — ты только береги себя.'],
+    /* роды */
+    birthKid: ['Какой маленький! А когда он вырастет?', 'Мам, можно подержать? Я осторожно!', 'Пищит-то как — на всю избу!', ['Я её нянчить буду!', 'Я его на рыбалку возьму, когда подрастёт!']],
+    birthGr: ['Тётенька, я пелёнки уже нагрела!', 'Ой, хорошенький какой…'],
+    birthMultiKid: ['Их сразу много! Мам, а как их различать-то?', 'Двое… нет, ты погляди! Вот так чудо!', 'Чур, я буду качать того, что слева!'],
+    birthMultiGr: ['Матушки мои, сразу столько! Я и ночевать останусь — помогать.', 'Вся деревня сбежится глядеть!']
+  };
+  /* кто может сказать: дети с четырёх лет, что живут дома, и Груня */
+  G.speakers = function () {
+    var S = G.S, list = G.kidHome().filter(function (k) { return G.kidAge(k) >= 4; }).map(function (k) { return { name: k.name, f: k.sex === 'f', kid: true }; });
+    if (S.grunya) list.push({ name: 'Груня', f: true, kid: false });
+    return list;
+  };
+  G.lineFor = function (kind, who) {
+    var pool = G.LINES[kind + (who.kid ? 'Kid' : 'Gr')];
+    if (!pool) return '';
+    var l = G.pick(pool);
+    if (typeof l !== 'string') l = l[who.f ? 0 : 1];
+    return who.name + ': ' + G.quote(l);
+  };
+  /* «Текст». — точка за кавычками, ! и ? — внутри */
+  G.quote = function (l) { return /\.$/.test(l) && !/\.\.$/.test(l) ? '«' + l.slice(0, -1) + '».' : '«' + l + '»'; };
+  /* реплика случайного домочадца (или '' если некому) */
+  G.sayText = function (kind, who) {
+    var sp = who ? [who] : G.speakers();
+    return sp.length ? G.lineFor(kind, G.pick(sp)) : '';
+  };
+  /* повитуха о новой беременности — смотря какая по счёту */
+  G.midwifeLine = function () {
+    var n = G.S.family.kids.length;
+    if (n === 0) return G.pick(['«Первенец — радость в доме. Береги себя: тяжёлого не поднимай, на холодной земле не сиди».', '«Ну, с почином тебя! Первое дитя — оно самое памятное».']);
+    if (n < 5) return G.pick(['«Опять ко мне? Вот и славно — детный дом Богу угоден».', '«Уж не в первый раз — сама знаешь, как беречься».', '«Растёт семья. Старшие помогут — им уже есть чем».']);
+    if (n < G.MANY_KIDS) return G.pick(['«Ты у меня частая гостья — уж и не упомню, какой по счёту».', '«Полна изба, а Бог всё даёт. Только себя не загони — без матери и полной избе худо».', '«' + (n + 1) + '-й? Ну, крепкая ты баба, ничего не скажешь».']);
+    return G.pick(['«Больше дюжины уж выносила… Тяжело тебе будет, матушка. Береги себя пуще прежнего».', '«Много ты родила — износилась утроба. Лежи больше, работу отдавай дочерям»']);
   };
 
   /* сколько уже лежит в сундуке дочери */
@@ -248,7 +366,7 @@
     if (F.ail) { F.ail.left--; if (F.ail.left <= 0) F.ail = null; }
     if (F.preg && !F.ail) {
       var d = G.pregDay();
-      var ch = (0.07 + 0.05 * Math.min(3, F.strain) + (d < 12 ? 0.04 : 0)) * (S.tools.banya ? 0.5 : 1);
+      var ch = (0.07 + 0.05 * Math.min(3, F.strain) + (d < 12 ? 0.04 : 0)) * (S.tools.banya ? 0.5 : 1) * (1 + 0.35 * (G.pregCount() - 1));
       if (Math.random() < ch) {
         var pool = Object.keys(G.AILS).filter(function (id) { var A = G.AILS[id]; return d >= A.from && d < A.to; });
         if (pool.length) {
@@ -282,17 +400,35 @@
         events.push(F.preg.hidden
           ? { title: 'Ты понесла', text: ['Повитуха глянула и всплеснула руками: да ты, милая, уже на четвёртом месяце! Недомогания-то были не просто так.', 'Тяжёлая работа теперь будет даваться труднее. Мять, трепать, белить и теребить лучше поручать другим.'] }
           : { title: 'Ты понесла', text: ['Ты поняла, что ждёшь ребёнка. Муж обрадовался, свекровь велела беречься.', 'Тяжёлая работа теперь будет даваться труднее, особенно на последних месяцах. Мять, трепать, белить и теребить лучше поручать другим.'] });
+        var rl = G.sayText('preg');
+        if (rl) events[events.length - 1].text.push(rl);
+        if (S.season === 0 && !S.field.sown) events[events.length - 1].text.push('Муж сказал: «Пашню в этот раз я сам подниму и посею — тебе нынче не до сохи».');
       }
-      if (F.preg && pd >= 36) {
-        var hard = Math.random() < 0.15;
-        var kid = newKid(F);
+      if (F.preg && pd >= G.pregTerm()) {
+        var cnt = Math.min(G.pregCount(), G.MAX_KIDS - F.kids.length), hard = Math.random() < [0.15, 0.15, 0.4, 0.6][cnt];
+        var ks = newKids(F, Math.max(1, cnt)), kid = ks[0];
         F.preg = null; F.ail = null; F.strain = 0; F.lastBirth = S.abs; F.post = S.tools.banya ? (hard ? 5 : 3) : (hard ? 9 : 5); F.lockUntil = S.abs + G.nurseGap(); F.nextC = null;
-        F.log.push({ y: S.year, t: 'Родил' + (kid.sex === 'f' ? 'ась дочь ' : 'ся сын ') + kid.name });
         G.unlock('deti');
-        events.push({ title: kid.sex === 'f' ? 'Родилась дочь' : 'Родился сын', text: [
-          'Имя дали — ' + kid.name + '.',
-          hard ? 'Роды были трудными. Ещё долго — ' + G.days(F.post) + ' — тяжёлая работа будет тебе не по силам.' : 'Повитуха довольна: и мать, и дитя здоровы. Несколько дней тяжёлая работа будет даваться труднее.',
-          kid.sex === 'f' ? 'С семи лет дочь сможет мять, трепать, чесать и прясть, а с двенадцати — копить приданое.' : 'С семи лет сын сможет полоть и теребить лён и вить верёвки.'] });
+        if (ks.length > 1) {
+          /* после двойни и тройни мать сезон нездорова, а повитуха столько же не помогает с зачатием */
+          F.post = 12; F.weakUntil = S.abs + 12; F.mwBan = S.abs + 12; F.lockUntil = Math.max(F.lockUntil, S.abs + 12);
+          G.unlock('dvoynya');
+          F.log.push({ y: S.year, t: 'Родилась ' + (ks.length === 3 ? 'тройня' : 'двойня') + ': ' + ks.map(function (k) { return k.name; }).join(', ') });
+          var ml = G.sayText('birthMulti');
+          events.push({ title: ks.length === 3 ? 'Родилась тройня!' : 'Родилась двойня!', text: [
+            'Бог дал сразу ' + (ks.length === 3 ? 'троих' : 'двоих') + ': ' + kidsList(ks) + '. Вся деревня ходит смотреть.',
+            (hard ? 'Роды были очень тяжёлыми. ' : 'Роды были долгими, но все живы. ') + 'Целый сезон — ' + G.days(12) + ' — тебе будет нездоровиться: любая работа даётся хуже, а тяжёлая — особенно.',
+            'Повитуха сказала: «До конца сезона ко мне с зачатием не ходи — не возьмусь. Тебе сначала оправиться надо».']
+            .concat(ml ? [ml] : []) });
+        } else {
+          F.log.push({ y: S.year, t: 'Родил' + (kid.sex === 'f' ? 'ась дочь ' : 'ся сын ') + kid.name });
+          var bl = G.sayText('birth');
+          events.push({ title: kid.sex === 'f' ? 'Родилась дочь' : 'Родился сын', text: [
+            'Имя дали — ' + kid.name + '.',
+            hard ? 'Роды были трудными. Ещё долго — ' + G.days(F.post) + ' — тяжёлая работа будет тебе не по силам.' : 'Повитуха довольна: и мать, и дитя здоровы. Несколько дней тяжёлая работа будет даваться труднее.',
+            kid.sex === 'f' ? 'С семи лет дочь сможет мять, трепать, чесать и прясть, а с двенадцати — копить приданое.' : 'С семи лет сын сможет полоть и теребить лён и вить верёвки.']
+            .concat(bl ? [bl] : []) });
+        }
       }
     } else if (G.rollNext() && S.abs >= F.nextC && S.abs >= G.lockUntil() && F.post === 0) {
       /* зачатие: день заранее «выпадает» с ежедневным шансом (см. rollNext) — так повитуха может его предсказать */
@@ -300,10 +436,15 @@
       F.nextC = null; F.nextFixed = false;
       {
         var hidden = Math.random() < 0.25; /* в 75% случаев замечает уже в первом триместре */
-        F.preg = { start: S.abs, known: false, hidden: hidden, reveal: hidden ? rint(12, 14) : rint(5, 9) };
+        var mo = G.multiOdds(), x = Math.random(), cnt = x < mo.r ? 3 : x < mo.r + mo.t ? 2 : 1;
+        cnt = Math.max(1, Math.min(cnt, G.MAX_KIDS - F.kids.length));
+        F.multiWish = null;
+        F.preg = { start: S.abs, known: false, hidden: hidden, reveal: hidden ? rint(12, 14) : rint(5, 9), count: cnt };
         /* не всякая беременность донашивается: чаще всего теряют в первые месяцы */
         var lc = G.lossChance(age);
         if (age >= 33 && F.kids.length < 8) lc *= Math.max(0.3, 1 - (8 - F.kids.length) * 0.12);
+        if (cnt > 1) lc += 0.06 * (cnt - 1);
+        if (F.kids.length >= G.MANY_KIDS) lc = Math.min(0.9, lc + 0.15);
         if (Math.random() < lc) F.preg.loss = Math.random() < 0.8 ? rint(3, 11) : rint(12, 20);
       }
     }
