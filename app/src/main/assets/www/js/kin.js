@@ -65,6 +65,21 @@
   };
 
   /* предложный падеж женского имени: женился на Марье, на Ксении */
+  /* творительный и винительный падежи: «с Иваном», «на Марью» */
+  G.insName = function (n, sex) {
+    if (n === 'Пётр') return 'Петром';
+    if (/[жшчщц]а$/.test(n)) return n.slice(0, -1) + 'ей';
+    if (/а$/.test(n)) return n.slice(0, -1) + 'ой';
+    if (/ия$/.test(n)) return n.slice(0, -1) + 'ей';
+    if (/я$/.test(n)) return n.slice(0, -1) + 'ей';
+    if (/[йь]$/.test(n)) return n.slice(0, -1) + 'ем';
+    return n + (sex === 'f' ? '' : 'ом');
+  };
+  G.accName = function (n, sex) {
+    if (/а$/.test(n)) return n.slice(0, -1) + 'у';
+    if (/я$/.test(n)) return n.slice(0, -1) + 'ю';
+    return sex === 'f' ? n : G.genName(n, 'm');
+  };
   G.prepF = function (n) { return /ия$/.test(n) ? n.slice(0, -1) + 'и' : /[ая]$/.test(n) ? n.slice(0, -1) + 'е' : n; };
 
   /* ---------- родство ---------- */
@@ -481,6 +496,8 @@
         k.grand = (k.grand || 0) + 1; k.gnext = S.abs + Math.round(rint(85, 105) / (k.fert || 1));
         if (!k.hus) k.hus = G.randGenes();
         var c = G.makePerson(F, { sex: R() < 0.5 ? 'f' : 'm', par: k.id, mother: k.id, away: true, genes: G.childGenes(k.genes, k.hus), witchAlb: k.fert ? 1 : undefined });
+        G.rodGift(c, [k]);
+        if (k.multi && R() < 0.3) { k.grand++; var c2 = G.makePerson(F, { sex: R() < 0.5 ? c.sex : (c.sex === 'f' ? 'm' : 'f'), par: k.id, mother: k.id, away: true, genes: G.childGenes(k.genes, k.hus) }); G.rodGift(c2, [k]); G.bornWith(c2, [k]); F.log.push({ y: S.year, t: 'У ' + G.genName(k.name, 'f') + ' двойня: ' + c.name + ' и ' + c2.name }); }
         var notes = G.bornWith(c, [k]), cr = G.rel(c), cf = c.sex === 'f';
         if (G.isClose(c)) events.push({ title: (cf ? 'Родилась ' : 'Родился ') + cr, text: ['У ' + G.genName(k.name, 'f') + ' (' + G.rel(k) + ') ' + (cf ? 'родилась дочка' : 'родился сын') + ' — ' + c.name + '.' + (r.j === 0 && r.i === 1 ? ' Внуков у тебя теперь — ' + G.grandTotal() + '.' : '')].concat(notes) });
         else F.log.push({ y: S.year, t: 'У ' + G.genName(k.name, 'f') + ' родил' + (cf ? 'ась дочь ' : 'ся сын ') + c.name });
@@ -495,14 +512,15 @@
         k.gnext = S.abs + Math.round(rint(80, 110) / fz);
         if (a < 17) return;
         var inb = k.par !== undefined ? G.inbOf(hus.id, k.id) : k.farInb || 0;
-        var n = R() < 0.06 ? 2 : 1, born = [];
+        var n = k.multi ? (R() < 0.08 ? 3 : R() < 0.3 ? 2 : 1) : R() < 0.06 ? 2 : 1, born = [];
         for (var i = 0; i < n; i++) {
           var ch = G.makePerson(F, { sex: R() < 0.5 ? 'f' : 'm', par: hus.id, father: hus.id, mother: k.id, away: k.away || undefined, genes: G.childGenes(hus.genes, k.genes), inb: inb || undefined, witchAlb: fz > 1 ? 1 : undefined });
+          G.rodGift(ch, [hus, k]);
           born.push({ k: ch, notes: G.bornWith(ch, [hus, k]) });
         }
         G.lifeAdd('grandHome', n);
-        var first = born[0].k, ttl = n > 1 ? 'Двойня у ' + G.genName(k.name, 'f') : (first.sex === 'f' ? 'Родилась ' : 'Родился ') + G.rel(first);
-        var txt = [cap(G.rel(k)) + ' ' + k.name + ' родила ' + (n > 1 ? 'двойню: ' + born.map(function (b) { return b.k.name; }).join(' и ') : (first.sex === 'f' ? 'дочку' : 'сына') + ' — ' + first.name) + '. Отец — ' + G.rel(hus) + ' ' + hus.name + '.'];
+        var first = born[0].k, ttl = n > 1 ? (n === 3 ? 'Тройня у ' : 'Двойня у ') + G.genName(k.name, 'f') : (first.sex === 'f' ? 'Родилась ' : 'Родился ') + G.rel(first);
+        var txt = [cap(G.rel(k)) + ' ' + k.name + ' родила ' + (n > 1 ? (n === 3 ? 'тройню: ' : 'двойню: ') + born.map(function (b) { return b.k.name; }).join(', ') : (first.sex === 'f' ? 'дочку' : 'сына') + ' — ' + first.name) + '. Отец — ' + G.rel(hus) + ' ' + hus.name + '.'];
         born.forEach(function (b) { txt = txt.concat(b.notes); });
         if (!G.isClose(first)) { F.log.push({ y: S.year, t: ttl + ': ' + born.map(function (b) { return b.k.name; }).join(', ') }); return; }
         if (R() < 0.012 * n) { events.push({ title: ttl, text: txt }); G.kidDies(k, events, 'умерла родами'); return; }
@@ -584,6 +602,7 @@
     F.lockUntil = undefined; F.nextC = null; F.nextFixed = false; F.nextCp = undefined; F.bless = null;
     F.sexWish = null; F.multiWish = null; F.shortNurse = false; F.weakUntil = 0; F.mwBan = 0; F.losses = 0; F.grown = 0;
     F.maxKids = null; F.fert = kid.fert || null; F.witchAlb = kid.fert ? 1 : null;
+    F.multi = kid.multi || null; F.multiRod = kid.multi || null; F.womb = kid.womb || null; F.wombRod = kid.womb || null; F.lover = null;
     F.life = { pregs: own.length, births: own.length, twins: 0, triplets: 0, hard: 0, mw: 0, mwCoins: 0, potion: 0, sexAm: 0, multiAm: 0, haste: 0, svc: 0, church: 0, palomnik: 0, prayCoins: 0, lossSeen: 0 };
     F.single = !wasMarried; F.wedAbs = wasMarried ? (kid.married ? kid.married.at : S.abs) : undefined;
     Object.keys(kid.dowry || {}).forEach(function (r) { if (kid.dowry[r]) G.add(r, kid.dowry[r], kid.dq / Math.max(1, G.dowryCount(kid).have)); });
@@ -594,6 +613,91 @@
     return { name: heirName, married: wasMarried, kids: moved, grown: grown, age: G.heroAge(), rel: relWas, inHouse: !!husRec, split: split };
   };
 
+  /* заговоры ведуньи на род передаются детям от любого из родителей */
+  G.rodGift = function (c, parents) {
+    parents.forEach(function (p) { if (p && p.multi) c.multi = 1; if (p && p.womb) c.womb = 1; });
+  };
+
+  /* ---------- измена мужу ----------
+     Только взрослые: и хозяйке, и мужчине не меньше восемнадцати.
+     Сезон (12 дней) после греха, если понесёт, — понесёт от него. Ребёнок записан на мужа;
+     муж может догадаться — у каждого такого ребёнка за всю жизнь 7 из 100. Узнав, в 80 случаях из 100 прощает. */
+  G.AFFAIR_DAYS = 12; G.AFFAIR_REVEAL = 0.07; G.AFFAIR_KEEP = 0.8;
+  G.canAffair = function () {
+    var F = G.S.family, a = G.heroAge();
+    if (!F || !G.married() || F.single) return 'Ты не замужем — и изменять некому.';
+    if (a < 18) return 'Рано тебе.';
+    if (a >= 55) return 'Не те уж годы.';
+    return null;
+  };
+  var LOVER_WHO = ['сосед', 'вдовый сосед', 'мельник', 'кузнец', 'коробейник', 'пастух', 'приказчик из уезда', 'солдат на постое', 'плотник из артели'];
+  G.loverCands = function () {
+    var S = G.S, F = S.family, out = [];
+    F.kids.forEach(function (k) {
+      if (k.sex !== 'm' || k.dead || k.id === F.husId) return;
+      var a = G.kidAge(k), r = G.kinIJ(k.id, F.heroId);
+      if (a < 18 || a > 65 || !r) return;
+      if ((r.i === 1 && r.j === 1) || (r.i === 2 && r.j === 1)) out.push({ id: k.id, name: k.name, age: a, kin: true, who: G.rel(k) + (k.away ? ', живёт своим двором' : ', в этом же доме') });
+    });
+    if (!F.loverPool || S.abs - F.loverPool.abs >= G.AFFAIR_DAYS) {
+      var used = {}, pool = [];
+      for (var i = 0; i < 3; i++) {
+        var nm = G.newName(F, 'm'); if (used[nm]) nm = G.pick(G.NAMES_M); used[nm] = 1;
+        pool.push({ name: nm, age: rint(20, 48), who: G.pick(LOVER_WHO) + ' ' + G.pick(G.VILLAGES), genes: G.randGenes() });
+      }
+      F.loverPool = { abs: S.abs, list: pool };
+    }
+    return out.concat(F.loverPool.list);
+  };
+  G.loverLine = function (c) { return c.name + ', ' + G.ageWord(c.age) + ' — ' + c.who + (c.kin ? '. Родная кровь: дети от него чаще родятся с врождёнными хворями.' : '.'); };
+  G.affair = function (c, forced) {
+    var S = G.S, F = S.family;
+    F.lover = { id: c.id, name: c.name, who: c.who, kin: !!c.kin, genes: c.genes || null, until: S.abs + G.AFFAIR_DAYS };
+    G.lifeAdd('affairs'); if (forced) G.lifeAdd('affairsWomb');
+    F.log.push({ y: S.year, t: 'Согрешила с ' + G.insName(c.name, 'm') + ' (' + c.who.split(',')[0] + ')' });
+    var conc = false;
+    if (forced && G.fertile() && S.abs >= G.lockUntil() && F.post === 0 && R() < 0.45) { F.nextC = S.abs + 1; F.nextFixed = true; conc = true; }
+    return { conc: conc };
+  };
+  /* гены ребёнка, если отец — не муж */
+  G.loverChildGenes = function (L) {
+    var h = G.heroRec(), lr = L.id !== undefined && L.id !== null ? G.P(L.id) : null;
+    return { genes: G.childGenes(h.genes, lr ? lr.genes : (L.genes || G.randGenes())), inb: lr ? G.inbOf(h.id, lr.id) : 0, parents: [h, lr].filter(Boolean) };
+  };
+  G.wedKey = function () { var F = G.S.family; return F.wedAbs === undefined ? -1 : F.wedAbs; };
+  /* каждый день: зов крепкой утробы, догадки мужа */
+  G.affairDay = function (events) {
+    var S = G.S, F = S.family;
+    if (F.lover && S.abs > F.lover.until) F.lover = null;
+    if (F.womb && !F.preg && !G.canAffair() && R() < 0.02) {
+      var cs = G.loverCands(), kin = cs.filter(function (c) { return c.kin; }), str = cs.filter(function (c) { return !c.kin; });
+      var c = kin.length && R() < 0.25 ? G.pick(kin) : G.pick(str);
+      var r = G.affair(c, true);
+      events.push({ title: 'Зов утробы', text: ['Заговорённая утроба не даёт покоя: муж её не утоляет, и тянет, и ноет, и сна нет. Ты и сама не поняла, как всё вышло, — ' + G.loverLine(c),
+        'Устоять не было сил: так ведунья и предупреждала. ' + (r.conc ? 'Сердце подсказывает — не пустым это кончится.' : 'Сезон теперь гляди: понесёшь — так от него.')] });
+    }
+    F.kids.forEach(function (k) {
+      if (k.revealAt === undefined || S.abs < k.revealAt) return;
+      delete k.revealAt;
+      if (k.dead || F.single || G.wedKey() !== k.wedAt) return;
+      var who = k.lover ? k.lover.name : 'чужого';
+      if (R() < G.AFFAIR_KEEP) {
+        k.known = 1; G.lifeAdd('affairsSeen');
+        F.log.push({ y: S.year, t: 'Муж узнал, что ' + k.name + ' — не его' + (k.sex === 'f' ? ' дочь' : ' сын') + ', и простил' });
+        events.push({ title: 'Муж догадался', text: ['Глядел муж на ' + G.accName(k.name, k.sex) + ' — да и понял: ' + (k.sex === 'f' ? 'не его дочь' : 'не его сын') + '. Похож-то на ' + G.accName(who, 'm') + '.',
+          'Три дня молчал, на четвёртый сказал: «Что было — то было. Растили вместе — значит, мой». Брак сохранили, но холод в избе ещё долго стоял.'] });
+      } else {
+        var hr = F.husId !== undefined && F.husId !== null ? G.P(F.husId) : null;
+        if (hr) { hr.away = true; hr.left = 1; hr.standing = null; }
+        F.husId = null; F.husGenes = null; F.single = true; F.wedAbs = undefined; F.lover = null;
+        k.known = 1; G.lifeAdd('affairsSeen');
+        F.log.push({ y: S.year, t: 'Муж узнал про ' + G.accName(k.name, k.sex) + ' и ушёл из дома' });
+        events.push({ title: 'Муж ушёл', text: ['Муж узнал, что ' + k.name + ' — ' + (k.sex === 'f' ? 'не его дочь' : 'не его сын') + '. Не кричал, не бил — собрал котомку и ушёл к своей родне.',
+          'Ты теперь одна. Покров придёт — может, и сосватают снова: хозяйство с домом — невеста завидная.'] });
+      }
+    });
+  };
+
   /* ---------- колдунья (ведунья с болота) ----------
      Берёт деньги за то, чего не даст ни Бог, ни повитуха. Всё, что от неё про детей, — с изъяном:
      дети чаще родятся белыми, а у того, на ком колдовали, может помутиться разум. */
@@ -601,7 +705,9 @@
     visit: 5,
     many: function () { var F = G.S.family; return 600 + 200 * Math.max(0, ((F.maxKids || 15) - 15) / 5); },
     kidsFert: function () { return 200 + 60 * G.ownKids().filter(function (k) { return !k.dead && !k.fert; }).length; },
-    skip: 800, age: 250, skill: 200, quad: 1500,
+    skip: 800, age: 250, skill: 200, quad: 1500, multiSelf: 500, wombSelf: 400,
+    multiRod: function () { return 200 + 60 * G.ownKids().filter(function (k) { return !k.dead && !k.multi; }).length; },
+    wombRod: function () { return 200 + 60 * G.ownKids().filter(function (k) { return !k.dead && !k.womb; }).length; },
     psychRisk: 0.2
   };
   /* душевная хворь проявится не сразу: через сезон-другой */
@@ -655,6 +761,41 @@
     F.log.push({ y: G.S.year, t: 'Ведунья нашептала четверню (' + G.kop(price) + ')' });
     G.unlock('dvoynya');
     return { price: price, mad: mad, left: G.pregTerm() - G.pregDay() };
+  };
+  /* многоплодие себе: двойни, тройни и даже четверни чаще; колдовское — значит, и белые дети чаще */
+  G.witchMultiSelf = function () {
+    var F = G.S.family, price = G.WITCH.multiSelf;
+    G.S.coins -= price; F.multi = 1; F.witchAlb = (F.witchAlb || 0) + 1;
+    G.lifeAdd('witch'); G.lifeAdd('witchCoins', price);
+    var mad = psychRoll(null, G.WITCH.psychRisk, 'fert');
+    F.log.push({ y: G.S.year, t: 'Ведунья заговорила на многоплодие (' + G.kop(price) + ')' });
+    return { price: price, mad: mad };
+  };
+  /* многоплодие роду: всем детям, а от них — их детям */
+  G.witchMultiRod = function () {
+    var F = G.S.family, price = G.WITCH.multiRod(), n = 0;
+    G.S.coins -= price; F.multiRod = 1;
+    G.ownKids().forEach(function (k) { if (k.dead || k.multi) return; k.multi = 1; n++; psychRoll(k, G.WITCH.psychRisk, 'fert'); });
+    G.lifeAdd('witch'); G.lifeAdd('witchCoins', price);
+    F.log.push({ y: G.S.year, t: 'Ведунья заговорила род на многоплодие (' + G.kop(price) + ')' });
+    return { price: price, n: n };
+  };
+  /* крепкая утроба: скинуть не больше 5 из 100; утробу тянет — муж её не утоляет */
+  G.witchWombSelf = function () {
+    var F = G.S.family, price = G.WITCH.wombSelf;
+    G.S.coins -= price; F.womb = 1;
+    G.lifeAdd('witch'); G.lifeAdd('witchCoins', price);
+    var mad = psychRoll(null, G.WITCH.psychRisk, 'fert');
+    F.log.push({ y: G.S.year, t: 'Ведунья заговорила утробу на крепость (' + G.kop(price) + ')' });
+    return { price: price, mad: mad };
+  };
+  G.witchWombRod = function () {
+    var F = G.S.family, price = G.WITCH.wombRod(), n = 0;
+    G.S.coins -= price; F.wombRod = 1;
+    G.ownKids().forEach(function (k) { if (k.dead || k.womb) return; k.womb = 1; n++; psychRoll(k, G.WITCH.psychRisk, 'fert'); });
+    G.lifeAdd('witch'); G.lifeAdd('witchCoins', price);
+    F.log.push({ y: G.S.year, t: 'Ведунья заговорила утробы всего рода (' + G.kop(price) + ')' });
+    return { price: price, n: n };
   };
   G.witchMany = function () {
     var F = G.S.family, price = G.WITCH.many();
@@ -719,7 +860,9 @@
     if (by >= 1) t += (f ? 'Родилась' : 'Родился') + ' в ' + by + '-м году хозяйства. ';
     var mo = p.mother !== undefined ? G.P(p.mother) : null, fa = p.par !== undefined && p.par !== p.mother ? G.P(p.par) : null;
     if (fa && fa.sex === 'm') t += 'Отец — ' + G.esc(fa.name) + (mo ? ', мать — ' + G.esc(mo.name || 'хозяйка') : '') + '. ';
-    if (p.inb) t += 'Родители — ' + (p.inb >= 1 / 16 ? 'двоюродные' : 'дальняя родня') + ' брат и сестра. ';
+    if (p.lover) t += 'Настоящий отец — ' + G.esc(p.lover.name) + ' (' + G.esc(p.lover.who) + ')' + (p.lover.kin ? ', родная кровь' : '') + '; ' + (p.known ? 'муж знает' : 'муж о том не ведает') + '. ';
+    if (p.multi || p.womb) t += 'На ' + (f ? 'ней' : 'нём') + ' заговор ведуньи: ' + [p.multi ? 'многоплодие' : '', p.womb ? 'крепкая утроба' : ''].filter(Boolean).join(' и ') + ' — передастся детям. ';
+    if (p.inb && !p.lover) t += 'Родители — ' + (p.inb >= 1 / 16 ? 'двоюродные' : 'дальняя родня') + ' брат и сестра. ';
     if (p.wife !== undefined && p.wife !== null && p.par === undefined) t += 'Пришла в дом невесткой ' + G.esc(p.from || '') + (p.kinNote ? ' (' + G.esc(p.kinNote) + ')' : '') + '. ';
     if (p.married) t += 'Вышла замуж в ' + p.married.year + '-м году, живёт своей семьёй. ';
     if (p.away && !p.married) t += (p.spouse !== undefined || (p.wife !== undefined && p.wife !== null) ? 'Живёт своим двором. ' : 'Живёт не в доме — в семье родителей. ');

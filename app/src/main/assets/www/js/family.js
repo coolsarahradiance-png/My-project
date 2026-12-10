@@ -51,7 +51,9 @@
     var t = big ? 0.25 : 0.10, r = big ? 0.05 : 0.03;
     if (F.multiWish === 2) t += 0.2;
     if (F.multiWish === 3) r += 0.07;
-    return { t: t, r: r, big: big };
+    var q = 0;
+    if (F.multi) { t += 0.25; r += 0.08; q = 0.02; }
+    return { t: t, r: r, q: q, big: big };
   };
   G.MULTI_AMULET = { 2: 20, 3: 40 };
   G.MULTI_SERVICE = 1000;
@@ -157,9 +159,18 @@
   function newKid(F, force) {
     /* оберег от повитухи склоняет к желанному полу: 70 из 100 */
     var sex = force || (F.sexWish ? (Math.random() < 0.7 ? F.sexWish : (F.sexWish === 'f' ? 'm' : 'f')) : (Math.random() < 0.5 ? 'f' : 'm'));
-    var hg = G.heroChildGenes();
-    var k = G.makePerson(F, { sex: sex, par: F.heroId, mother: F.heroId, father: F.husId !== null && F.husId !== undefined ? F.husId : undefined, genes: hg.genes, inb: hg.inb || undefined, witchAlb: ((F.witchAlb || 0) + (F.preg && F.preg.witch ? 1 : 0)) || undefined });
+    var L = F.preg && F.preg.lover, hg = L ? G.loverChildGenes(L) : G.heroChildGenes();
+    var fa = L ? (L.id !== undefined && L.id !== null ? L.id : undefined) : F.husId !== null && F.husId !== undefined ? F.husId : undefined;
+    var k = G.makePerson(F, { sex: sex, par: F.heroId, mother: F.heroId, father: fa, genes: hg.genes, inb: hg.inb || undefined, witchAlb: ((F.witchAlb || 0) + (F.preg && F.preg.witch ? 1 : 0)) || undefined });
     k.notes = G.bornWith(k, hg.parents);
+    if (F.multiRod) k.multi = 1;
+    if (F.wombRod) k.womb = 1;
+    if (L) {
+      k.lover = { name: L.name, who: L.who, kin: L.kin };
+      k.wedAt = G.wedKey();
+      G.lifeAdd('affairKids');
+      if (Math.random() < G.AFFAIR_REVEAL) k.revealAt = G.S.abs + rint(10, 30 * YD);
+    }
     return k;
   }
   /* роды: один, двое или трое; близнецы чаще одного пола */
@@ -434,7 +445,7 @@
     if (F.preg) {
       var pd = G.pregDay();
       /* надрыв на тяжёлой работе в первые полгода может кончиться бедой */
-      if (F.preg.loss === undefined && !F.preg.kept && pd < 21 && F.strain > 1 && Math.random() < 0.012 * F.strain) F.preg.loss = pd;
+      if (F.preg.loss === undefined && !F.preg.kept && pd < 21 && F.strain > 1 && Math.random() < 0.012 * F.strain * (F.womb ? 0.1 : 1)) F.preg.loss = pd;
       if (F.preg.loss !== undefined && !F.preg.kept && pd >= F.preg.loss) {
         var knew = F.preg.known || pd >= F.preg.reveal, strained = F.strain > 1.5;
         F.preg = null; F.ail = null; F.strain = 0; F.post = knew ? 4 : 2; F.lastBirth = S.abs - 20; F.lockUntil = S.abs + 10; F.nextC = null;
@@ -495,16 +506,18 @@
       F.nextC = null; F.nextFixed = false;
       {
         var hidden = Math.random() < 0.25; /* в 75% случаев замечает уже в первом триместре */
-        var mo = G.multiOdds(), x = Math.random(), cnt = x < mo.r ? 3 : x < mo.r + mo.t ? 2 : 1;
+        var mo = G.multiOdds(), x = Math.random(), cnt = x < mo.q ? 4 : x < mo.q + mo.r ? 3 : x < mo.q + mo.r + mo.t ? 2 : 1;
         cnt = Math.max(1, Math.min(cnt, G.maxKids() - G.nOwn()));
         F.multiWish = null;
         G.life(); G.lifeAdd('pregs');
         F.preg = { start: S.abs, known: false, hidden: hidden, reveal: hidden ? rint(12, 14) : rint(5, 9), count: cnt };
+        if (F.lover && S.abs <= F.lover.until) F.preg.lover = { id: F.lover.id, name: F.lover.name, who: F.lover.who, kin: F.lover.kin, genes: F.lover.genes };
         /* не всякая беременность донашивается: чаще всего теряют в первые месяцы */
         var lc = G.lossChance(age);
         if (age >= 33 && G.nOwn() < 8) lc *= Math.max(0.3, 1 - (8 - G.nOwn()) * 0.12);
         if (cnt > 1) lc += 0.06 * (cnt - 1);
         if (G.nOwn() >= G.MANY_KIDS && !F.maxKids) lc = Math.min(0.9, lc + 0.15);
+        if (F.womb) lc = Math.min(lc, 0.05);
         if (Math.random() < lc) F.preg.loss = Math.random() < 0.8 ? rint(3, 11) : rint(12, 20);
       }
     }
@@ -537,6 +550,7 @@
     /* родня: внуки, невестки, хвори, свадьбы сыновей, смерти в чужих семьях */
     G.kinDay(events);
     if (F.pendingHeir) return;
+    G.affairDay(events);
     /* рубаха больше не нужна в приданое: что уже лежало в сундуках — назад в амбар */
     if (!F.noShirt) { F.noShirt = 1; F.kids.forEach(function (k) { var n = k.dowry && k.dowry.rubaha; if (n && !k.married && !k.dead) { var h = 0; for (var r in k.dowry) h += k.dowry[r]; var q = h ? k.dq / h : 0.6; G.add('rubaha', n, q); k.dq -= q * n; delete k.dowry.rubaha; } }); }
     if (F.dowryFirst !== false) G.dowryAuto();

@@ -288,6 +288,8 @@
     }
     if (F.sexWish) st += ' Оберег на ' + (F.sexWish === 'm' ? 'сына' : 'дочь') + ' при тебе.';
     if (F.multiWish) st += ' Оберег на ' + G.multiWord(F.multiWish) + ' при тебе.';
+    if (F.multi || F.womb) st += ' На тебе заговор ведуньи: ' + [F.multi ? 'многоплодие' : '', F.womb ? 'крепкая утроба' : ''].filter(Boolean).join(' и ') + '.';
+    if (F.lover && !F.preg && G.S.abs <= F.lover.until) st += ' Этот сезон понесёшь — от ' + G.genName(F.lover.name, 'm') + '.';
     if (F.preg && F.preg.known && F.preg.kept) st += ' Пьёшь сохранное зелье — дитя удержится.';
     var bl = G.blessLeft();
     if (bl && !(F.preg && F.preg.known)) st += ' Молитва о детях действует ещё ' + G.days(bl) + ' — зачать в ' + (G.blessMult() === 3 ? 'три' : 'два') + ' раза легче.';
@@ -333,6 +335,24 @@
       G.modal('<h2>Чадородие</h2><p>Ведунья поила тебя горьким отваром, жгла над тобой пучок травы и шептала в темноте. «Теперь хоть двадцать, хоть больше — сколько утроба выдержит».</p>' +
         '<p class="muted">Детей может быть до ' + r.max + '; после двенадцати понести и доносить уже не труднее. Ушло ' + G.kop(r.price) + '. Дети, зачатые теперь, чаще родятся белыми.</p>' + (r.mad ? '' : ''), [{ label: 'Домой', fn: done }]);
     }) });
+    var mk = F ? own.filter(function (k) { return !k.multi; }).length : 0, wk = F ? own.filter(function (k) { return !k.womb; }).length : 0;
+    var spell = function (title, text, note) { return function (r) { G.save(); render(); G.modal('<h2>' + title + '</h2><p>' + text + '</p><p class="muted">' + note(r) + ' Ушло ' + G.kop(r.price) + '.</p>', [{ label: 'Домой', fn: done }]); }; };
+    if (F && !F.multi) b.push({ label: 'Многоплодие себе — ' + G.kop(W.multiSelf), fn: buy(W.multiSelf, function () {
+      spell('Многоплодие', 'Ведунья обвязала тебе пояс красной ниткой с узелками — по узелку на дитя, а узелков без счёта. «Будешь носить по двое да по трое, а то и по четверо».',
+        function () { return 'Двойня теперь вчетверо вероятнее, тройня — втрое, бывает и четверня. Дети чаще родятся белыми.'; })(G.witchMultiSelf());
+    }) });
+    if (F && mk) b.push({ label: 'Многоплодие роду (' + mk + ') — ' + G.kop(W.multiRod()), fn: buy(W.multiRod(), function () {
+      spell('Многоплодие роду', 'Ведунья завязала по узелку на нитке за каждого твоего ребёнка и закопала нитку под порогом. «Дочери твои и внучки будут носить по двое».',
+        function (r) { return 'Заговор лёг на ' + r.n + ' детей и перейдёт к их детям; дети, что родятся у тебя теперь, получат его тоже. У замужних дочерей и невесток двойни и тройни станут частыми; дочь-наследница принесёт многоплодие в дом.'; })(G.witchMultiRod());
+    }) });
+    if (F && !F.womb) b.push({ label: 'Крепкая утроба себе — ' + G.kop(W.wombSelf), fn: buy(W.wombSelf, function () {
+      spell('Крепкая утроба', 'Ведунья положила тебе на живот горячий камень и шептала над ним, пока камень не остыл. «Не скинешь теперь. Только утроба голодная станет — смотри, не одному мужу её утолять».',
+        function () { return 'Скинуть теперь не больше 5 случаев из 100. Но утроба будет звать: время от времени ты сама пойдёшь налево — отказаться не выйдет, и понести в такой раз легче.'; })(G.witchWombSelf());
+    }) });
+    if (F && wk) b.push({ label: 'Крепкая утроба роду (' + wk + ') — ' + G.kop(W.wombRod()), fn: buy(W.wombRod(), function () {
+      spell('Крепкая утроба роду', 'Ведунья обнесла горячий камень вокруг каждого твоего ребёнка. «Пусть всякая дочь твоего рода носит крепко».',
+        function (r) { return 'Заговор лёг на ' + r.n + ' детей и перейдёт к их детям. Скажется он на той, что станет хозяйкой: она будет носить крепко — и будет так же неспокойна.'; })(G.witchWombRod());
+    }) });
     var qb = F && F.preg && F.preg.known ? G.witchQuadBlock() : 'нет';
     if (F && F.preg && F.preg.known) b.push({ label: 'Четверня во чреве — ' + G.kop(W.quad) + (qb ? ' (' + qb + ')' : ''), disabled: !!qb, fn: buy(W.quad, function () {
       var r = G.witchQuad(); G.save(); render();
@@ -365,7 +385,7 @@
       apStart(3 * 48, true);
     }) });
     b.push({ label: 'Уйти', cls: 'ghost', fn: done });
-    G.modal('<h2>Ведунья</h2><p>' + G.pick(WITCH_SAY) + '</p><p class="muted">Всё, что ведунья делает про детей (чадородие, четверня, годы ребёнку), может обернуться бедой: белые дети, а у того, на ком колдовали, — помутнение разума (примерно у каждого пятого). У тебя ' + G.kop(S.coins) + '.</p>', b);
+    G.modal('<h2>Ведунья</h2><p>' + G.pick(WITCH_SAY) + '</p><p class="muted">Всё, что ведунья делает про детей (чадородие, многоплодие, крепкая утроба, четверня, годы ребёнку), может обернуться бедой: белые дети, а у того, на ком колдовали, — помутнение разума (примерно у каждого пятого). У тебя ' + G.kop(S.coins) + '.</p>', b);
   }
   /* все хвори — для справки */
   function sickListModal() {
@@ -943,6 +963,17 @@
         var talk = G.midwifeTalk();
         G.save(); render();
         midwifeModal(talk, '', job);
+      } },
+    { id: 'affair', group: 'Дорога', title: 'Сходить налево', icon: 'leaf', cost: 1,
+      desc: function () { var F = G.S.family; return 'Тайком от мужа. Если в ближайший сезон понесёшь — то от него, а растить будешь как мужнино дитя. Муж может догадаться (за всю жизнь ребёнка — 7 из 100) и тогда, бывает, уходит из дома.' + (F && F.lover ? ' Сейчас — ' + F.lover.name + ', ещё ' + G.days(Math.max(0, F.lover.until - G.S.abs)) + '.' : ''); },
+      avail: function () { return G.canAffair(); },
+      run: function (job) {
+        var cs = G.loverCands();
+        G.modal('<h2>С кем?</h2><ul class="out">' + cs.map(function (c) { return '<li>' + esc(G.loverLine(c)) + '</li>'; }).join('') + '</ul><p class="muted">Только взрослые — от восемнадцати лет.</p>',
+          cs.map(function (c, i) { return { label: c.name + (c.kin ? ' (' + c.who.split(',')[0] + ')' : ''), cls: i ? 'ghost' : '', fn: function () {
+            G.affair(c, false); G.save(); render();
+            G.modal('<h2>Грех</h2><p>Вернулась затемно, муж уже спал. Никто не видел — а если и видел, то промолчит.</p><p class="muted">Сезон (' + G.days(G.AFFAIR_DAYS) + ') — если понесёшь, то от ' + esc(G.genName(c.name, 'm')) + '.' + (c.kin ? ' Родная кровь: дитя чаще родится с врождённой хворью.' : '') + '</p>', [{ label: 'Домой', fn: function () { afterWork(job.cost); } }]);
+          } }; }).concat([{ label: 'Передумала', cls: 'ghost', fn: function () { helperReset(); } }]));
       } },
     { id: 'witch', group: 'Дорога', title: 'Сходить к ведунье', icon: 'leaf', cost: 1,
       desc: function () {
@@ -1857,7 +1888,7 @@
       var oldest = kids[0], youngest = kids[kids.length - 1];
       html += tbl('Дети и беременности', [
         tr('Детей рождено', kids.length, kids.length ? 'сыновей ' + sons + ', дочерей ' + (kids.length - sons) : ''),
-        tr('Родов', L.births, [L.twins ? 'двоен: ' + L.twins : '', L.triplets ? 'троен: ' + L.triplets : '', L.quads ? 'четверен: ' + L.quads : '', L.hard ? 'трудных: ' + L.hard : ''].filter(Boolean).join(', ')),
+        tr('Родов', L.births, [L.twins ? 'двоен: ' + L.twins : '', L.triplets ? 'троен: ' + L.triplets : '', L.quads ? 'четверен: ' + L.quads : '', L.affairKids ? 'не от мужа: ' + L.affairKids : '', L.hard ? 'трудных: ' + L.hard : ''].filter(Boolean).join(', ')),
         tr('Беременностей', L.pregs, F.preg && !F.preg.known ? 'учтена и та, о которой ты ещё не знаешь' : ''),
         tr('Не доношено', F.losses || 0, F.losses ? 'из них замечено: ' + (L.lossSeen || 0) + ', остальные — на раннем сроке' : ''),
         L.pregs ? tr('Доношено', Math.round(L.births / Math.max(1, L.pregs - (F.preg ? 1 : 0)) * 100) + '%') : '',
@@ -1874,6 +1905,8 @@
         L.multiAm ? tr('Оберегов на двойню или тройню', L.multiAm) : '',
         L.haste ? tr('Заговоров на скорое чадородие', L.haste) : '',
         L.svc ? tr('Нашёптываний на двойню-тройню', L.svc) : '',
+        L.affairs ? tr('Измен мужу', L.affairs, L.affairsWomb ? 'по зову утробы: ' + L.affairsWomb : '') : '',
+        L.affairsSeen ? tr('Муж догадывался', L.affairsSeen) : '',
         tr('Отдано повитухе', G.kop(L.mwCoins)),
         tr('Свечей в церкви', L.church),
         L.palomnik ? tr('Богомолий', L.palomnik) : '',
