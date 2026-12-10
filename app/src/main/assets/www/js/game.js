@@ -86,6 +86,7 @@
     else checkFinish();
   }
   function showEvents(ev) {
+    if (!AP.on) G.deathNews.length = 0;
     var html = standHtml() + ev.map(function (e) {
       return '<h2>' + esc(e.title) + '</h2>' + e.text.map(function (t) { return /^[А-ЯЁ][а-яё]+: «/.test(t) ? sayHtml(t) : '<p>' + esc(t) + '</p>'; }).join('');
     }).join('');
@@ -203,7 +204,7 @@
     var S = G.S;
     if (key === 'grunya') return S.grunya ? { name: 'Груня', ref: S.grunya, jobs: HELPER_JOBS, cap: 0.88, f: true } : null;
     var k = G.findKid(key);
-    if (!k || k.married || G.kidAge(k) < G.KID_WORK_AGE) return null;
+    if (!k || k.married || k.dead || G.kidAge(k) < G.KID_WORK_AGE) return null;
     return { name: k.name, ref: k, jobs: G.KID_JOBS[k.sex], cap: 0.92, f: k.sex === 'f', kid: true };
   }
   function helperRun(job, apply) {
@@ -263,8 +264,10 @@
   }
   function familyCard() {
     var S = G.S, F = S.family;
-    if (!F || !G.married()) return '';
+    if (!F || (!G.married() && !F.single)) return '';
     var me = 'Тебе ' + G.ageWord(G.heroAge()) + '.', st = '';
+    if (F.single) st += ' Ты не замужем. ' + (G.heroAge() >= G.BRIDE_AGE ? 'На Покров придут сваты — жениху идти к тебе в дом примаком.' : 'С шестнадцати лет на Покров придут сваты.');
+    if (G.heroAge() >= 60) st += ' Годы берут своё — век хозяйки уже недолог.';
     if (F.preg && F.preg.known) {
       var left = Math.max(1, G.pregTerm() - G.pregDay()), mc = G.countKnown() && G.pregCount() > 1;
       st = ' Ты носишь ' + (mc ? G.multiWord(G.pregCount()) : 'ребёнка') + ' — ' + G.pregMonth() + '-й месяц, роды примерно через ' + G.days(left) + '. Тяжёлая работа даётся труднее' + (mc ? ', чем обычно, — многоплодную носить вдвое тяжелее' : G.trimester() === 2 ? ', особенно теперь' : '') + ' — поручай её помощникам.';
@@ -283,19 +286,22 @@
     var gt = G.grandTotal();
     if (gt) st += ' Ты уже бабушка, внуков — ' + gt + '.' + (G.heroAge() >= 55 ? ' По праздникам дочери приводят их погостить.' : '');
     if (!st && !F.kids.length) st = F.on ? ' Детей пока нет.' : ' Беременность выключена в меню.';
-    var html = '<section class="grp"><h2>Семья</h2><article class="job helper"><div class="job-ic">' + I('mother') + '</div><div class="job-main"><h3>Ты, хозяйка</h3><p>' + esc(me + st) + '</p></div>' +
+    var html = '<section class="grp"><h2>Семья' + (F.gen > 1 ? ' · ' + F.gen + '-е колено' : '') + '</h2><article class="job helper"><div class="job-ic">' + I('mother') + '</div><div class="job-main"><h3>Ты, хозяйка' + (F.name ? ' ' + esc(F.name) : '') + '</h3><p>' + esc(me + st) + '</p></div>' +
       '<div class="job-act"><button class="btn ghost" data-life="1">Вся жизнь</button></div></article>';
+    var gone = [];
     F.kids.forEach(function (k) {
+      if (k.dead) { gone.push(k); return; }
       var a = G.kidAge(k), f = k.sex === 'f', can = !k.married && a >= G.KID_WORK_AGE;
       var dow = '';
       if (f && !k.married && a >= G.DOWRY_AGE) {
         var c = G.dowryCount(k);
         dow = '<br>Приданое: ' + c.have + ' из ' + c.total + (a >= G.BRIDE_AGE ? '. ' + G.brideWord(G.matchChance(k)).replace(/^./, function (x) { return x.toUpperCase(); }) + '.' : '.');
       }
-      html += '<article class="job helper' + (k.married ? ' off' : '') + '"><div class="job-ic">' + I(a < 1 ? 'baby' : f ? 'girl' : 'boy') + '</div><div class="job-main"><h3>' + esc(k.name) + (k.married ? '' : ', ' + G.ageWord(a)) + '</h3><p>' + kidLine(k) + (can ? standLine(k) : '') + dow + '</p></div>' +
+      html += '<article class="job helper' + (k.married ? ' off' : '') + '"><div class="job-ic">' + I(a < 1 ? 'baby' : f ? 'girl' : 'boy') + '</div><div class="job-main"><h3>' + esc(k.name) + (k.sib ? ', ' + G.rel(k) : '') + (k.married ? '' : ', ' + G.ageWord(a)) + '</h3><p>' + kidLine(k) + (can ? standLine(k) : '') + dow + '</p></div>' +
         '<div class="job-act">' + (can ? '<button class="btn" data-helper="' + k.id + '"' + (k.busy > 0 ? ' disabled' : '') + '>Дать дело</button>' + standBtn(k.id, k) : '') +
         (dow ? '<button class="btn ghost" data-dowry="' + k.id + '">Сундук</button>' : '') + '</div></article>';
     });
+    if (gone.length) html += '<p class="muted gone">Помним: ' + esc(gone.map(function (k) { return k.name + ' (' + (k.dead.age < 1 ? 'младенцем' : G.ageWord(k.dead.age)) + ', ' + k.dead.y + '-й год)'; }).join(', ')) + '.</p>';
     return html + '</section>';
   }
   function dowryModal(id) {
@@ -1176,7 +1182,9 @@
       var why = j.avail(S);
       (why ? groups[j.group].off : groups[j.group].on).push({ j: j, why: why });
     });
-    var html = '<div class="scene"><canvas id="scene"></canvas></div><p class="fieldline">' + esc(fieldLine()) + '</p>' + goalStrip() + grunyaCard() + familyCard();
+    var F = S.family, banner = S.over ? '<div class="banner"><p><b>Род пресёкся.</b> Изба опустела.</p><button class="btn" data-over="1">Итог</button></div>'
+      : F && F.pendingHeir ? '<div class="banner"><p><b>Хозяйки не стало.</b> Выбери, какая дочь примет дом.</p><button class="btn" data-heir="1">Выбрать наследницу</button></div>' : '';
+    var html = banner + '<div class="scene"><canvas id="scene"></canvas></div><p class="fieldline">' + esc(fieldLine()) + '</p>' + goalStrip() + grunyaCard() + familyCard();
     order.forEach(function (gname) {
       var gr = groups[gname];
       html += '<section class="grp"><h2>' + gname + '</h2>';
@@ -1508,6 +1516,12 @@
     G.audio();
     if (d.v) { go(d.v); return; }
     if (d.go) { go(d.go); return; }
+    if (d.heir) { heirModal(); return; }
+    if (d.over) { overModal(); return; }
+    if ((d.job || d.quick || d.extra || d.helper || d.standing || d.order || d.chest || d.sell || d.sellall || d.buy || d.tool) && (S.over || (S.family && S.family.pendingHeir))) {
+      if (S.over) overModal(); else heirModal();
+      return;
+    }
     if (d.job || d.quick) {
       var job = JOBS.filter(function (j) { return j.id === (d.job || d.quick); })[0];
       if (job && !job.avail(S)) job.run(job, !!d.quick);
@@ -1620,6 +1634,8 @@
 
   function checkFinish() {
     var S = G.S, ch = chapter();
+    if (S.family && S.family.pendingHeir) { if (!AP.on) heirModal(); return; }
+    if (S.over) { if (!AP.on && !S.over.seen) { S.over.seen = true; G.save(); overModal(); } return; }
     if (!ch) return;
     var done = Object.keys(ch.goal).every(function (k) { return (S.goal[k] || 0) >= ch.goal[k]; });
     if (!done) return;
@@ -1654,6 +1670,40 @@
       (ch.rewardText ? '<p class="muted">Награда: ' + esc(ch.rewardText) + '.</p>' : ''), [{ label: 'За работу' }]);
   }
 
+  /* ---------- Наследница и конец рода ---------- */
+  function heirModal() {
+    var S = G.S, F = S.family, hs = G.heirs();
+    if (!F.pendingHeir) return;
+    if (!hs.length) { F.pendingHeir = false; S.over = { y: S.year }; G.save(); return overModal(); }
+    var line = function (k) {
+      var a = G.kidAge(k);
+      return '<li><b>' + esc(k.name) + '</b>, ' + G.ageWord(a) + ' — ' + (k.married ? 'замужем' + (k.grand ? ', детей ' + k.grand + ': вернётся с мужем-примаком и детьми' : ': вернётся с мужем-примаком') :
+        a >= G.KID_WORK_AGE ? 'не замужем, умение ' + G.qualityWord(k.skill).toLowerCase() + ', сделано дел ' + k.done : 'ещё мала — вырастет при отце') + '</li>';
+    };
+    G.modal('<h2>Кому принять дом?</h2><p>Хозяйство, снасти, земля, запасы и летопись переходят к дочери. Её умение в деле будет таким, как она научилась, помогая матери, — и немного от материнского.</p><ul class="lifelog">' + hs.map(line).join('') + '</ul>' +
+      '<p class="muted">Остальные дети станут ей братьями и сёстрами и будут помогать по-прежнему; сундуки сестёр останутся за ними.</p>',
+      hs.map(function (k) { return { label: k.name + ', ' + G.ageWord(G.kidAge(k)), fn: function () {
+        var r = G.succeed(k);
+        G.save(); view = 'yard'; render();
+        G.modal('<h2>Хозяйка — ' + esc(r.name) + '</h2><p>' + esc(r.name) + ' приняла дом' + (r.married ? ' и вернулась в него с мужем' + (r.kids ? ' и ' + (r.kids === 1 ? 'ребёнком' : 'детьми (' + r.kids + ')') : '') : '') + '. Ей ' + G.ageWord(r.age) + '.' + (r.grown ? ' Взрослые её дети (' + r.grown + ') остались своими семьями.' : '') + '</p>' +
+          (r.married ? '<p>Теперь она — «ты»: её дети, её беременности, её мастерство.</p>' : '<p>Пока она не замужем. ' + (r.age >= G.BRIDE_AGE ? 'На ближайший Покров придут сваты.' : 'Как исполнится шестнадцать, на Покров придут сваты.') + ' Жених пойдёт к ней в дом примаком.</p>') +
+          '<p class="muted">Прошлые хозяйки — в «Жизни героини», в разделе «Род».</p>', [{ label: 'Продолжить род', fn: checkFinish }]);
+      } }; }));
+  }
+  function dynastyHtml() {
+    var S = G.S, d = S.dynasty || [];
+    if (!d.length) return '';
+    return '<h3 class="lh">Род</h3><table class="life">' + d.map(function (h) {
+      return '<tr><td>' + h.gen + '-е колено: ' + esc(h.name.charAt(0).toUpperCase() + h.name.slice(1)) + '<small>умерла на ' + (h.age + 1) + '-м году, в ' + h.y + '-м году хозяйства</small></td><td>детей ' + h.kids + (h.dead ? ', умерло ' + h.dead : '') + (h.grand ? ', внуков ' + h.grand : '') + '</td></tr>';
+    }).join('') + '</table>';
+  }
+  function overModal() {
+    var S = G.S;
+    G.modal('<h2>Род пресёкся</h2><p>Дочерей, чтобы принять дом, не осталось. Изба опустела; землю взяла община, снасти разошлись по соседям.</p>' +
+      '<p>Хозяйство продержалось ' + G.ageWord(S.year) + '. Соткано кусков: ' + S.stats.woven + ', напрядено мотков: ' + S.stats.spun + ', выполнено заказов: ' + S.stats.orders + '.</p>' + dynastyHtml(),
+      [{ label: 'Начать заново', fn: function () { G.resetSave(); G.save(); view = 'yard'; render(); intro(); } }, { label: 'Летопись жизни', cls: 'ghost', fn: lifeModal }]);
+  }
+
   /* ---------- Жизнь героини: вся статистика ---------- */
   function lifeModal() {
     var S = G.S, F = S.family, L = G.life(), st = S.stats, YD = G.YEAR_DAYS;
@@ -1661,10 +1711,11 @@
     var tbl = function (title, rows) { rows = rows.filter(Boolean).join(''); return rows ? '<h3 class="lh">' + esc(title) + '</h3><table class="life">' + rows + '</table>' : ''; };
     var plu = function (n, a, b, c) { return n + ' ' + G.plural(n, a, b, c); };
     var kidAgeW = function (k) { var a = G.kidAge(k); return a < 1 ? 'до года' : G.ageWord(a); };
-    var age = G.heroAge(), kids = F.kids, sons = kids.filter(function (k) { return k.sex === 'm'; }).length, home = G.kidHome().length;
+    var age = G.heroAge(), kids = G.ownKids(), sons = kids.filter(function (k) { return k.sex === 'm'; }).length, home = G.kidHome().length;
     var wed = kids.filter(function (k) { return k.married; }).length;
     var wedYears = F.wedAbs !== undefined ? Math.floor((S.abs - F.wedAbs) / YD) : null;
-    var html = '<h2>Жизнь героини</h2>';
+    var html = '<h2>Жизнь героини' + (F.name ? ': ' + esc(F.name) : '') + '</h2>';
+    var died = kids.filter(function (k) { return k.dead; });
     html += tbl('Годы', [
       tr('Возраст', G.ageWord(age)),
       tr('Год в хозяйстве', S.year),
@@ -1679,6 +1730,7 @@
         tr('Беременностей', L.pregs, F.preg && !F.preg.known ? 'учтена и та, о которой ты ещё не знаешь' : ''),
         tr('Не доношено', F.losses || 0, F.losses ? 'из них замечено: ' + (L.lossSeen || 0) + ', остальные — на раннем сроке' : ''),
         L.pregs ? tr('Доношено', Math.round(L.births / Math.max(1, L.pregs - (F.preg ? 1 : 0)) * 100) + '%') : '',
+        died.length ? tr('Умерло детей', died.length, died.filter(function (k) { return k.dead.age < 5; }).length + ' — до пяти лет') : '',
         tr('Живут дома', home),
         wed ? tr('Выданы замуж', wed) : '',
         G.grandTotal() ? tr('Внуков', G.grandTotal()) : '',
@@ -1706,10 +1758,12 @@
     ].concat(exp.map(function (x) { return tr(x.j.title, plu(x.n, 'раз', 'раза', 'раз'), G.mastery(x.j.id).word); })));
     if (kids.length) {
       html += '<h3 class="lh">Дети поимённо</h3><table class="life">' + kids.map(function (k) {
+        if (k.dead) return '<tr><td>† ' + esc(k.name) + '<small>' + (k.dead.age < 1 ? 'младенцем' : esc(G.ageWord(k.dead.age))) + ', ' + k.dead.y + '-й год</small></td><td>' + esc(k.dead.cause) + '</td></tr>';
         var a = G.kidAge(k), what = k.married ? 'замужем' + (k.grand ? ', детей ' + k.grand : '') : a >= G.KID_WORK_AGE ? 'умение ' + G.qualityWord(k.skill).toLowerCase() + ', дел ' + k.done : a < 1 ? 'в люльке' : 'мал' + (k.sex === 'f' ? 'а' : '') + ' ещё';
         return '<tr><td>' + (k.sex === 'f' ? '♀ ' : '♂ ') + esc(k.name) + '<small>' + esc(kidAgeW(k)) + '</small></td><td>' + esc(what) + '</td></tr>';
       }).join('') + '</table>';
     }
+    html += dynastyHtml();
     if (F.log && F.log.length) {
       html += '<h3 class="lh">Летопись семьи</h3><ul class="lifelog">' + F.log.map(function (e) { return '<li><b>' + e.y + '-й год.</b> ' + esc(e.t) + '</li>'; }).join('') + '</ul>';
     }
@@ -1959,6 +2013,8 @@
   function apDate() { var S = G.S; return S.year + '-й год, ' + G.SEASONS[S.season].name.toLowerCase() + ', ' + S.day + '-й день'; }
   function apStep() {
     if (!AP.on) return;
+    if (G.S.over || (G.S.family && G.S.family.pendingHeir)) return apStop('нужна наследница');
+    G.deathNews.length = 0;
     var S = G.S, when = apDate();
     AP.depth = 0; AP.cur = [];
     try {
@@ -1971,6 +2027,7 @@
     } catch (e) { AP.cur.push('Сбой: ' + e.message); AP.log.push({ when: when, what: AP.cur.join(' · ') }); return apStop('сбой'); }
     HELPER = false; HUSBAND = false; AP.pref = null;
     AP.log.push({ when: when, what: AP.cur.join(' · ') });
+    if (G.deathNews.length) { G.save(); render(); return apStop('смерть в семье'); }
     if (AP.log.length > 400) AP.log.shift();
     G.save(); render(); apBar();
     if (AP.until && S.abs >= AP.until) return apStop('срок вышел');
@@ -1995,7 +2052,7 @@
     var S = G.S;
     G.closeModal();
     AP.on = true; AP.log = []; AP.until = days ? S.abs + days : 0;
-    AP.start = { abs: S.abs, coins: S.coins, spun: S.stats.spun, woven: S.stats.woven, sold: S.stats.sold, orders: S.stats.orders, chapter: S.chapter, kids: S.family ? S.family.kids.length : 0,
+    AP.start = { abs: S.abs, coins: S.coins, spun: S.stats.spun, woven: S.stats.woven, sold: S.stats.sold, orders: S.stats.orders, chapter: S.chapter, kids: S.family ? G.nOwn() : 0,
       strips: S.field.strips, tools: Object.keys(S.tools).filter(function (k) { return S.tools[k]; }).length };
     view = 'yard'; render(); apBar();
     AP.t = setTimeout(apStep, 300);
@@ -2007,17 +2064,21 @@
     var S = G.S, a = AP.start, days = S.abs - a.abs;
     var tr = function (nm, v) { return '<tr><td>' + esc(nm) + '</td><td>' + v + '</td></tr>'; };
     var sign = function (n) { return (n > 0 ? '+' : '') + n; };
-    var html = '<h2>Автоигра: ' + esc(why || 'остановлено') + '</h2><table class="life">' +
+    var news = G.deathNews.splice(0);
+    var html = '<h2>Автоигра: ' + esc(why || 'остановлено') + '</h2>' + news.map(function (t) { return '<p class="say">' + esc(t) + '</p>'; }).join('') + '<table class="life">' +
       tr('Прожито дней', days + (days >= 48 ? ' — около ' + G.ageWord(Math.round(days / 48)) : '')) +
       tr('Деньги', G.kop(S.coins) + ' (' + sign(S.coins - a.coins) + ')') +
       tr('Напрядено мотков', sign(S.stats.spun - a.spun)) + tr('Соткано кусков', sign(S.stats.woven - a.woven)) +
       tr('Продано вещей', sign(S.stats.sold - a.sold)) + tr('Выполнено заказов', sign(S.stats.orders - a.orders)) +
       (S.chapter > a.chapter ? tr('Пройдено глав', sign(S.chapter - a.chapter)) : '') +
       (S.field.strips > a.strips ? tr('Куплено полос земли', sign(S.field.strips - a.strips)) : '') +
-      (S.family && S.family.kids.length > a.kids ? tr('Родилось детей', sign(S.family.kids.length - a.kids)) : '') + '</table>' +
+      (S.family && G.nOwn() > a.kids ? tr('Родилось детей', sign(G.nOwn() - a.kids)) : '') + '</table>' +
       '<h3 class="lh">Последние дни</h3><ul class="lifelog">' + AP.log.slice(-25).reverse().map(function (e) { return '<li><b>' + esc(e.when) + '.</b> ' + esc(e.what) + '</li>'; }).join('') + '</ul>';
     G.save(); render();
-    G.modal(html, [{ label: 'Хорошо' }, { label: 'Продолжить', cls: 'ghost', fn: apMenu }]);
+    var F = S.family;
+    if (F && F.pendingHeir) G.modal(html, [{ label: 'Выбрать наследницу', fn: heirModal }]);
+    else if (S.over) G.modal(html, [{ label: 'Дальше', fn: function () { S.over.seen = true; overModal(); } }]);
+    else G.modal(html, [{ label: 'Хорошо' }, { label: 'Продолжить', cls: 'ghost', fn: apMenu }]);
   }
   function apMenu() {
     G.modal('<h2>Автоигра</h2><p>Героиня будет сама выбирать самое выгодное дело каждый день: вовремя сеять, полоть, теребить и поднимать тресту, ' +

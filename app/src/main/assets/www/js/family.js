@@ -92,11 +92,16 @@
   };
   G.lifeAdd = function (k, n) { var L = G.life(); L[k] = (L[k] || 0) + (n === undefined ? 1 : n); };
 
-  G.married = function () { var S = G.S; return S.chapter >= 1 || S.finished; };
+  G.married = function () { var S = G.S; return (S.chapter >= 1 || S.finished) && !(S.family && S.family.single); };
+  /* свои дети хозяйки (с умершими — сколько родила); братья и сёстры наследницы помечены sib */
+  G.ownKids = function () { return G.S.family.kids.filter(function (k) { return !k.sib; }); };
+  G.nOwn = function () { return G.ownKids().length; };
+  G.rel = function (k) { var f = k.sex === 'f'; return k.sib ? (f ? 'сестра' : 'брат') : (f ? 'дочь' : 'сын'); };
+  G.deathNews = [];
   G.heroAge = function () { return Math.floor((G.S.abs - G.S.family.heroBorn) / YD); };
   G.kidAge = function (k) { return Math.floor((G.S.abs - k.born) / YD); };
   G.ageWord = function (n) { return n + ' ' + G.plural(n, 'год', 'года', 'лет'); };
-  G.kidHome = function () { return G.S.family.kids.filter(function (k) { return !k.married; }); };
+  G.kidHome = function () { return G.S.family.kids.filter(function (k) { return !k.married && !k.dead; }); };
   G.kidHelpers = function () { return G.kidHome().filter(function (k) { return G.kidAge(k) >= G.KID_WORK_AGE; }); };
   G.findKid = function (id) { return G.S.family.kids.filter(function (k) { return k.id === +id; })[0] || null; };
 
@@ -178,10 +183,10 @@
   /* может ли вообще ещё понести (без учёта паузы после родов) */
   G.fertile = function () {
     var F = G.S.family;
-    return F.on && G.married() && !F.preg && F.kids.length < G.MAX_KIDS && G.conceiveChance(G.heroAge()) > 0;
+    return F.on && G.married() && !F.preg && G.nOwn() < G.MAX_KIDS && G.conceiveChance(G.heroAge()) > 0;
   };
   /* после двенадцати детей понести втрое труднее */
-  G.dayChance = function () { return G.conceiveChance(G.heroAge()) * G.blessMult() * (G.S.family.kids.length >= G.MANY_KIDS ? 0.3 : 1); };
+  G.dayChance = function () { return G.conceiveChance(G.heroAge()) * G.blessMult() * (G.nOwn() >= G.MANY_KIDS ? 0.3 : 1); };
   /* Заранее выбрать день зачатия: каждый день с вероятностью p, начиная с конца паузы.
      Если шанс изменился (молитва, возраст), день выбирается заново — по статистике это то же, что бросать кубик каждый день. */
   G.rollNext = function () {
@@ -220,7 +225,7 @@
       return out;
     }
     if (!F.on) return ['Беременности выключены в меню — повитухе нечего сказать.'];
-    if (F.kids.length >= G.MAX_KIDS) return ['«Пятнадцать детей подняла — больше Бог не даст. Отдыхай, матушка».'];
+    if (G.nOwn() >= G.MAX_KIDS) return ['«Пятнадцать детей подняла — больше Бог не даст. Отдыхай, матушка».'];
     var age = G.heroAge();
     if (G.conceiveChance(age) <= 0) return ['«Годы твои вышли — теперь жди внуков».'];
     G.rollNext();
@@ -230,7 +235,7 @@
       : 'Пока кормишь грудью, не понесёшь — ещё ' + G.days(lock) + '. Если невтерпёж, отлучай дитя раньше, на рожок.');
     if (G.banLeft()) out.push('«После такой тяжести тебе надо оправиться. Пока сезон не минет — ещё ' + G.days(G.banLeft()) + ' — ни заговаривать, ни обереги давать не стану. Сначала встань на ноги».');
     else if (F.post > 0) out.push('После родов отлежись ещё ' + G.days(F.post) + '.');
-    if (F.kids.length >= G.MANY_KIDS) out.push('«' + F.kids.length + ' детей у тебя — понести теперь трудно, а доносить ещё труднее».');
+    if (G.nOwn() >= G.MANY_KIDS) out.push('«' + G.nOwn() + ' детей у тебя — понести теперь трудно, а доносить ещё труднее».');
     var n = F.nextC - now;
     var lo = Math.max(0, n - rint(1, 3)), hi = n + rint(1, 3);
     out.push(n <= 1 ? 'Повитуха пошептала над водой и сказала: «Скоро, совсем скоро — в ближайшие дни».'
@@ -259,14 +264,14 @@
     if (G.banLeft()) return 'повитуха отказывает';
     if (p.svc) return 'уже сделано';
     if (G.pregDay() >= 12) return 'поздно: только в первые три месяца';
-    if (F.kids.length + 2 > G.MAX_KIDS) return 'больше детей не будет';
+    if (G.nOwn() + 2 > G.MAX_KIDS) return 'больше детей не будет';
     return null;
   };
   /* Сохранное зелье: беременность, о которой уже знают, не уйдёт — ни сама, ни от надрыва.
      Цена 100–200: дороже после 35 и 45 лет, при двойне-тройне и после двенадцати детей. */
   G.keepPrice = function () {
     var a = G.heroAge(), F = G.S.family;
-    return Math.min(200, 100 + (a >= 35 ? 50 : 0) + (a >= 45 ? 50 : 0) + (G.pregCount() > 1 || F.kids.length >= G.MANY_KIDS ? 50 : 0));
+    return Math.min(200, 100 + (a >= 35 ? 50 : 0) + (a >= 45 ? 50 : 0) + (G.pregCount() > 1 || G.nOwn() >= G.MANY_KIDS ? 50 : 0));
   };
   G.keepPreg = function () {
     var p = G.S.family.preg, kp = G.keepPrice();
@@ -278,7 +283,7 @@
     var F = G.S.family, p = F.preg;
     G.S.coins -= G.MULTI_SERVICE; G.lifeAdd('svc'); G.lifeAdd('mwCoins', G.MULTI_SERVICE);
     var n = Math.random() < 0.5 ? 2 : 3;
-    if (F.kids.length + n > G.MAX_KIDS) n = G.MAX_KIDS - F.kids.length;
+    if (G.nOwn() + n > G.MAX_KIDS) n = G.MAX_KIDS - G.nOwn();
     p.count = Math.max(p.count || 1, n); p.svc = true; p.cknown = true;
     G.unlock('dvoynya');
     return p.count;
@@ -310,7 +315,7 @@
     if (!F.on) return 'Беременности выключены в меню.';
     if (F.preg && F.preg.known) return 'Ты и так носишь ребёнка — молись, чтобы родился здоровым.';
     if (G.heroAge() >= 55) return 'Своих детей уже не будет — теперь молятся о внуках.';
-    if (F.kids.length >= G.MAX_KIDS) return 'Пятнадцать детей — больше Бог не даст.';
+    if (G.nOwn() >= G.MAX_KIDS) return 'Пятнадцать детей — больше Бог не даст.';
     return null;
   };
 
@@ -359,7 +364,7 @@
   };
   /* повитуха о новой беременности — смотря какая по счёту */
   G.midwifeLine = function () {
-    var n = G.S.family.kids.length;
+    var n = G.nOwn();
     if (n === 0) return G.pick(['«Первенец — радость в доме. Береги себя: тяжёлого не поднимай, на холодной земле не сиди».', '«Ну, с почином тебя! Первое дитя — оно самое памятное».']);
     if (n < 5) return G.pick(['«Опять ко мне? Вот и славно — детный дом Богу угоден».', '«Уж не в первый раз — сама знаешь, как беречься».', '«Растёт семья. Старшие помогут — им уже есть чем».']);
     if (n < G.MANY_KIDS) return G.pick(['«Ты у меня частая гостья — уж и не упомню, какой по счёту».', '«Полна изба, а Бог всё даёт. Только себя не загони — без матери и полной избе худо».', '«' + (n + 1) + '-й? Ну, крепкая ты баба, ничего не скажешь».']);
@@ -387,6 +392,7 @@
     var S = G.S, F = S.family;
     if (!F) return;
     S.abs++;
+    if (F.pendingHeir || S.over) return;
     F.strain *= 0.6;
     if (F.post > 0) F.post--;
     F.kids.forEach(function (k) { if (k.busy > 0) k.busy--; });
@@ -435,7 +441,7 @@
         if (S.season === 0 && !S.field.sown) events[events.length - 1].text.push('Муж сказал: «Пашню в этот раз я сам подниму и посею — тебе нынче не до сохи».');
       }
       if (F.preg && pd >= G.pregTerm()) {
-        var cnt = Math.min(G.pregCount(), G.MAX_KIDS - F.kids.length), hard = Math.random() < [0.15, 0.15, 0.4, 0.6][cnt];
+        var cnt = Math.min(G.pregCount(), G.MAX_KIDS - G.nOwn()), hard = Math.random() < [0.15, 0.15, 0.4, 0.6][cnt];
         var ks = newKids(F, Math.max(1, cnt)), kid = ks[0];
         G.lifeAdd('births'); if (ks.length === 2) G.lifeAdd('twins'); if (ks.length === 3) G.lifeAdd('triplets'); if (hard) G.lifeAdd('hard');
         F.preg = null; F.ail = null; F.strain = 0; F.lastBirth = S.abs; F.post = S.tools.banya ? (hard ? 5 : 3) : (hard ? 9 : 5); F.lockUntil = S.abs + G.nurseGap(); F.nextC = null;
@@ -468,22 +474,22 @@
       {
         var hidden = Math.random() < 0.25; /* в 75% случаев замечает уже в первом триместре */
         var mo = G.multiOdds(), x = Math.random(), cnt = x < mo.r ? 3 : x < mo.r + mo.t ? 2 : 1;
-        cnt = Math.max(1, Math.min(cnt, G.MAX_KIDS - F.kids.length));
+        cnt = Math.max(1, Math.min(cnt, G.MAX_KIDS - G.nOwn()));
         F.multiWish = null;
         G.life(); G.lifeAdd('pregs');
         F.preg = { start: S.abs, known: false, hidden: hidden, reveal: hidden ? rint(12, 14) : rint(5, 9), count: cnt };
         /* не всякая беременность донашивается: чаще всего теряют в первые месяцы */
         var lc = G.lossChance(age);
-        if (age >= 33 && F.kids.length < 8) lc *= Math.max(0.3, 1 - (8 - F.kids.length) * 0.12);
+        if (age >= 33 && G.nOwn() < 8) lc *= Math.max(0.3, 1 - (8 - G.nOwn()) * 0.12);
         if (cnt > 1) lc += 0.06 * (cnt - 1);
-        if (F.kids.length >= G.MANY_KIDS) lc = Math.min(0.9, lc + 0.15);
+        if (G.nOwn() >= G.MANY_KIDS) lc = Math.min(0.9, lc + 0.15);
         if (Math.random() < lc) F.preg.loss = Math.random() < 0.8 ? rint(3, 11) : rint(12, 20);
       }
     }
 
     /* дни рождения детей */
     F.kids.forEach(function (k) {
-      if (k.married) return;
+      if (k.married || k.dead) return;
       var dd = S.abs - k.born;
       if (dd <= 0 || dd % YD) return;
       var a = dd / YD;
@@ -492,22 +498,33 @@
         ? k.name + ' подросла. Теперь её можно звать в помощь: мять, трепать, чесать и прясть. Работает она сама, не тратя твоих дней, и умение её растёт с каждым делом.'
         : k.name + ' подрос. Теперь он может полоть и теребить лён, отбивать коробочки, мять и вить верёвки — сам, не тратя твоих дней.'] });
       if (a === G.DOWRY_AGE && k.sex === 'f') events.push({ title: k.name + ': ' + G.ageWord(a), text: ['Пора копить ' + G.dat(k.name) + ' приданое: холсты, белёные полотна, рушники и вышитую рубаху. Сундук — в карточке дочери во дворе.', 'К шестнадцати годам он должен быть полон. Чем лучше она сама прядёт и треплет, тем охотнее посватаются.'] });
-      if (a === G.BRIDE_AGE && k.sex === 'f') events.push({ title: k.name + ': ' + G.ageWord(a), text: ['Дочь на выданье. Сваты ходят после Покрова — если сундук будет полон.'] });
+      if (a === G.BRIDE_AGE && k.sex === 'f') events.push({ title: k.name + ': ' + G.ageWord(a), text: [(k.sib ? 'Сестра' : 'Дочь') + ' на выданье. Сваты ходят после Покрова — если сундук будет полон.'] });
     });
+
+    /* смерть детей: чаще всего — младенцами; сыновей, бывало, забирали река, извоз и рекрутчина */
+    G.kidHome().forEach(function (k) {
+      var a = G.kidAge(k), q = G.childDeath(k, a);
+      if (Math.random() >= 1 - Math.pow(1 - q, 1 / YD)) return;
+      G.kidDies(k, events);
+    });
+
+    /* хозяйка в летах: с шестидесяти год от года всё ближе к концу */
+    if (Math.random() < 1 - Math.pow(1 - G.heroDeath(), 1 / YD)) { G.heroDies(events); return; }
 
     /* внуки: замужние дочери рожают примерно раз в два года, пока им нет сорока пяти */
     F.kids.forEach(function (k) {
-      if (!k.married || k.gnext === undefined || S.abs < k.gnext) return;
-      if (G.kidAge(k) >= 45) { k.gnext = undefined; return; }
+      if (!k.married || k.dead || k.gnext === undefined || S.abs < k.gnext) return;
+      if (G.kidAge(k) >= 45 || (k.grand || 0) >= 12) { k.gnext = undefined; return; }
       var f = Math.random() < 0.5;
       k.grand = (k.grand || 0) + 1; k.gnext = S.abs + rint(85, 105);
-      events.push({ title: f ? 'Родилась внучка' : 'Родился внук', text: ['У ' + G.gen(k.name) + ' ' + (f ? 'родилась дочка' : 'родился сын') + '. Внуков у тебя теперь — ' + G.grandTotal() + '.'] });
+      if (k.sib) events.push({ title: f ? 'Родилась племянница' : 'Родился племянник', text: ['У сестры ' + G.gen(k.name) + ' ' + (f ? 'родилась дочка' : 'родился сын') + '.'] });
+      else events.push({ title: f ? 'Родилась внучка' : 'Родился внук', text: ['У ' + G.gen(k.name) + ' ' + (f ? 'родилась дочка' : 'родился сын') + '. Внуков у тебя теперь — ' + G.grandTotal() + '.'] });
     });
     /* с пятидесяти пяти внуков приводят погостить по праздникам */
     var h0 = G.holiday();
     if (h0 && ['pokrov', 'maslenitsa', 'kupala'].indexOf(h0.id) >= 0 && G.heroAge() >= 55) {
       F.kids.forEach(function (k) {
-        if (!k.married || !k.grand) return;
+        if (!k.married || !k.grand || k.sib || k.dead) return;
         var gift = G.pick([['tonkaya', 2, 'внучки напряли тебе тонкой пряжи'], ['kudel', 3, 'внуки натрепали и вычесали кудели'], ['verevka', 1, 'внук свил верёвку'], [null, 0, 'внуки принесли пирогов и гостинцев']]);
         if (gift[0]) G.add(gift[0], gift[1], 0.65);
         events.push({ title: 'Внуки в гостях', text: [k.name + ' привела ' + (k.grand === 1 ? 'внука' : 'внуков (' + k.grand + ')') + ' погостить к бабушке.', 'В подарок ' + gift[2] + (gift[0] ? ': +' + gift[1] + ' ' + G.RES[gift[0]].name.toLowerCase() + '.' : '.')] });
@@ -516,6 +533,14 @@
 
     /* Покров — сватовство */
     var hol = G.holiday();
+    if (hol && hol.id === 'pokrov' && F.single && G.heroAge() >= G.BRIDE_AGE) {
+      if (Math.random() < 0.75) {
+        F.single = false; F.wedAbs = S.abs;
+        F.log.push({ y: S.year, t: 'Свадьба: в дом вошёл зять-примак' });
+        events.push({ title: 'Свадьба', text: ['Невеста с домом и хозяйством — завидная. После Покрова сваты пришли из соседней деревни: жених согласен идти к тебе в дом примаком.',
+          'Сыграли свадьбу. Теперь в доме снова есть мужик — и снова могут быть дети.'] });
+      } else events.push({ title: 'Сватовство отложили', text: ['Сваты приходили, да не сговорились: жених не захотел идти в примаки. Через год придут другие.'] });
+    }
     if (hol && hol.id === 'pokrov') {
       G.kidHome().forEach(function (k) {
         if (k.sex !== 'f' || G.kidAge(k) < G.BRIDE_AGE) return;
@@ -541,7 +566,111 @@
     }
   };
 
-  G.grandTotal = function () { return G.S.family.kids.reduce(function (a, k) { return a + (k.grand || 0); }, 0); };
+  G.grandTotal = function () { return G.ownKids().reduce(function (a, k) { return a + (k.dead ? 0 : k.grand || 0); }, 0); };
+  /* ---------- Смерть и наследство ---------- */
+  /* годовой шанс умереть ребёнку или взрослому сыну/дочери, живущим дома */
+  G.childDeath = function (k, a) {
+    var q = a < 1 ? 0.07 : a < 5 ? 0.02 : a < 15 ? 0.006 : a < 50 ? (k.sex === 'm' ? 0.007 : 0.003) : a < 60 ? 0.015 : Math.min(0.9, 0.04 * Math.exp(0.12 * (a - 60)));
+    return q * (G.S.tools.banya ? 0.8 : 1);
+  };
+  G.DEATH_CAUSE = {
+    baby: ['огневица — сгорел' + '{a} в горячке за три дня', 'родимчик — ночью забил' + '{ся} в судорогах', 'грудная простуда'],
+    small: ['оспа', 'горловая болезнь — задохнул' + '{ся}', 'скарлатина', 'кровавый понос в жаркое лето'],
+    boy: ['утонул в реке, купаясь с ребятами', 'простыл на покосе и сгорел в горячке', 'зашибло деревом в лесу'],
+    girl: ['простыла и сгорела в горячке', 'оспа', 'утонула, полоская бельё на мостках'],
+    man: ['утонул на сплаве леса', 'замёрз в извозе, в метель', 'взят в рекруты и сгинул на войне', 'надорвался на тяжёлой работе'],
+    man2: ['утонул на сплаве леса', 'замёрз в извозе, в метель', 'надорвался на тяжёлой работе', 'слёг с горячкой и не встал'],
+    woman: ['сгорела в горячке', 'чахотка — истаяла за зиму'],
+    old: ['умер{ла} от старости, тихо, во сне', 'слёг{ла} с хворью и не встал{а}', 'отошёл{ла} после долгой болезни']
+  };
+  G.kidDies = function (k, events) {
+    var S = G.S, F = S.family, a = G.kidAge(k), f = k.sex === 'f';
+    var pool = a < 1 ? G.DEATH_CAUSE.baby : a < 5 ? G.DEATH_CAUSE.small : a < 15 ? G.DEATH_CAUSE[f ? 'girl' : 'boy'] : a >= 55 ? G.DEATH_CAUSE.old : f ? G.DEATH_CAUSE.woman : G.DEATH_CAUSE[a < 35 ? 'man' : 'man2'];
+    var cause = G.pick(pool).replace('{a}', f ? 'а' : '').replace('{ся}', f ? 'ась' : 'ся').replace('отошёл{ла}', f ? 'отошла' : 'отошёл').replace('слёг{ла}', f ? 'слегла' : 'слёг').replace(/\{ла\}/g, f ? 'ла' : '').replace('{а}', f ? 'а' : '');
+    k.dead = { abs: S.abs, y: S.year, age: a, cause: cause }; k.standing = null; k.busy = 0;
+    /* сундук приданого возвращается в хозяйство */
+    Object.keys(k.dowry || {}).forEach(function (r) { var n = k.dowry[r]; if (n) G.add(r, n, k.dq / Math.max(1, G.dowryCount(k).have)); });
+    k.dowry = {};
+    var rel = G.rel(k), age = a < 1 ? 'младенцем' : 'на ' + (a + 1) + '-м году';
+    F.log.push({ y: S.year, t: 'Умер' + (f ? 'ла ' : ' ') + rel + ' ' + k.name + ' (' + (a < 1 ? 'до года' : G.ageWord(a)) + '): ' + cause });
+    var txt = (rel.charAt(0).toUpperCase() + rel.slice(1)) + ' ' + k.name + ' умер' + (f ? 'ла' : '') + ' ' + age + '. ' + cause.charAt(0).toUpperCase() + cause.slice(1) + '.';
+    events.push({ title: 'Горе в доме', death: true, text: [txt, 'Отпели в церкви и похоронили на погосте под берёзами. Свекровь затеплила лампадку в красном углу, и всю неделю в доме говорили вполголоса.',
+      a < 5 ? 'Так бывало почти в каждой семье: не всякое дитя доживало до пяти лет. Но от этого не легче.' : 'Его место за столом долго никто не занимал.'.replace('Его', f ? 'Её' : 'Его')] });
+    G.deathNews.push(txt);
+  };
+  /* хозяйке после шестидесяти: годовой шанс растёт; трудные роды укорачивают век, баня — продлевает */
+  G.heroDeath = function () {
+    var S = G.S, F = S.family, age = G.heroAge();
+    if (age < 60 || !F) return 0;
+    var hard = Math.min(5, (F.life && F.life.hard) || 0);
+    return Math.min(0.9, 0.04 * Math.exp(0.12 * (age - 60)) * (S.tools.banya ? 0.85 : 1) * (1 + 0.04 * hard));
+  };
+  /* наследницы: свои живые дочери — сначала незамужние от двенадцати лет, потом замужние, потом младшие */
+  G.heirs = function () {
+    var own = G.ownKids().filter(function (k) { return k.sex === 'f' && !k.dead; });
+    var rank = function (k) { return !k.married && G.kidAge(k) >= 12 ? 0 : k.married ? 1 : 2; };
+    return own.sort(function (a, b) { return rank(a) - rank(b) || a.born - b.born; });
+  };
+  G.heroDies = function (events) {
+    var S = G.S, F = S.family, age = G.heroAge(), heirs = G.heirs();
+    F.pendingHeir = true; F.preg = null; F.ail = null;
+    F.log.push({ y: S.year, t: (F.name ? 'Скончалась хозяйка ' + F.name : 'Ты скончалась') + ' на ' + (age + 1) + '-м году' });
+    var txt = (F.name ? 'Хозяйка ' + F.name : 'Хозяйка') + ' тихо отошла на ' + (age + 1) + '-м году — под утро, после всенощной. Накануне ещё сидела за прялкой.';
+    events.push({ title: 'Кончина хозяйки', death: true, text: [txt,
+      'Обмыли, обрядили в рубаху, что сама вышила к смертному часу, и проводили всем селом. Холсты её работы постелили на поминальный стол.',
+      heirs.length ? 'Хозяйство переходит к дочери. Выбери наследницу — с ней продолжится род.' : 'Дочерей, чтобы принять дом, не осталось. Род пресёкся.'] });
+    G.deathNews.push(txt);
+    if (!heirs.length) { S.over = { y: S.year, age: age }; F.pendingHeir = false; G.archiveHero(age); }
+  };
+  G.archiveHero = function (age) {
+    var S = G.S, F = S.family, own = G.ownKids();
+    S.dynasty = S.dynasty || [];
+    S.dynasty.push({ name: F.name || 'первая хозяйка', gen: F.gen || 1, born: F.heroBorn, age: age, y: S.year,
+      kids: own.length, dead: own.filter(function (k) { return k.dead; }).length, grand: G.grandTotal(),
+      births: (F.life && F.life.births) || 0, losses: F.losses || 0 });
+  };
+  /* сколько опыта соответствует умению ребёнка (обратная к формуле мастерства) */
+  function expFor(skill) { return skill <= 0.5 ? 0 : Math.round(-22 * Math.log(1 - Math.min(0.97, (skill - 0.5) / 0.47))); }
+  G.succeed = function (kid) {
+    var S = G.S, F = S.family, age = G.heroAge(), wasMarried = !!kid.married;
+    G.archiveHero(age);
+    var heirName = kid.name;
+    /* опыт: часть умения матери перенята, своё — по тому, что делала сама */
+    var exp = {};
+    Object.keys(S.exp || {}).forEach(function (id) { exp[id] = Math.round(S.exp[id] * 0.35); });
+    G.KID_JOBS.f.forEach(function (id) { exp[id] = Math.max(exp[id] || 0, expFor(kid.skill) + Math.round(kid.done / 4)); });
+    S.exp = exp;
+    /* остальные дети матери — теперь братья и сёстры хозяйки */
+    var others = F.kids.filter(function (k) { return k !== kid; });
+    others.forEach(function (k) { k.sib = true; });
+    /* замужняя наследница возвращается с мужем-примаком и своими детьми */
+    var mine = [], grown = 0, used = F.kids.map(function (k) { return k.name; });
+    if (wasMarried && kid.grand) {
+      var from = (kid.married.at || S.abs - 48) + 40, span = Math.max(10, S.abs - from);
+      for (var i = 0; i < kid.grand; i++) {
+        var sex = Math.random() < 0.5 ? 'f' : 'm', pool = (sex === 'f' ? G.NAMES_F : G.NAMES_M).filter(function (n) { return used.indexOf(n) < 0; });
+        var nm = G.pick(pool.length ? pool : (sex === 'f' ? G.NAMES_F : G.NAMES_M)); used.push(nm);
+        var born = Math.round(from + span * (i + Math.random() * 0.6) / kid.grand);
+        var ka = (S.abs - born) / YD;
+        if (ka >= 18) { grown++; continue; } /* взрослые остались своими семьями */
+        mine.push({ id: F.seq++, name: nm, sex: sex, born: born, skill: ka >= 7 ? Math.min(0.6, 0.25 + 0.03 * (ka - 7)) : 0.25, busy: 0, done: 0, dowry: {}, dq: 0, married: null, tries: 0 });
+      }
+    }
+    F.kids = mine.concat(others);
+    F.name = heirName; F.heroBorn = kid.born; F.gen = (F.gen || 1) + 1;
+    F.preg = null; F.ail = null; F.strain = 0; F.post = 0; F.lastBirth = mine.length ? mine[mine.length - 1].born : -999;
+    F.lockUntil = undefined; F.nextC = null; F.nextFixed = false; F.nextCp = undefined; F.bless = null;
+    F.sexWish = null; F.multiWish = null; F.shortNurse = false; F.weakUntil = 0; F.mwBan = 0; F.losses = 0;
+    F.life = { pregs: mine.length + grown, births: mine.length + grown, twins: 0, triplets: 0, hard: 0, mw: 0, mwCoins: 0, potion: 0, sexAm: 0, multiAm: 0, haste: 0, svc: 0, church: 0, palomnik: 0, prayCoins: 0, lossSeen: 0 };
+    F.single = !wasMarried; F.wedAbs = wasMarried ? kid.married.at : undefined;
+    /* её сундук приданого остаётся в хозяйстве */
+    Object.keys(kid.dowry || {}).forEach(function (r) { if (kid.dowry[r]) G.add(r, kid.dowry[r], kid.dq / Math.max(1, G.dowryCount(kid).have)); });
+    F.pendingHeir = false;
+    F.log.push({ y: S.year, t: 'Хозяйкой в доме стала ' + heirName + (wasMarried ? ' — вернулась с мужем' + (mine.length ? ' и детьми' : '') : '') });
+    if (grown) F.log.push({ y: S.year, t: 'Взрослые дети ' + G.gen(heirName) + ' (' + grown + ') остались своими семьями' });
+    return { name: heirName, married: wasMarried, kids: mine.length, grown: grown, age: G.heroAge() };
+  };
+
   G.grandWord = function (n) { return n + ' ' + G.plural(n, 'внук', 'внука', 'внуков'); };
 
   /* положить вещь из амбара в сундук дочери */
