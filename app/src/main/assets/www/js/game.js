@@ -295,7 +295,7 @@
     if (gt) st += ' Ты уже бабушка, внуков — ' + gt + '.' + (G.heroAge() >= 55 ? ' По праздникам дочери приводят их погостить.' : '');
     if (!st && !F.kids.length) st = F.on ? ' Детей пока нет.' : ' Беременность выключена в меню.';
     var html = '<section class="grp"><h2>Семья' + (F.gen > 1 ? ' · ' + F.gen + '-е колено' : '') + '</h2><article class="job helper"><div class="job-ic">' + I('mother') + '</div><div class="job-main"><h3>Ты, хозяйка' + (F.name ? ' ' + esc(F.name) : '') + '</h3><p>' + esc(me + st) + '</p></div>' +
-      '<div class="job-act"><button class="btn ghost" data-life="1">Вся жизнь</button><button class="btn ghost" data-tree="1">Древо</button></div></article>';
+      '<div class="job-act"><button class="btn ghost" data-life="1">Вся жизнь</button><button class="btn ghost" data-dfirst="1" title="Холсты, белёные полотна, рушники и рубахи сразу идут в сундуки дочерей — прежде главы и заказов">Приданое: ' + (F.dowryFirst === false ? 'вручную' : 'прежде всего') + '</button><button class="btn ghost" data-tree="1">Древо</button></div></article>';
     var gone = [], own = G.ownKids();
     var shown = F.kids.filter(function (k) {
       if (k.dead) { if (!k.away && G.isClose(k)) gone.push(k); return false; }
@@ -415,6 +415,8 @@
     G.modal('<h2>Приданое: ' + esc(k.name) + '</h2><p>' + (a >= G.BRIDE_AGE ? 'Дочь на выданье — сваты придут на Покров, если сундук полон.' : 'К шестнадцати годам сундук должен быть полон: тогда на Покров придут сваты.') + '</p><ul class="chest">' + rows + '</ul>' +
       '<p class="muted">Собрано ' + c.have + ' из ' + c.total + (c.have ? ', качество ' + G.qualityWord(c.q) : '') + '. Сейчас ' + esc(k.name) + ' — ' + esc(G.brideWord(p)) + '. Главное для сватов — её собственное умение: давай ей мять, трепать, чесать и прясть.</p>',
       [{ label: 'Закрыть' }]);
+    var box = document.querySelector('#modal .chest');
+    if (box && !c.full) box.insertAdjacentHTML('afterend', '<p><button class="btn small" data-dall="' + k.id + '">Положить всё, что есть</button>' + (G.S.family.dowryFirst === false ? '' : ' <small class="muted">— и так кладётся само каждый день</small>') + '</p>');
   }
 
   /* ---------- Дела ---------- */
@@ -1665,6 +1667,13 @@
     if (d.tree) { treeModal(); return; }
     if (d.wed) { wedModal(d.wed); return; }
     if (d.dowry) { dowryModal(d.dowry); return; }
+    if (d.dfirst) {
+      var DF = G.S.family; DF.dowryFirst = DF.dowryFirst === false;
+      var dn = DF.dowryFirst ? G.dowryAuto() : 0;
+      G.toast(DF.dowryFirst ? 'Приданое прежде всего: готовое сразу ляжет в сундуки' + (dn ? ' (уложено ' + dn + ')' : '') : 'Приданое — вручную, через «Сундук»');
+      G.save(); render(); return;
+    }
+    if (d.dall) { var da = G.findKid(d.dall); if (da && G.dowryAuto(da)) { G.sfx('good'); G.save(); render(); } dowryModal(d.dall); return; }
     if (d.dput) {
       var dp = d.dput.split(':'), dk = G.findKid(dp[0]);
       if (dk && G.putDowry(dk, dp[1])) { G.sfx('good'); G.save(); render(); dowryModal(dk.id); }
@@ -2038,10 +2047,22 @@
     var ch = chapter();
     if (ch) Object.keys(ch.goal).forEach(function (k) { add(k, ch.goal[k] - (S.goal[k] || 0)); });
     S.orders.forEach(function (o) { Object.keys(o.need).forEach(function (k) { add(k, o.need[k]); }); });
-    if (S.family) G.kidHome().forEach(function (k) {
-      if (k.sex === 'f' && G.kidAge(k) >= G.DOWRY_AGE) Object.keys(G.DOWRY_GOAL).forEach(function (r) { add(r, G.DOWRY_GOAL[r] - (k.dowry[r] || 0)); });
-    });
+    apBrides(2).forEach(function (k) { Object.keys(G.DOWRY_GOAL).forEach(function (r) { add(r, G.DOWRY_GOAL[r] - (k.dowry[r] || 0)); }); });
     return n;
+  }
+  /* девушки, кому копить приданое (early — сколько лет загодя), старшие — первыми */
+  function apBrides(early) {
+    var S = G.S;
+    if (!S.family) return [];
+    return G.kidHome().filter(function (k) { return k.sex === 'f' && (k.wife === undefined || k.wife === null) && G.kidAge(k) >= G.DOWRY_AGE - (early || 0) && !G.dowryCount(k).full; })
+      .sort(function (a, b) { return a.born - b.born; });
+  }
+  /* чего не хватает на приданое — это главное дело автоигры после полевых работ */
+  function apDowry() {
+    var d = {}, any = false;
+    apBrides(2).forEach(function (k) { Object.keys(G.DOWRY_GOAL).forEach(function (r) { var n = G.DOWRY_GOAL[r] - (k.dowry[r] || 0); if (n > 0) { d[r] = (d[r] || 0) + n; any = true; } }); });
+    Object.keys(d).forEach(function (r) { d[r] = Math.max(0, d[r] - cnt(r)); if (!d[r]) delete d[r]; });
+    return { d: d, any: Object.keys(d).length > 0 };
   }
   /* недостача с учётом того, что уже лежит, и сколько нужно сырья под неё */
   function apPlan() {
@@ -2052,7 +2073,8 @@
     var tonk = g('tonkaya') + pol * 3 + g('rushnik') * 2 + g('skatert') * 3 + g('pestryad') * 2 + g('kruzhevo') * 2;
     var col = g('rushnik') + g('skatert') * 2 + g('rubaha') * 2 + g('pestryad');
     G.COLORS.forEach(function (c) { col += g(c); });
-    return { need: need, d: d, pol: pol, tonk: tonk, tonkShort: Math.max(0, tonk - cnt('tonkaya')), colShort: Math.max(0, col - colorCount()),
+    var dw = apDowry();
+    return { dow: dw.d, dowAny: dw.any, need: need, d: d, pol: pol, tonk: tonk, tonkShort: Math.max(0, tonk - cnt('tonkaya')), colShort: Math.max(0, col - colorCount()),
       tolst: Math.max(0, g('tolstaya') + g('holst') * 3 - cnt('tolstaya')), seedKeep: S.field.strips * 2 + 2 };
   }
   function seedShort() { var S = G.S; return S.field.strips * 2 - cnt('semya') - cnt('semyaO'); }
@@ -2093,9 +2115,9 @@
       case 'ripple': r = { s: 800 }; break;
       case 'spread': r = { s: 850 }; break;
       case 'lift': var pr = S.stlan.prog; r = { s: pr >= 0.9 || (S.season === 3 && pr >= 0.7) ? 1000 : 0 }; break;
-      case 'bleach': r = { s: P.d.beleno ? 210 : 104 }; break;
-      case 'buck': r = { s: P.d.beleno && S.season !== 3 && S.season !== 0 && !cnt('buchenoe') ? 205 : 0 }; break;
-      case 'embroider': r = { s: P.d.rubaha ? 210 : (cnt('polotno') > P.pol ? 115 : 0) }; break;
+      case 'bleach': r = { s: P.dow.beleno || P.dow.rubaha ? 310 : P.d.beleno ? 210 : 104 }; break;
+      case 'buck': r = { s: P.d.beleno && S.season !== 3 && S.season !== 0 && !cnt('buchenoe') ? (P.dow.beleno || P.dow.rubaha ? 305 : 205) : 0 }; break;
+      case 'embroider': r = { s: P.dow.rubaha ? 310 : P.d.rubaha ? 210 : (cnt('polotno') > P.pol ? 115 : 0) }; break;
       case 'lace':
         if (cnt('tonkaya') - P.tonk < 2 && !P.d.kruzhevo) return null;
         r = { s: P.d.kruzhevo ? 210 : 120 }; break;
@@ -2109,10 +2131,10 @@
       case 'spin':
         var ochy = P.tolst > 0 && cnt('ochyos') && !(P.tonkShort > 0 && cnt('kudel'));
         if (!cnt('kudel') && !ochy && cnt('ochyos') < 3) return null;
-        r = { s: cnt('kudel') ? 100 : 50, pref: [ochy || !cnt('kudel') ? 'Очёс' : 'Кудель'] }; break;
-      case 'hackle': r = { s: 90 }; break;
-      case 'scutch': r = { s: 85 }; break;
-      case 'break': r = { s: 80 }; break;
+        r = { s: (cnt('kudel') ? 100 : 50) + (P.dowAny && (P.tonkShort || P.tolst) ? 200 : 0), pref: [ochy || !cnt('kudel') ? 'Очёс' : 'Кудель'] }; break;
+      case 'hackle': r = { s: P.dowAny && (P.tonkShort || P.tolst) ? 290 : 90 }; break;
+      case 'scutch': r = { s: P.dowAny && (P.tonkShort || P.tolst) ? 285 : 85 }; break;
+      case 'break': r = { s: P.dowAny && (P.tonkShort || P.tolst) ? 280 : 80 }; break;
       case 'rope': r = { s: P.tolst ? 0 : cnt('ochyos') >= 6 ? 30 : 0 }; break;
       case 'oil': r = { s: cnt('semya') - P.seedKeep >= 3 ? 25 : 0 }; break;
       default: return null;
@@ -2127,6 +2149,10 @@
   function apWeave(P) {
     var S = G.S, ok = function (k) { return canWeave(k, S); };
     var tonkFree = cnt('tonkaya') - P.tonk;
+    /* сперва — приданое */
+    if (P.dow.rushnik && ok('rushnik')) return { s: 320, label: 'Рушник' };
+    if (P.dow.holst && ok('holst')) return { s: 315, label: 'Холст' };
+    if ((P.dow.beleno || P.dow.rubaha) && P.pol > 0 && ok('polotno')) return { s: 315, label: 'Полотно' };
     if (P.d.rushnik && ok('rushnik')) return { s: 220, label: 'Рушник' };
     if (P.d.skatert && ok('skatert')) return { s: 220, label: 'Скатерть' };
     if (P.pol > 0 && ok('polotno')) return { s: 215, label: 'Полотно' };
@@ -2189,6 +2215,10 @@
   /* бесплатные дела: сундук главы, заказы, приданое, муж на пашне, ярмарка на лошади */
   function apFree() {
     var S = G.S, ch = chapter(), chNeed = function (k) { return ch ? Math.max(0, ch.goal[k] - (S.goal[k] || 0)) : 0; } , put = [];
+    /* приданое — прежде главы и заказов: старшим дочерям первым */
+    apBrides(0).forEach(function (k) {
+      Object.keys(G.DOWRY_GOAL).forEach(function (r) { while (cnt(r) && G.putDowry(k, r)) AP.cur.push('В сундук ' + G.gen(k.name) + ': ' + G.RES[r].name.toLowerCase()); });
+    });
     if (ch) Object.keys(ch.goal).forEach(function (k) {
       while (cnt(k) && (S.goal[k] || 0) < ch.goal[k]) { G.take(k, 1); S.goal[k] = (S.goal[k] || 0) + 1; if (S.chapter === 0) { S.chest[k] = S.goal[k]; G.unlock('pridanoe'); } put.push(G.RES[k].name.toLowerCase()); }
     });
@@ -2200,10 +2230,6 @@
       S.coins += o.reward; S.stats.orders++;
       S.orders = S.orders.filter(function (x) { return x !== o; });
       AP.cur.push('Заказ: ' + o.who + ' — +' + G.kop(o.reward));
-    });
-    if (S.family) G.kidHome().forEach(function (k) {
-      if (k.sex !== 'f' || G.kidAge(k) < G.DOWRY_AGE) return;
-      Object.keys(G.DOWRY_GOAL).forEach(function (r) { while (cnt(r) > chNeed(r) && G.putDowry(k, r)) AP.cur.push('В сундук ' + G.gen(k.name) + ': ' + G.RES[r].name.toLowerCase()); });
     });
     var sow = jobById('sow');
     if (!sow.avail(S) && husbandHelps()) { HUSBAND = true; sow.run(sow, true); }

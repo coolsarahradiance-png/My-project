@@ -521,6 +521,7 @@
     /* родня: внуки, невестки, хвори, свадьбы сыновей, смерти в чужих семьях */
     G.kinDay(events);
     if (F.pendingHeir) return;
+    if (F.dowryFirst !== false) G.dowryAuto();
 
     /* с пятидесяти пяти внуков приводят погостить по праздникам */
     var h0 = G.holiday();
@@ -635,6 +636,19 @@
   G.grandWord = function (n) { return n + ' ' + G.plural(n, 'внук', 'внука', 'внуков'); };
 
   /* положить вещь из амбара в сундук дочери */
+  /* девушки, кому копить приданое, старшие — первыми */
+  G.brides = function () {
+    return G.kidHome().filter(function (k) { return k.sex === 'f' && (k.wife === undefined || k.wife === null) && G.kidAge(k) >= G.DOWRY_AGE && !G.dowryCount(k).full; })
+      .sort(function (a, b) { return a.born - b.born; });
+  };
+  /* «приданое прежде всего»: всё годное сразу идёт в сундуки, старшей — первой */
+  G.dowryAuto = function (only) {
+    var n = 0;
+    (only ? [only] : G.brides()).forEach(function (k) {
+      Object.keys(G.DOWRY_GOAL).forEach(function (r) { while (G.putDowry(k, r)) n++; });
+    });
+    return n;
+  };
   G.putDowry = function (k, r) {
     var need = G.DOWRY_GOAL[r] || 0;
     if ((k.dowry[r] || 0) >= need || !G.cnt(r)) return false;
