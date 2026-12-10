@@ -284,3 +284,14 @@ svg.tree .t4 { font-size: 10px; fill: var(--madder2); }
 .treebar { display: flex; gap: 6px; margin-top: 6px; }
 .treebar .btn { flex: 1; padding: 6px 8px; min-height: 0; font-size: 14px; }
 .treebar .btn.on { background: var(--wood2); color: var(--linen); }
+svg.tree .tn.away rect { stroke-dasharray: 6 3; }
+svg.tree .tn.wife rect { fill: var(--linen3); }
+svg.tree .tn.alb rect { fill: #fdfcf6; stroke: #c9c2b0; stroke-width: 2.5; }
+svg.tree .tn.alb .t1 { fill: #8a8170; }
+svg.tree .cd { fill: var(--madder); }
+svg.tree .tl.wed { stroke: var(--madder2); stroke-width: 1.5; }
+.tlegend .lg.away { border-style: dashed; } .tlegend .lg.alb { background: #fdfcf6; border-color: #c9c2b0; }
+.tlegend .dot { display: inline-block; width: 8px; height: 8px; margin: 0 4px 0 8px; border-radius: 50%; background: var(--madder); vertical-align: middle; }
+.cond { color: var(--muted); }
+small.cw { font: italic 13px var(--body); color: var(--madder2); }
+b.warn { color: var(--madder2); font-weight: 400; font-style: italic; }
