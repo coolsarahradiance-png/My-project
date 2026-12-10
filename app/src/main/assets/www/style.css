@@ -295,3 +295,5 @@ svg.tree .tl.wed { stroke: var(--madder2); stroke-width: 1.5; }
 .cond { color: var(--muted); }
 small.cw { font: italic 13px var(--body); color: var(--madder2); }
 b.warn { color: var(--madder2); font-weight: 400; font-style: italic; }
+table.life.sk td:last-child { text-align: left; font-weight: 400; font-size: 14px; }
+table.life.sk td:first-child { width: 34%; vertical-align: top; }

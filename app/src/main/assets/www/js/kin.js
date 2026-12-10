@@ -192,12 +192,26 @@
     lame: { name: 'хромота', who: ['хромая', 'хромой'], field: 0.2, phys: 0.1, match: 0.08,
       card: 'Хромает после увечья.' },
     eye: { name: 'бельмо на глазу', who: ['с бельмом', 'с бельмом'], fine: 0.15, match: 0.08,
-      card: 'На глазу бельмо: одним глазом видит плохо, тонкая нить расплывается.' }
+      card: 'На глазу бельмо: одним глазом видит плохо, тонкая нить расплывается.' },
+    /* душевные хвори — бывают только после колдовства */
+    toska: { name: 'тоска (меланхолия)', who: ['тоскует', 'тоскует'], all: 0.15, match: 0.15, die: 1.2, psych: true,
+      card: 'Напала тоска: сидит, глядит в одну точку, не ест, ночами плачет. Работа валится из рук.' },
+    klik: { name: 'кликушество', who: ['кликуша', 'кликуша'], all: 0.08, match: 0.3, psych: true, fits: 0.02,
+      card: 'Кликушествует: в церкви и на людях вдруг кричит чужими голосами, бьётся, потом ничего не помнит. Говорят — порча.' },
+    bred: { name: 'бред и видения', who: ['заговаривается', 'заговаривается'], all: 0.15, fine: 0.1, match: 0.3, psych: true,
+      card: 'Заговаривается: слышит голоса, видит в углу кого-то, шепчется с ним. Тонкую работу путает.' },
+    strah: { name: 'страхи', who: ['пуглива', 'пуглив'], all: 0.06, field: 0.1, match: 0.1, psych: true,
+      card: 'Боится темноты, леса, воды; одна в поле и на стлище не ходит, вздрагивает от каждого шороха.' },
+    lunat: { name: 'лунатизм', who: ['лунатик', 'лунатик'], all: 0.05, match: 0.1, die: 1.1, psych: true, fits: 0.01,
+      card: 'По ночам ходит во сне — на крышу, к колодцу; утром разбитая. Его/её караулят.' },
+    slab: { name: 'слабоумие', who: ['блаженная', 'блаженный'], all: 0.1, fine: 0.3, match: 0.4, psych: true, slow: true,
+      card: 'Разум как у малого дитяти: тихий нрав, ласка, а тонкой работы не осилить, и учение идёт медленно. В деревне таких зовут блаженными.' }
   };
+  G.PSYCH = Object.keys(G.COND).filter(function (id) { return G.COND[id].psych; });
   function hasC(p, id) { return !!(p && p.cond && p.cond.indexOf(id) >= 0); }
   G.hasCond = hasC;
   function addC(p, id) { p.cond = p.cond || []; if (p.cond.indexOf(id) < 0) p.cond.push(id); }
-  function gtxt(t, f) { return t.replace(/\{а\}/g, f ? 'а' : ''); }
+  function gtxt(t, f) { return t.replace(/\{а\}/g, f ? 'а' : '').replace('Его/её', f ? 'Её' : 'Его').replace('осталась как', f ? 'осталась как' : 'остался как'); }
   G.condText = function (p) {
     return (p.cond || []).map(function (id) { var C = G.COND[id]; return C ? gtxt(C.card, p.sex === 'f') : ''; }).join(' ');
   };
@@ -229,12 +243,15 @@
     k.cond = k.cond || [];
     if ((k.genes.alb || 0) >= 2 || R() < 0.002 * (1 + 40 * inb)) addC(k, 'alb');
     if ((k.genes.deaf || 0) >= 2) addC(k, 'deaf');
+    /* дитя, зачатое колдовским чадородием, часто родится белым */
+    if (k.witchAlb && !hasC(k, 'alb') && R() < Math.min(0.5, 0.15 * k.witchAlb)) { addC(k, 'alb'); k.witchMark = true; }
     if (R() < 0.004 * boost) addC(k, 'cleft');
     if (R() < 0.005 * boost) addC(k, 'club');
     if (R() < 0.004 * boost) addC(k, 'epil');
     var polyPar = (parents || []).some(function (p) { return hasC(p, 'poly'); });
     if (R() < (polyPar ? 0.25 : 0.002)) addC(k, 'poly');
     k.cond.forEach(function (id) { var C = G.COND[id]; if (C && C.birth) out.push(C.birth); });
+    if (k.witchMark) out.push('Повитуха, глянув на белое дитя, сплюнула через плечо: «Ведуньино чадородие. Она своё взяла».');
     if (k.cond.length) {
       if (inb >= 1 / 64) out.push('Старухи у колодца шепчутся: «Родня за родню пошла — вот и дитя такое. Поп не зря венчать не хотел».');
       G.lifeAdd('sickBorn');
@@ -247,7 +264,7 @@
   G.makePerson = function (F, o) {
     var k = { id: F.seq++, name: o.name || G.newName(F, o.sex), sex: o.sex, born: o.born === undefined ? G.S.abs : o.born,
       skill: o.skill || 0.25, busy: 0, done: 0, dowry: {}, dq: 0, married: null, tries: 0, cond: [] };
-    ['par', 'mother', 'father', 'wife', 'away', 'inb', 'from', 'kinNote'].forEach(function (f) { if (o[f] !== undefined) k[f] = o[f]; });
+    ['par', 'mother', 'father', 'wife', 'away', 'inb', 'from', 'kinNote', 'witchAlb'].forEach(function (f) { if (o[f] !== undefined) k[f] = o[f]; });
     k.genes = o.genes || G.randGenes();
     F.kids.push(k);
     return k;
@@ -405,6 +422,7 @@
   var KSICK = [['простуда', 3, 5], ['лихорадка', 4, 7], ['понос', 2, 4], ['чесотка', 3, 6], ['корь', 5, 8], ['свинка', 4, 6]];
   G.kinDay = function (events) {
     var S = G.S, F = S.family, winter = S.season === 3, hol = G.holiday(), pokrov = hol && hol.id === 'pokrov';
+    G.psychDay(events);
 
     /* хозяйка хворает */
     if (F.sick) { F.sick.left--; if (F.sick.left <= 0) F.sick = null; }
@@ -458,10 +476,10 @@
       /* дети у замужних женщин рода (в чужих семьях): дочери, внучки, сёстры, племянницы */
       if (k.married && k.gnext !== undefined && S.abs >= k.gnext) {
         var r = G.kinIJ(k.id, F.heroId);
-        if (a >= 45 || (k.grand || 0) >= 12 || !r || r.j > 1 || r.i !== 1 || F.kids.length > 400) { k.gnext = undefined; return; }
-        k.grand = (k.grand || 0) + 1; k.gnext = S.abs + rint(85, 105);
+        if (a >= 45 || (k.grand || 0) >= (k.fert ? 16 : 12) || !r || r.j > 1 || r.i !== 1 || F.kids.length > 400) { k.gnext = undefined; return; }
+        k.grand = (k.grand || 0) + 1; k.gnext = S.abs + Math.round(rint(85, 105) / (k.fert || 1));
         if (!k.hus) k.hus = G.randGenes();
-        var c = G.makePerson(F, { sex: R() < 0.5 ? 'f' : 'm', par: k.id, mother: k.id, away: true, genes: G.childGenes(k.genes, k.hus) });
+        var c = G.makePerson(F, { sex: R() < 0.5 ? 'f' : 'm', par: k.id, mother: k.id, away: true, genes: G.childGenes(k.genes, k.hus), witchAlb: k.fert ? 1 : undefined });
         var notes = G.bornWith(c, [k]), cr = G.rel(c), cf = c.sex === 'f';
         if (G.isClose(c)) events.push({ title: (cf ? 'Родилась ' : 'Родился ') + cr, text: ['У ' + G.genName(k.name, 'f') + ' (' + G.rel(k) + ') ' + (cf ? 'родилась дочка' : 'родился сын') + ' — ' + c.name + '.' + (r.j === 0 && r.i === 1 ? ' Внуков у тебя теперь — ' + G.grandTotal() + '.' : '')].concat(notes) });
         else F.log.push({ y: S.year, t: 'У ' + G.genName(k.name, 'f') + ' родил' + (cf ? 'ась дочь ' : 'ся сын ') + c.name });
@@ -472,12 +490,13 @@
         var hr = hus && G.kinIJ(hus.id, F.heroId);
         if (!hus || hus.dead || hus.id === F.heroId || a >= 45 || G.childrenOf(k.id).length >= 12 || F.kids.length > 400 ||
           (k.away && !(hr && hr.i === 1 && hr.j <= 1))) { k.gnext = undefined; return; }
-        k.gnext = S.abs + rint(80, 110);
+        var fz = Math.max(hus.fert || 1, k.fert || 1);
+        k.gnext = S.abs + Math.round(rint(80, 110) / fz);
         if (a < 17) return;
         var inb = k.par !== undefined ? G.inbOf(hus.id, k.id) : k.farInb || 0;
         var n = R() < 0.06 ? 2 : 1, born = [];
         for (var i = 0; i < n; i++) {
-          var ch = G.makePerson(F, { sex: R() < 0.5 ? 'f' : 'm', par: hus.id, father: hus.id, mother: k.id, away: k.away || undefined, genes: G.childGenes(hus.genes, k.genes), inb: inb || undefined });
+          var ch = G.makePerson(F, { sex: R() < 0.5 ? 'f' : 'm', par: hus.id, father: hus.id, mother: k.id, away: k.away || undefined, genes: G.childGenes(hus.genes, k.genes), inb: inb || undefined, witchAlb: fz > 1 ? 1 : undefined });
           born.push({ k: ch, notes: G.bornWith(ch, [hus, k]) });
         }
         G.lifeAdd('grandHome', n);
@@ -563,6 +582,7 @@
     F.lastBirth = own.length ? Math.max.apply(null, own.map(function (k) { return k.born; })) : -999;
     F.lockUntil = undefined; F.nextC = null; F.nextFixed = false; F.nextCp = undefined; F.bless = null;
     F.sexWish = null; F.multiWish = null; F.shortNurse = false; F.weakUntil = 0; F.mwBan = 0; F.losses = 0; F.grown = 0;
+    F.maxKids = null; F.fert = kid.fert || null; F.witchAlb = kid.fert ? 1 : null;
     F.life = { pregs: own.length, births: own.length, twins: 0, triplets: 0, hard: 0, mw: 0, mwCoins: 0, potion: 0, sexAm: 0, multiAm: 0, haste: 0, svc: 0, church: 0, palomnik: 0, prayCoins: 0, lossSeen: 0 };
     F.single = !wasMarried; F.wedAbs = wasMarried ? (kid.married ? kid.married.at : S.abs) : undefined;
     Object.keys(kid.dowry || {}).forEach(function (r) { if (kid.dowry[r]) G.add(r, kid.dowry[r], kid.dq / Math.max(1, G.dowryCount(kid).have)); });
@@ -571,6 +591,86 @@
     F.log.push({ y: S.year, t: 'Хозяйкой в доме стала ' + heirName + ' (' + relWas + ' прежней хозяйки)' + (kid.married ? ' — вернулась с мужем' + (moved ? ' и детьми' : '') : '') });
     if (grown) F.log.push({ y: S.year, t: 'Взрослые дети ' + G.gen(heirName) + ' (' + grown + ') остались своими семьями' });
     return { name: heirName, married: wasMarried, kids: moved, grown: grown, age: G.heroAge(), rel: relWas, inHouse: !!husRec, split: split };
+  };
+
+  /* ---------- колдунья (ведунья с болота) ----------
+     Берёт деньги за то, чего не даст ни Бог, ни повитуха. Всё, что от неё про детей, — с изъяном:
+     дети чаще родятся белыми, а у того, на ком колдовали, может помутиться разум. */
+  G.WITCH = {
+    visit: 5,
+    many: function () { var F = G.S.family; return 600 + 200 * Math.max(0, ((F.maxKids || 15) - 15) / 5); },
+    kidsFert: function () { return 200 + 60 * G.ownKids().filter(function (k) { return !k.dead && !k.fert; }).length; },
+    skip: 800, age: 250, skill: 200,
+    psychRisk: 0.2
+  };
+  /* душевная хворь проявится не сразу: через сезон-другой */
+  function psychRoll(p, risk, why) {
+    var F = G.S.family;
+    if (R() >= risk) return false;
+    F.psychQ = F.psychQ || [];
+    F.psychQ.push({ id: p ? p.id : F.heroId, at: G.S.abs + rint(6, 40), why: why });
+    return true;
+  }
+  G.kinNews = [];
+  G.psychDay = function (events) {
+    var S = G.S, F = S.family;
+    (F.psychQ || []).slice().forEach(function (q) {
+      if (S.abs < q.at) return;
+      F.psychQ.splice(F.psychQ.indexOf(q), 1);
+      var p = G.P(q.id);
+      if (!p || p.dead) return;
+      var pool = G.PSYCH.filter(function (id) { return !hasC(p, id) && (id !== 'slab' || q.why === 'age'); });
+      if (!pool.length) return;
+      var id = G.pick(pool), C = G.COND[id], me = p.id === F.heroId, f = p.sex === 'f';
+      addC(p, id);
+      G.lifeAdd('psych');
+      G.kinNews.push((me ? 'У тебя' : 'У ' + G.genName(p.name, p.sex) + ' (' + G.rel(p) + ')') + ' началась душевная хворь: ' + C.name + '.');
+      G.unlock('vedunya');
+      events.push({ title: me ? 'Помутилось на душе' : 'Душевная хворь: ' + p.name,
+        text: [(me ? 'С тобой' : 'С ' + (f ? 'ней' : 'ним') + ' — ' + G.rel(p) + ' ' + p.name + ' — ') + 'стало твориться неладное: ' + C.name + '. ' + gtxt(C.card, f),
+          'Старухи шепчутся: «Ведуньино дело. Она за колдовство душой берёт». Батюшка велит молиться; лекарства от этого нет.'] });
+    });
+    /* припадки кликуш и лунатиков: день не работник */
+    F.kids.forEach(function (k) {
+      if (k.dead || k.away || !k.cond) return;
+      k.cond.forEach(function (id) { var C = G.COND[id]; if (C && C.fits && R() < C.fits) k.busy = Math.max(k.busy || 0, 1); });
+    });
+  };
+  G.witchMany = function () {
+    var F = G.S.family, price = G.WITCH.many();
+    G.S.coins -= price;
+    F.maxKids = (F.maxKids || G.MAX_KIDS) + 5;
+    F.witchAlb = (F.witchAlb || 0) + 1;
+    G.lifeAdd('witch'); G.lifeAdd('witchCoins', price);
+    var mad = psychRoll(null, G.WITCH.psychRisk, 'fert');
+    F.log.push({ y: G.S.year, t: 'Ходила к ведунье за чадородием сверх меры (' + G.kop(price) + ')' });
+    return { price: price, mad: mad, max: F.maxKids };
+  };
+  G.witchKidsFert = function () {
+    var F = G.S.family, price = G.WITCH.kidsFert(), list = G.ownKids().filter(function (k) { return !k.dead && !k.fert; }), mad = [];
+    G.S.coins -= price;
+    list.forEach(function (k) { k.fert = 1.6; if (psychRoll(k, G.WITCH.psychRisk, 'fert')) mad.push(k.name); });
+    G.lifeAdd('witch'); G.lifeAdd('witchCoins', price);
+    F.log.push({ y: G.S.year, t: 'Ведунья заговорила на чадородие всех детей (' + list.length + ')' });
+    return { price: price, n: list.length, mad: mad };
+  };
+  G.witchAge = function (k) {
+    var price = G.WITCH.age, a0 = G.kidAge(k);
+    G.S.coins -= price;
+    k.born -= 3 * YD;
+    if (G.kidAge(k) > G.KID_WORK_AGE) k.skill = Math.min(0.92, k.skill + 0.02 * Math.max(0, G.kidAge(k) - Math.max(a0, G.KID_WORK_AGE)));
+    var mad = psychRoll(k, 0.25, 'age');
+    G.lifeAdd('witch'); G.lifeAdd('witchCoins', price);
+    G.S.family.log.push({ y: G.S.year, t: 'Ведунья прибавила ' + G.dat(k.name) + ' три года: было ' + G.ageWord(a0) + ', стало ' + G.ageWord(G.kidAge(k)) });
+    return { price: price, from: a0, to: G.kidAge(k), mad: mad };
+  };
+  G.witchSkill = function (id) {
+    var S = G.S, price = G.WITCH.skill;
+    S.coins -= price;
+    S.exp = S.exp || {};
+    S.exp[id] = (S.exp[id] || 0) + 20;
+    G.lifeAdd('witch'); G.lifeAdd('witchCoins', price);
+    return { price: price };
   };
 
   /* ---------- древо ---------- */

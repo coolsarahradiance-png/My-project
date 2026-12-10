@@ -33,7 +33,9 @@
   };
   var TRI_PHYS = [0.04, 0.1, 0.2];
   G.MAX_KIDS = 15;   /* больше Бог не даст */
-  G.MANY_KIDS = 12;  /* после двенадцати понести и доносить заметно труднее */
+  G.MANY_KIDS = 12;
+  /* сверх пятнадцати — только колдовством */
+  G.maxKids = function () { var F = G.S.family; return (F && F.maxKids) || G.MAX_KIDS; };  /* после двенадцати понести и доносить заметно труднее */
 
   /* сколько детей носит (1–3), срок родов (двойню и тройню рожают раньше) */
   G.pregCount = function () { var p = G.S.family.preg; return p ? (p.count || 1) : 0; };
@@ -156,7 +158,7 @@
     /* оберег от повитухи склоняет к желанному полу: 70 из 100 */
     var sex = force || (F.sexWish ? (Math.random() < 0.7 ? F.sexWish : (F.sexWish === 'f' ? 'm' : 'f')) : (Math.random() < 0.5 ? 'f' : 'm'));
     var hg = G.heroChildGenes();
-    var k = G.makePerson(F, { sex: sex, par: F.heroId, mother: F.heroId, father: F.husId !== null && F.husId !== undefined ? F.husId : undefined, genes: hg.genes, inb: hg.inb || undefined });
+    var k = G.makePerson(F, { sex: sex, par: F.heroId, mother: F.heroId, father: F.husId !== null && F.husId !== undefined ? F.husId : undefined, genes: hg.genes, inb: hg.inb || undefined, witchAlb: F.witchAlb || undefined });
     k.notes = G.bornWith(k, hg.parents);
     return k;
   }
@@ -184,10 +186,10 @@
   /* может ли вообще ещё понести (без учёта паузы после родов) */
   G.fertile = function () {
     var F = G.S.family;
-    return F.on && G.married() && !F.preg && G.nOwn() < G.MAX_KIDS && G.conceiveChance(G.heroAge()) > 0;
+    return F.on && G.married() && !F.preg && G.nOwn() < G.maxKids() && G.conceiveChance(G.heroAge()) > 0;
   };
   /* после двенадцати детей понести втрое труднее */
-  G.dayChance = function () { return G.conceiveChance(G.heroAge()) * G.blessMult() * (G.nOwn() >= G.MANY_KIDS ? 0.3 : 1); };
+  G.dayChance = function () { var F = G.S.family; return G.conceiveChance(G.heroAge()) * G.blessMult() * (G.nOwn() >= G.MANY_KIDS && !F.maxKids ? 0.3 : 1) * (F.fert || 1); };
   /* Заранее выбрать день зачатия: каждый день с вероятностью p, начиная с конца паузы.
      Если шанс изменился (молитва, возраст), день выбирается заново — по статистике это то же, что бросать кубик каждый день. */
   G.rollNext = function () {
@@ -226,7 +228,7 @@
       return out;
     }
     if (!F.on) return ['Беременности выключены в меню — повитухе нечего сказать.'];
-    if (G.nOwn() >= G.MAX_KIDS) return ['«Пятнадцать детей подняла — больше Бог не даст. Отдыхай, матушка».'];
+    if (G.nOwn() >= G.maxKids()) return ['«' + G.nOwn() + ' детей подняла — больше Бог не даст. Отдыхай, матушка»' + (G.S.family.maxKids ? '. И к ведунье больше не ходи — хватит.' : '. Разве что ведунья с болота… да не к ночи будь помянута.')];
     var age = G.heroAge();
     if (G.conceiveChance(age) <= 0) return ['«Годы твои вышли — теперь жди внуков».'];
     G.rollNext();
@@ -265,7 +267,7 @@
     if (G.banLeft()) return 'повитуха отказывает';
     if (p.svc) return 'уже сделано';
     if (G.pregDay() >= 12) return 'поздно: только в первые три месяца';
-    if (G.nOwn() + 2 > G.MAX_KIDS) return 'больше детей не будет';
+    if (G.nOwn() + 2 > G.maxKids()) return 'больше детей не будет';
     return null;
   };
   /* Сохранное зелье: беременность, о которой уже знают, не уйдёт — ни сама, ни от надрыва.
@@ -284,7 +286,7 @@
     var F = G.S.family, p = F.preg;
     G.S.coins -= G.MULTI_SERVICE; G.lifeAdd('svc'); G.lifeAdd('mwCoins', G.MULTI_SERVICE);
     var n = Math.random() < 0.5 ? 2 : 3;
-    if (G.nOwn() + n > G.MAX_KIDS) n = G.MAX_KIDS - G.nOwn();
+    if (G.nOwn() + n > G.maxKids()) n = G.maxKids() - G.nOwn();
     p.count = Math.max(p.count || 1, n); p.svc = true; p.cknown = true;
     G.unlock('dvoynya');
     return p.count;
@@ -316,7 +318,7 @@
     if (!F.on) return 'Беременности выключены в меню.';
     if (F.preg && F.preg.known) return 'Ты и так носишь ребёнка — молись, чтобы родился здоровым.';
     if (G.heroAge() >= 55) return 'Своих детей уже не будет — теперь молятся о внуках.';
-    if (G.nOwn() >= G.MAX_KIDS) return 'Пятнадцать детей — больше Бог не даст.';
+    if (G.nOwn() >= G.maxKids()) return G.nOwn() + ' детей — больше Бог не даст.';
     return null;
   };
 
@@ -442,7 +444,7 @@
         if (S.season === 0 && !S.field.sown) events[events.length - 1].text.push('Муж сказал: «Пашню в этот раз я сам подниму и посею — тебе нынче не до сохи».');
       }
       if (F.preg && pd >= G.pregTerm()) {
-        var cnt = Math.min(G.pregCount(), G.MAX_KIDS - G.nOwn()), hard = Math.random() < [0.15, 0.15, 0.4, 0.6][cnt];
+        var cnt = Math.min(G.pregCount(), G.maxKids() - G.nOwn()), hard = Math.random() < [0.15, 0.15, 0.4, 0.6][cnt];
         var ks = newKids(F, Math.max(1, cnt)), kid = ks[0];
         G.lifeAdd('births'); if (ks.length === 2) G.lifeAdd('twins'); if (ks.length === 3) G.lifeAdd('triplets'); if (hard) G.lifeAdd('hard');
         F.preg = null; F.ail = null; F.strain = 0; F.lastBirth = S.abs; F.post = S.tools.banya ? (hard ? 5 : 3) : (hard ? 9 : 5); F.lockUntil = S.abs + G.nurseGap(); F.nextC = null;
@@ -478,7 +480,7 @@
       {
         var hidden = Math.random() < 0.25; /* в 75% случаев замечает уже в первом триместре */
         var mo = G.multiOdds(), x = Math.random(), cnt = x < mo.r ? 3 : x < mo.r + mo.t ? 2 : 1;
-        cnt = Math.max(1, Math.min(cnt, G.MAX_KIDS - G.nOwn()));
+        cnt = Math.max(1, Math.min(cnt, G.maxKids() - G.nOwn()));
         F.multiWish = null;
         G.life(); G.lifeAdd('pregs');
         F.preg = { start: S.abs, known: false, hidden: hidden, reveal: hidden ? rint(12, 14) : rint(5, 9), count: cnt };
@@ -486,7 +488,7 @@
         var lc = G.lossChance(age);
         if (age >= 33 && G.nOwn() < 8) lc *= Math.max(0.3, 1 - (8 - G.nOwn()) * 0.12);
         if (cnt > 1) lc += 0.06 * (cnt - 1);
-        if (G.nOwn() >= G.MANY_KIDS) lc = Math.min(0.9, lc + 0.15);
+        if (G.nOwn() >= G.MANY_KIDS && !F.maxKids) lc = Math.min(0.9, lc + 0.15);
         if (Math.random() < lc) F.preg.loss = Math.random() < 0.8 ? rint(3, 11) : rint(12, 20);
       }
     }
@@ -497,7 +499,7 @@
       var dd = S.abs - k.born;
       if (dd <= 0 || dd % YD) return;
       var a = dd / YD;
-      if (a > G.KID_WORK_AGE) k.skill = Math.min(0.92, k.skill + (G.hasCond(k, 'rick') ? 0.01 : 0.02));
+      if (a > G.KID_WORK_AGE) k.skill = Math.min(0.92, k.skill + (G.hasCond(k, 'rick') || G.hasCond(k, 'slab') ? 0.01 : 0.02));
       if (k.wife !== undefined && k.wife !== null) return;
       if (a === G.KID_WORK_AGE) events.push({ title: k.name + ': ' + G.ageWord(a), text: [k.sex === 'f'
         ? k.name + ' подросла. Теперь её можно звать в помощь: мять, трепать, чесать и прясть. Работает она сама, не тратя твоих дней, и умение её растёт с каждым делом.'

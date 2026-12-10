@@ -86,7 +86,7 @@
     else checkFinish();
   }
   function showEvents(ev) {
-    if (!AP.on) G.deathNews.length = 0;
+    if (!AP.on) { G.deathNews.length = 0; G.kinNews.length = 0; }
     var html = standHtml() + ev.map(function (e) {
       return '<h2>' + esc(e.title) + '</h2>' + e.text.map(function (t) { return /^[А-ЯЁ][а-яё]+: «/.test(t) ? sayHtml(t) : '<p>' + esc(t) + '</p>'; }).join('');
     }).join('');
@@ -319,6 +319,71 @@
     gone = gone.slice(-12);
     if (gone.length) html += '<p class="muted gone">Помним: ' + esc(gone.map(function (k) { return k.name + ' (' + (k.dead.age < 1 ? 'младенцем' : G.ageWord(k.dead.age)) + ', ' + k.dead.y + '-й год)'; }).join(', ')) + (gn > gone.length ? ' — и ещё ' + (gn - gone.length) + ' прежде.' : '.') + '</p>';
     return html + '</section>';
+  }
+  /* ---------- ведунья ---------- */
+  var WITCH_SAY = ['«Чего пришла? Говори, не тяни — у меня зелье стынет».', '«Всё могу, милая. Только за всё плата — и не одними копейками».', '«Бог не дал — я дам. А что взамен возьму — то моё дело».'];
+  function witchModal(job) {
+    var S = G.S, F = S.family, W = G.WITCH, own = F ? G.ownKids().filter(function (k) { return !k.dead; }) : [];
+    var kidsLeft = own.filter(function (k) { return !k.fert; }).length;
+    var young = F ? G.kidHome().filter(function (k) { return G.kidAge(k) < 30 && (k.wife === undefined || k.wife === null); }) : [];
+    var b = [], done = function () { afterWork(job.cost); };
+    var buy = function (price, fn) { return function () { if (S.coins < price) { G.modal('<h2>Ведунья</h2><p>«Денег нет — и разговора нет». Нужно ' + G.kop(price) + '.</p>', [{ label: 'Уйти', fn: done }]); return; } fn(); }; };
+    if (F && G.married()) b.push({ label: 'Чадородие сверх меры — ' + G.kop(W.many()), fn: buy(W.many(), function () {
+      var r = G.witchMany(); G.save(); render();
+      G.modal('<h2>Чадородие</h2><p>Ведунья поила тебя горьким отваром, жгла над тобой пучок травы и шептала в темноте. «Теперь хоть двадцать, хоть больше — сколько утроба выдержит».</p>' +
+        '<p class="muted">Детей может быть до ' + r.max + '; после двенадцати понести и доносить уже не труднее. Ушло ' + G.kop(r.price) + '. Дети, зачатые теперь, чаще родятся белыми.</p>' + (r.mad ? '' : ''), [{ label: 'Домой', fn: done }]);
+    }) });
+    if (kidsLeft) b.push({ label: 'Чадородие всем детям (' + kidsLeft + ') — ' + G.kop(W.kidsFert()), fn: buy(W.kidsFert(), function () {
+      var r = G.witchKidsFert(); G.save(); render();
+      G.modal('<h2>Чадородие детям</h2><p>Ведунья взяла с каждого твоего ребёнка по волоску, закатала их в восковой колобок и пустила по воде. «Будут твои дети плодовиты — и сыновья, и дочери».</p>' +
+        '<p class="muted">У ' + r.n + ' детей внуки будут рождаться чаще и больше; дочь, что примет дом, и сама будет чадородна. Ушло ' + G.kop(r.price) + '. Внуки от них чаще родятся белыми.</p>', [{ label: 'Домой', fn: done }]);
+    }) });
+    if (young.length) b.push({ label: 'Прибавить ребёнку три года — ' + G.kop(W.age), fn: buy(W.age, function () {
+      G.modal('<h2>Кому прибавить годы?</h2><p>«Положу под порог, перешагнёт — и станет старше на три года. Вырастет за ночь, как гриб после дождя».</p>',
+        young.map(function (k) { return { label: k.name + ', ' + G.ageWord(G.kidAge(k)), fn: function () {
+          var r = G.witchAge(k); G.save(); render();
+          G.modal('<h2>' + esc(k.name) + ': ' + G.ageWord(r.to) + '</h2><p>Наутро ' + esc(k.name) + ' проснул' + (k.sex === 'f' ? 'ась' : 'ся') + ' и не влез' + (k.sex === 'f' ? 'ла' : '') + ' в свою рубашонку: было ' + G.ageWord(r.from) + ', стало ' + G.ageWord(r.to) + '. Глядит странно, будто издалека.</p><p class="muted">Ушло ' + G.kop(r.price) + '.</p>', [{ label: 'Домой', fn: done }]);
+        } }; }).concat([{ label: 'Передумала', cls: 'ghost', fn: done }]));
+    }) });
+    b.push({ label: 'Научить руки — ' + G.kop(W.skill), fn: buy(W.skill, function () {
+      var crafts = ['spin', 'weave', 'hackle', 'scutch', 'break', 'lace', 'embroider'].map(jobById).filter(Boolean);
+      G.modal('<h2>Какому делу научить?</h2><p>«Дай руку. Вот так… Теперь пальцы сами знают».</p>', crafts.map(function (j) { return { label: j.title, fn: function () {
+        G.witchSkill(j.id); G.save(); render();
+        G.modal('<h2>' + esc(j.title) + '</h2><p>Ведунья водила твоими пальцами над своей прялкой, пока у тебя не онемели руки. Наутро работа пошла, как у мастерицы с двадцатилетним навыком.</p><p class="muted">Мастерство в деле «' + esc(j.title.toLowerCase()) + '» выросло на 20 дел. Ушло ' + G.kop(W.skill) + '.</p>', [{ label: 'Домой', fn: done }]);
+      } }; }).concat([{ label: 'Передумала', cls: 'ghost', fn: done }]));
+    }) });
+    b.push({ label: 'Три года как во сне — ' + G.kop(W.skip), fn: buy(W.skip, function () {
+      S.coins -= W.skip; G.lifeAdd('witch'); G.lifeAdd('witchCoins', W.skip);
+      F.log.push({ y: S.year, t: 'Ведунья усыпила на три года (' + G.kop(W.skip) + ')' });
+      G.save();
+      apStart(3 * 48, true);
+    }) });
+    b.push({ label: 'Уйти', cls: 'ghost', fn: done });
+    G.modal('<h2>Ведунья</h2><p>' + G.pick(WITCH_SAY) + '</p><p class="muted">Всё, что ведунья делает про детей (чадородие, годы ребёнку), может обернуться бедой: белые дети, а у того, на ком колдовали, — помутнение разума (примерно у каждого пятого). У тебя ' + G.kop(S.coins) + '.</p>', b);
+  }
+  /* все хвори — для справки */
+  function sickListModal() {
+    var row = function (n, t) { return '<tr><td>' + esc(n) + '</td><td>' + esc(t) + '</td></tr>'; };
+    var eff = function (C) {
+      var e = [];
+      if (C.all) e.push('всякая работа ' + (C.all > 0 ? '−' : '+') + Math.round(Math.abs(C.all) * 100) + '%');
+      if (C.field) e.push('поле и стлище −' + Math.round(C.field * 100) + '%');
+      if (C.phys) e.push('тяжёлая работа −' + Math.round(C.phys * 100) + '%');
+      if (C.fine) e.push('тонкая работа ' + (C.fine > 0 ? '−' : '+') + Math.round(Math.abs(C.fine) * 100) + '%');
+      if (C.match) e.push('сватают реже');
+      if (C.die) e.push('умирают чаще');
+      if (C.baby) e.push('младенцы чаще умирают');
+      return e.join(', ');
+    };
+    var html = '<h2>Хвори</h2>';
+    html += '<h3 class="lh">Врождённые</h3><table class="life">' + ['alb', 'deaf', 'cleft', 'club', 'poly', 'epil'].map(function (id) { var C = G.COND[id]; return row(cap1(C.name), eff(C) + '. ' + ({ alb: 'Наследственная: от двух носителей задатка — каждое четвёртое дитя; чаще от браков в родстве и от ведуньина чадородия.', deaf: 'Наследственная, как белизна.', poly: 'Передаётся детям.', cleft: 'Чаще от браков в родстве.', club: 'Чаще от браков в родстве.', epil: 'Чаще от браков в родстве.' })[id]); }).join('') + '</table>';
+    html += '<h3 class="lh">Нажитые</h3><table class="life">' + ['pock', 'rick', 'lame', 'eye'].map(function (id) { var C = G.COND[id]; return row(cap1(C.name), eff(C) + '. ' + ({ pock: 'Оспа в детстве: часть умирает, выжившие — рябые.', rick: 'У малышей до трёх лет; умение растёт медленнее.', lame: 'После увечья.', eye: 'Искра из печи, кострика при трепании.' })[id]); }).join('') + '</table>';
+    html += '<h3 class="lh">Душевные — только после ведуньи</h3><table class="life">' + G.PSYCH.map(function (id) { var C = G.COND[id]; return row(cap1(C.name), eff(C) + (C.fits ? ', бывают дни без работы' : '') + (C.slow ? ', умение растёт медленнее; только после прибавки лет' : '')); }).join('') + '</table>';
+    html += '<h3 class="lh">Временные у домочадцев</h3><p>Простуда, лихорадка, понос, чесотка, корь и свинка (у детей до 14 лет) — несколько дней лежат и не работают; зимой чаще.</p>';
+    html += '<h3 class="lh">Хозяйкины</h3><table class="life">' + Object.keys(G.HSICK).map(function (id) { var H = G.HSICK[id]; return row(H.name, G.days(H.days[0]) + '–' + H.days[1] + '. ' + H.text); }).join('') +
+      row('Глаза уже не те', 'с 50 лет: тонкая работа хуже') + row('Кости ломит', 'с 58 лет: тяжёлая работа хуже') + '</table>';
+    html += '<h3 class="lh">Недомогания беременной</h3><table class="life">' + Object.keys(G.AILS).map(function (id) { var A = G.AILS[id]; return row(A.name, A.text); }).join('') + '</table>';
+    G.modal(html, [{ label: 'Закрыть' }]);
   }
   /* сватовство сыну: три невесты, одна может быть роднёй */
   function wedModal(id) {
@@ -870,6 +935,18 @@
         var talk = G.midwifeTalk();
         G.save(); render();
         midwifeModal(talk, '', job);
+      } },
+    { id: 'witch', group: 'Дорога', title: 'Сходить к ведунье', icon: 'leaf', cost: 1,
+      desc: function () {
+        var F = G.S.family;
+        return 'За болотом, на Выселках, живёт ведунья. За деньги сделает то, чего ни Бог, ни повитуха не дадут: чадородие сверх пятнадцати детей, чадородие всем твоим детям, три года как во сне — проснёшься, а хозяйство за тебя велось, ребёнку прибавит три года, руки научит. ' +
+          'Только всё, что про детей, — с изъяном: дети чаще родятся белыми, а на ком колдовали — у того может помутиться разум. За погляд — 5 копеек.' + (F && F.maxKids ? ' Твоё чадородие — до ' + F.maxKids + ' детей.' : '');
+      },
+      avail: function (S) { return S.coins < G.WITCH.visit ? 'Ведунья и смотреть не станет меньше чем за 5 копеек.' : null; },
+      run: function (job) {
+        G.S.coins -= G.WITCH.visit; G.lifeAdd('witchCoins', G.WITCH.visit); G.unlock('vedunya');
+        G.save(); render();
+        witchModal(job);
       } },
     { id: 'fair', group: 'Дорога', title: 'Поехать на ярмарку', icon: 'coin', cost: 1,
       desc: function () { return 'Продать товар, купить семя, красную нить и снасти для хозяйства.'; },
@@ -2186,7 +2263,10 @@
     } catch (e) { AP.cur.push('Сбой: ' + e.message); AP.log.push({ when: when, what: AP.cur.join(' · ') }); return apStop('сбой'); }
     HELPER = false; HUSBAND = false; AP.pref = null;
     AP.log.push({ when: when, what: AP.cur.join(' · ') });
-    if (G.deathNews.length) { G.save(); render(); return apStop('смерть в семье'); }
+    if (G.deathNews.length) {
+      if (AP.sleep) AP.news = AP.news.concat(G.deathNews.splice(0));
+      else { G.save(); render(); return apStop('смерть в семье'); }
+    }
     if (AP.log.length > 400) AP.log.shift();
     G.save(); render(); apBar();
     if (AP.until && S.abs >= AP.until) return apStop('срок вышел');
@@ -2207,10 +2287,11 @@
     $('ab-when').textContent = last ? last.when : apDate();
     $('ab-what').textContent = last ? last.what : 'Начинаем…';
   }
-  function apStart(days) {
+  function apStart(days, sleep) {
     var S = G.S;
     G.closeModal();
-    AP.on = true; AP.log = []; AP.until = days ? S.abs + days : 0;
+    AP.on = true; AP.log = []; AP.until = days ? S.abs + days : 0; AP.sleep = !!sleep; AP.news = [];
+    if (sleep) AP.delay = 0;
     AP.start = { abs: S.abs, coins: S.coins, spun: S.stats.spun, woven: S.stats.woven, sold: S.stats.sold, orders: S.stats.orders, chapter: S.chapter, kids: S.family ? G.nOwn() : 0,
       strips: S.field.strips, tools: Object.keys(S.tools).filter(function (k) { return S.tools[k]; }).length };
     view = 'yard'; render(); apBar();
@@ -2223,8 +2304,10 @@
     var S = G.S, a = AP.start, days = S.abs - a.abs;
     var tr = function (nm, v) { return '<tr><td>' + esc(nm) + '</td><td>' + v + '</td></tr>'; };
     var sign = function (n) { return (n > 0 ? '+' : '') + n; };
-    var news = G.deathNews.splice(0);
-    var html = '<h2>Автоигра: ' + esc(why || 'остановлено') + '</h2>' + news.map(function (t) { return '<p class="say">' + esc(t) + '</p>'; }).join('') + '<table class="life">' +
+    var news = (AP.news || []).concat(G.deathNews.splice(0)).concat(G.kinNews.splice(0)), slept = AP.sleep;
+    AP.sleep = false; AP.news = []; if (slept) AP.delay = 600;
+    var html = '<h2>' + (slept ? 'Три года как во сне' + (why === 'срок вышел' ? '' : ': ' + esc(why)) : 'Автоигра: ' + esc(why || 'остановлено')) + '</h2>' +
+      (slept ? '<p>Ты проснулась на лавке у ведуньи. Три года прошли, как одна ночь: хозяйство вела ты сама, только ничего не помнишь. Вот что было за это время.</p>' : '') + news.map(function (t) { return '<p class="say">' + esc(t) + '</p>'; }).join('') + '<table class="life">' +
       tr('Прожито дней', days + (days >= 48 ? ' — около ' + G.ageWord(Math.round(days / 48)) : '')) +
       tr('Деньги', G.kop(S.coins) + ' (' + sign(S.coins - a.coins) + ')') +
       tr('Напрядено мотков', sign(S.stats.spun - a.spun)) + tr('Соткано кусков', sign(S.stats.woven - a.woven)) +
@@ -2255,6 +2338,7 @@
       { label: 'Автоигра', cls: 'ghost', fn: apMenu },
       { label: 'Жизнь героини', cls: 'ghost', fn: lifeModal },
       { label: 'Родословное древо', cls: 'ghost', fn: treeModal },
+      { label: 'Все хвори', cls: 'ghost', fn: sickListModal },
       { label: 'Как играть', cls: 'ghost', fn: intro },
       { label: 'Начать заново', cls: 'ghost danger', fn: function () {
         G.modal('<h2>Начать заново?</h2><p>Всё хозяйство, сундук и летопись будут потеряны.</p>', [
