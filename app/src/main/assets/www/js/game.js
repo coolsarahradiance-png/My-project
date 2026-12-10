@@ -295,7 +295,7 @@
     if (gt) st += ' Ты уже бабушка, внуков — ' + gt + '.' + (G.heroAge() >= 55 ? ' По праздникам дочери приводят их погостить.' : '');
     if (!st && !F.kids.length) st = F.on ? ' Детей пока нет.' : ' Беременность выключена в меню.';
     var html = '<section class="grp"><h2>Семья' + (F.gen > 1 ? ' · ' + F.gen + '-е колено' : '') + '</h2><article class="job helper"><div class="job-ic">' + I('mother') + '</div><div class="job-main"><h3>Ты, хозяйка' + (F.name ? ' ' + esc(F.name) : '') + '</h3><p>' + esc(me + st) + '</p></div>' +
-      '<div class="job-act"><button class="btn ghost" data-life="1">Вся жизнь</button><button class="btn ghost" data-dfirst="1" title="Холсты, белёные полотна, рушники и рубахи сразу идут в сундуки дочерей — прежде главы и заказов">Приданое: ' + (F.dowryFirst === false ? 'вручную' : 'прежде всего') + '</button><button class="btn ghost" data-tree="1">Древо</button></div></article>';
+      '<div class="job-act"><button class="btn ghost" data-life="1">Вся жизнь</button><button class="btn ghost" data-dfirst="1" title="Холсты, белёные полотна, и рушники сразу идут в сундуки дочерей — прежде главы и заказов">Приданое: ' + (F.dowryFirst === false ? 'вручную' : 'прежде всего') + '</button><button class="btn ghost" data-tree="1">Древо</button></div></article>';
     var gone = [], own = G.ownKids();
     var shown = F.kids.filter(function (k) {
       if (k.dead) { if (!k.away && G.isClose(k)) gone.push(k); return false; }
@@ -308,7 +308,7 @@
       var dow = '', mine = own.indexOf(k) >= 0;
       if (f && !k.married && !isWife && a >= G.DOWRY_AGE) {
         var c = G.dowryCount(k);
-        dow = '<br>Приданое: ' + c.have + ' из ' + c.total + (a >= G.BRIDE_AGE ? '. ' + G.brideWord(G.matchChance(k)).replace(/^./, function (x) { return x.toUpperCase(); }) + '.' : '.');
+        dow = '<br>Приданое: ' + c.have + ' из ' + c.total + (a >= G.BRIDE_AGE ? '. ' + G.brideWord(G.matchChance(k), k).replace(/^./, function (x) { return x.toUpperCase(); }) + '.' : '.');
       }
       html += '<article class="job helper' + (k.married ? ' off' : '') + '"><div class="job-ic">' + I(a < 1 ? 'baby' : f ? 'girl' : 'boy') + '</div><div class="job-main"><h3>' + esc(k.name) + (mine ? '' : ', ' + esc(G.rel(k))) + (k.married ? '' : ', ' + G.ageWord(a)) + (k.cond && k.cond.length ? ' <small class="cw">' + esc(G.condWords(k)) + '</small>' : '') + '</h3><p>' + kidLine(k) + (can ? standLine(k) : '') + dow + '</p></div>' +
         '<div class="job-act">' + (can ? '<button class="btn" data-helper="' + k.id + '"' + (k.busy > 0 ? ' disabled' : '') + '>Дать дело</button>' + standBtn(k.id, k) : '') +
@@ -413,7 +413,7 @@
     }).join('');
     var p = G.matchChance(k);
     G.modal('<h2>Приданое: ' + esc(k.name) + '</h2><p>' + (a >= G.BRIDE_AGE ? 'Дочь на выданье — сваты придут на Покров, если сундук полон.' : 'К шестнадцати годам сундук должен быть полон: тогда на Покров придут сваты.') + '</p><ul class="chest">' + rows + '</ul>' +
-      '<p class="muted">Собрано ' + c.have + ' из ' + c.total + (c.have ? ', качество ' + G.qualityWord(c.q) : '') + '. Сейчас ' + esc(k.name) + ' — ' + esc(G.brideWord(p)) + '. Главное для сватов — её собственное умение: давай ей мять, трепать, чесать и прясть.</p>',
+      '<p class="muted">Собрано ' + c.have + ' из ' + c.total + (c.have ? ', качество ' + G.qualityWord(c.q) : '') + '. Сейчас ' + esc(k.name) + ' — ' + esc(G.brideWord(p, k)) + '. ' + (G.oldMaster(k.skill, a) ? esc(G.oldMasterSay(k.name, a)) : 'Главное для сватов — её собственное умение: давай ей мять, трепать, чесать и прясть.') + '</p>',
       [{ label: 'Закрыть' }]);
     var box = document.querySelector('#modal .chest');
     if (box && !c.full) box.insertAdjacentHTML('afterend', '<p><button class="btn small" data-dall="' + k.id + '">Положить всё, что есть</button>' + (G.S.family.dowryFirst === false ? '' : ' <small class="muted">— и так кладётся само каждый день</small>') + '</p>');
@@ -2115,9 +2115,9 @@
       case 'ripple': r = { s: 800 }; break;
       case 'spread': r = { s: 850 }; break;
       case 'lift': var pr = S.stlan.prog; r = { s: pr >= 0.9 || (S.season === 3 && pr >= 0.7) ? 1000 : 0 }; break;
-      case 'bleach': r = { s: P.dow.beleno || P.dow.rubaha ? 310 : P.d.beleno ? 210 : 104 }; break;
-      case 'buck': r = { s: P.d.beleno && S.season !== 3 && S.season !== 0 && !cnt('buchenoe') ? (P.dow.beleno || P.dow.rubaha ? 305 : 205) : 0 }; break;
-      case 'embroider': r = { s: P.dow.rubaha ? 310 : P.d.rubaha ? 210 : (cnt('polotno') > P.pol ? 115 : 0) }; break;
+      case 'bleach': r = { s: P.dow.beleno ? 310 : P.d.beleno ? 210 : 104 }; break;
+      case 'buck': r = { s: P.d.beleno && S.season !== 3 && S.season !== 0 && !cnt('buchenoe') ? (P.dow.beleno ? 305 : 205) : 0 }; break;
+      case 'embroider': r = { s: P.d.rubaha ? 210 : (cnt('polotno') > P.pol ? 115 : 0) }; break;
       case 'lace':
         if (cnt('tonkaya') - P.tonk < 2 && !P.d.kruzhevo) return null;
         r = { s: P.d.kruzhevo ? 210 : 120 }; break;
@@ -2152,7 +2152,7 @@
     /* сперва — приданое */
     if (P.dow.rushnik && ok('rushnik')) return { s: 320, label: 'Рушник' };
     if (P.dow.holst && ok('holst')) return { s: 315, label: 'Холст' };
-    if ((P.dow.beleno || P.dow.rubaha) && P.pol > 0 && ok('polotno')) return { s: 315, label: 'Полотно' };
+    if (P.dow.beleno && P.pol > 0 && ok('polotno')) return { s: 315, label: 'Полотно' };
     if (P.d.rushnik && ok('rushnik')) return { s: 220, label: 'Рушник' };
     if (P.d.skatert && ok('skatert')) return { s: 220, label: 'Скатерть' };
     if (P.pol > 0 && ok('polotno')) return { s: 215, label: 'Полотно' };

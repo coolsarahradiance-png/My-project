@@ -348,6 +348,7 @@
     while (out.length < 3) {
       var c = { name: G.newName(F, 'f'), age: rint(16, 22), skill: G.rand(0.3, 0.75), inb: 0, village: G.pick(G.VILLAGES), genes: G.randGenes(), cond: [], cost: G.WED_COST };
       if (R() < 0.18) { c.cond = [G.pick(['pock', 'lame', 'eye', 'club', 'poly'])]; c.cost = 15; }
+      else if (R() < 0.22) { c.age = rint(G.OLD_BRIDE, 28); c.skill = G.rand(0.78, 0.92); c.cost = G.WED_COST - 10; }
       if (out.some(function (o) { return o.name === c.name; })) c.name = G.pick(G.NAMES_F);
       out.push(c);
     }
@@ -357,7 +358,7 @@
   G.brideLine = function (c) {
     var f = { sex: 'f', cond: c.cond };
     return c.name + ', ' + G.ageWord(c.age) + ' — ' + (c.kin || c.village) + '. Рукоделье: ' + G.qualityWord(c.skill).toLowerCase() +
-      (c.cond.length ? '; ' + G.condWords(f) : '') + '. ' + (c.rich ? 'Приданое богатое — добро в роду остаётся.' : c.cond.length ? 'Приданое скромное, зато и свадьба дешевле.' : 'Приданое обычное.');
+      (c.cond.length ? '; ' + G.condWords(f) : '') + '. ' + (G.oldMaster(c.skill, c.age) ? 'Сваха: «Мастерица, каких поискать — холсты у неё хоть на ярмарку. Да засиделась в девках, ' + G.ageWord(c.age) + ' уж; родня рада отдать, и свадьбу просят скромную». ' : '') + (c.rich ? 'Приданое богатое — добро в роду остаётся.' : c.cond.length ? 'Приданое скромное, зато и свадьба дешевле.' : 'Приданое обычное.');
   };
   G.wedSon = function (son, c, events) {
     var S = G.S, F = S.family, w;
