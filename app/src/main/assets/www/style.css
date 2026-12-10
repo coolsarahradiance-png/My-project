@@ -253,3 +253,34 @@ body.autoplay #autobar{pointer-events:auto}
 .banner{display:flex;gap:10px;align-items:center;justify-content:space-between;background:#2b2019;color:#f3ead8;border-radius:12px;padding:10px 12px;margin:8px 0}
 .banner p{margin:0;font-size:.95rem}
 .gone{font-style:italic;padding:2px 4px}
+
+/* родословное древо */
+.treebox { overflow: auto; max-height: 56vh; margin: 8px -6px; padding: 4px 0; background: var(--linen3); border: 1px solid var(--linen2); border-radius: 8px; -webkit-overflow-scrolling: touch; }
+svg.tree { display: block; font-family: var(--body); }
+svg.tree .tl { fill: none; stroke: var(--wood3); stroke-width: 1.5; }
+svg.tree .tg { font: 13px var(--title); fill: var(--madder); }
+svg.tree .tn { cursor: pointer; }
+svg.tree .tn rect { fill: var(--white); stroke: var(--wood3); stroke-width: 1.5; }
+svg.tree .tn.f rect { stroke: var(--madder); }
+svg.tree .tn.m rect { stroke: var(--flax); }
+svg.tree .tn.hero rect { fill: #f3e2b0; stroke: var(--straw); stroke-width: 3; }
+svg.tree .tn.cur rect { stroke: var(--madder); stroke-width: 3; }
+svg.tree .tn.dead rect { fill: var(--linen2); stroke-dasharray: 4 3; }
+svg.tree .tn.dead text { fill: var(--muted); }
+svg.tree .tn.hero.dead rect { fill: #eadfc0; stroke: var(--straw); }
+svg.tree .tn.ghost rect { fill: none; stroke: var(--muted); stroke-dasharray: 2 3; }
+svg.tree .tn.sel rect { stroke: var(--wood); stroke-width: 3; }
+svg.tree text { text-anchor: middle; fill: var(--ink); }
+svg.tree .t1 { font-size: 12.5px; font-weight: 700; }
+svg.tree .t2 { font-size: 10.5px; }
+svg.tree .t3 { font-size: 9.5px; font-style: italic; fill: var(--muted); }
+svg.tree .t4 { font-size: 10px; fill: var(--madder2); }
+.tlegend { font-size: 13px; color: var(--muted); margin: 4px 0; }
+.tlegend .lg { display: inline-block; width: 14px; height: 10px; margin: 0 4px 0 8px; border: 2px solid var(--wood3); border-radius: 3px; vertical-align: middle; background: var(--white); }
+.tlegend .lg.f { border-color: var(--madder); } .tlegend .lg.m { border-color: var(--flax); }
+.tlegend .lg.hero { border-color: var(--straw); background: #f3e2b0; } .tlegend .lg.dead { border-style: dashed; background: var(--linen2); }
+.treebox.fit { overflow: hidden; }
+.treebox.fit svg.tree { width: 100%; height: auto; }
+.treebar { display: flex; gap: 6px; margin-top: 6px; }
+.treebar .btn { flex: 1; padding: 6px 8px; min-height: 0; font-size: 14px; }
+.treebar .btn.on { background: var(--wood2); color: var(--linen); }

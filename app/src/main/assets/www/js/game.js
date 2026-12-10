@@ -287,7 +287,7 @@
     if (gt) st += ' Ты уже бабушка, внуков — ' + gt + '.' + (G.heroAge() >= 55 ? ' По праздникам дочери приводят их погостить.' : '');
     if (!st && !F.kids.length) st = F.on ? ' Детей пока нет.' : ' Беременность выключена в меню.';
     var html = '<section class="grp"><h2>Семья' + (F.gen > 1 ? ' · ' + F.gen + '-е колено' : '') + '</h2><article class="job helper"><div class="job-ic">' + I('mother') + '</div><div class="job-main"><h3>Ты, хозяйка' + (F.name ? ' ' + esc(F.name) : '') + '</h3><p>' + esc(me + st) + '</p></div>' +
-      '<div class="job-act"><button class="btn ghost" data-life="1">Вся жизнь</button></div></article>';
+      '<div class="job-act"><button class="btn ghost" data-life="1">Вся жизнь</button><button class="btn ghost" data-tree="1">Древо</button></div></article>';
     var gone = [];
     F.kids.forEach(function (k) {
       if (k.dead) { gone.push(k); return; }
@@ -1553,6 +1553,7 @@
     if (d.helper) { helperPick(d.helper); return; }
     if (d.standing) { standingPick(d.standing); return; }
     if (d.life) { lifeModal(); return; }
+    if (d.tree) { treeModal(); return; }
     if (d.dowry) { dowryModal(d.dowry); return; }
     if (d.dput) {
       var dp = d.dput.split(':'), dk = G.findKid(dp[0]);
@@ -1701,7 +1702,7 @@
     var S = G.S;
     G.modal('<h2>Род пресёкся</h2><p>Дочерей, чтобы принять дом, не осталось. Изба опустела; землю взяла община, снасти разошлись по соседям.</p>' +
       '<p>Хозяйство продержалось ' + G.ageWord(S.year) + '. Соткано кусков: ' + S.stats.woven + ', напрядено мотков: ' + S.stats.spun + ', выполнено заказов: ' + S.stats.orders + '.</p>' + dynastyHtml(),
-      [{ label: 'Начать заново', fn: function () { G.resetSave(); G.save(); view = 'yard'; render(); intro(); } }, { label: 'Летопись жизни', cls: 'ghost', fn: lifeModal }]);
+      [{ label: 'Начать заново', fn: function () { G.resetSave(); G.save(); view = 'yard'; render(); intro(); } }, { label: 'Летопись жизни', cls: 'ghost', fn: lifeModal }, { label: 'Родословное древо', cls: 'ghost', fn: treeModal }]);
   }
 
   /* ---------- Жизнь героини: вся статистика ---------- */
@@ -1767,7 +1768,113 @@
     if (F.log && F.log.length) {
       html += '<h3 class="lh">Летопись семьи</h3><ul class="lifelog">' + F.log.map(function (e) { return '<li><b>' + e.y + '-й год.</b> ' + esc(e.t) + '</li>'; }).join('') + '</ul>';
     }
+    G.modal(html, [{ label: 'Закрыть' }, { label: 'Родословное древо', cls: 'ghost', fn: treeModal }]);
+  }
+
+  /* ---------- Родословное древо ---------- */
+  var ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV'];
+  function cap(t) { return t ? t.charAt(0).toUpperCase() + t.slice(1) : t; }
+  function treeName(n) { return n.ghost ? 'ещё ' + n.ghost : n.hero === 1 && (!n.name || n.name === 'первая хозяйка') ? 'Первая' : cap(n.name) || 'Ты'; }
+  function treeYears(n) {
+    var by = G.yearOf(n.born), b = by >= 1 ? by + '-й' : 'до хоз.';
+    if (n.dead) return by === n.dead.y ? b + ' год' : b + ' — ' + n.dead.y + '-й';
+    return 'р. ' + (by >= 1 ? 'в ' + by + '-м' : 'до хозяйства');
+  }
+  function treeAge(n) {
+    if (n.ghost) return 'своими семьями';
+    if (n.dead) return '† ' + (n.dead.age < 1 ? 'младенцем' : G.ageWord(n.dead.age));
+    return G.ageWord(n.age);
+  }
+  function treeInfo(n, r) {
+    if (n.ghost) return 'Взрослые дети хозяйки ' + (n.ghost === 1 ? '(' + n.ghost + ')' : '(' + n.ghost + ')') + ' — когда она вернулась в родной дом, они остались своими семьями.';
+    var who = n.hero ? (n.hero === 1 ? 'Первая хозяйка' : 'Хозяйка ' + ROMAN[n.hero - 1] + '-го колена') : (n.sex === 'f' ? 'Дочь' : 'Сын');
+    var first = treeName(n) === 'Первая';
+    var t = '<b>' + esc(first ? who : treeName(n)) + '</b>' + (first ? '' : ' — ' + who.toLowerCase()) + (r ? ', ' + ROMAN[r] + '-е колено' : '') + '. ';
+    var by = G.yearOf(n.born);
+    t += by >= 1 ? 'Родилась в ' + by + '-м году хозяйства. ' : '';
+    if (n.sex === 'm') t = t.replace('Родилась', 'Родился');
+    if (n.married) t += 'Выдана замуж в ' + n.married + '-м году' + (n.grand ? '; детей у неё — ' + n.grand : '') + '. ';
+    if (n.hero && n.kids !== undefined) t += 'Детей родила: ' + n.kids + (n.grand ? ', внуков — ' + n.grand : '') + '. ';
+    if (n.dead) {
+      var f = n.sex === 'f';
+      t += (f ? 'Умерла' : 'Умер') + ' в ' + n.dead.y + '-м году, ' + (n.dead.age < 1 ? 'младенцем' : 'на ' + (n.dead.age + 1) + '-м году') + (n.dead.cause ? ': ' + esc(n.dead.cause) : '') + '.';
+    } else if (n.current) t += 'Ведёт дом сейчас, ей ' + G.ageWord(n.age) + '.';
+    else t += 'Жив' + (n.sex === 'f' ? 'а' : '') + ', ' + G.ageWord(n.age) + '.';
+    return t;
+  }
+  function treeSvg(rows) {
+    var NW = 88, NH = 54, GX = 6, GY = 40, GUT = 28, PAD = 10, pos = [], minL = 0, maxR = 0, flat = [];
+    rows.forEach(function (row, r) {
+      var cx = 0;
+      if (r > 0) { rows[r - 1].forEach(function (n, i) { if (n.hero === r) cx = pos[r - 1][i] + NW / 2; }); }
+      var w = row.length * (NW + GX) - GX, left = cx - w / 2;
+      pos[r] = row.map(function (n, i) { return left + i * (NW + GX); });
+      minL = Math.min(minL, left); maxR = Math.max(maxR, left + w);
+    });
+    var sh = GUT + PAD - minL, W = Math.ceil(maxR + sh + PAD), H = rows.length * (NH + GY) - GY + PAD * 2 + 14;
+    var out = '';
+    var y = function (r) { return PAD + r * (NH + GY); };
+    /* связи: от хозяйки вниз к её детям */
+    rows.forEach(function (row, r) {
+      if (!r) return;
+      var px = 0;
+      rows[r - 1].forEach(function (n, i) { if (n.hero === r) px = pos[r - 1][i] + sh + NW / 2; });
+      var mid = y(r) - GY / 2, xs = pos[r].map(function (x) { return x + sh + NW / 2; });
+      out += '<path class="tl" d="M' + px + ' ' + (y(r - 1) + NH) + 'V' + mid + 'M' + Math.min(px, xs[0]) + ' ' + mid + 'H' + Math.max(px, xs[xs.length - 1]) +
+        xs.map(function (x) { return 'M' + x + ' ' + mid + 'V' + y(r); }).join('') + '"/>';
+    });
+    rows.forEach(function (row, r) {
+      out += '<text class="tg" x="' + (PAD + 4) + '" y="' + (y(r) + NH / 2 + 5) + '">' + ROMAN[r] + '</text>';
+      row.forEach(function (n, i) {
+        var x = pos[r][i] + sh, yy = y(r), cls = 'tn' + (n.ghost ? ' ghost' : n.sex === 'f' ? ' f' : ' m') + (n.hero ? ' hero' : '') + (n.current ? ' cur' : '') + (n.dead ? ' dead' : '') + (n.married ? ' wed' : '');
+        flat.push(treeInfo(n, r));
+        out += '<g class="' + cls + '" data-t="' + (flat.length - 1) + '"><rect x="' + x + '" y="' + yy + '" width="' + NW + '" height="' + NH + '" rx="6"/>' +
+          '<text x="' + (x + NW / 2) + '" y="' + (yy + 16) + '" class="t1">' + esc(treeName(n)) + '</text>' +
+          '<text x="' + (x + NW / 2) + '" y="' + (yy + 31) + '" class="t2">' + esc(treeAge(n)) + '</text>' +
+          '<text x="' + (x + NW / 2) + '" y="' + (yy + 45) + '" class="t3">' + esc(n.ghost ? 'внуки рода' : n.hero ? (n.current ? 'хозяйка' : 'была хозяйкой') : n.married ? 'замужем' : treeYears(n)) + '</text>';
+        if (n.grand && !n.hero) out += '<text x="' + (x + NW / 2) + '" y="' + (yy + NH + 13) + '" class="t4">+ ' + esc(G.grandWord(n.grand)) + '</text>';
+        out += '</g>';
+      });
+    });
+    return { w: W, svg: '<svg class="tree" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg">' + out + '</svg>', info: flat };
+  }
+  function treeModal() {
+    var rows = G.tree(), t = treeSvg(rows), all = [], ghosts = 0;
+    rows.forEach(function (row, r) { if (r) row.forEach(function (n) { if (n.ghost) ghosts += n.ghost; else all.push(n); }); });
+    var dead = all.filter(function (n) { return n.dead; }).length, grand = all.reduce(function (a, n) { return a + (n.hero ? 0 : n.grand || 0); }, 0);
+    var html = '<h2>Родословное древо</h2>' +
+      '<p class="muted">Колен: ' + rows.length + '. Детей в роду: ' + (all.length + ghosts) + ', живых ' + (all.length - dead) + ', умерло ' + dead + (grand ? '. У выданных дочерей — ' + G.grandWord(grand) : '') + '.</p>' +
+      '<div class="treebar"><button class="btn ghost" data-zoom="fit">Весь род</button><button class="btn ghost" data-zoom="big">Крупно</button></div>' +
+      '<div class="treebox">' + t.svg + '</div>' +
+      '<p class="tlegend"><span class="lg f"></span>дочь <span class="lg m"></span>сын <span class="lg hero"></span>хозяйка <span class="lg dead"></span>умер(ла)</p>' +
+      '<p id="tree-info" class="say">Нажми на имя — расскажу о человеке.</p>';
     G.modal(html, [{ label: 'Закрыть' }]);
+    var box = document.querySelector('#modal-body .treebox');
+    if (!box) return;
+    box.addEventListener('click', function (e) {
+      var g = e.target.closest ? e.target.closest('g[data-t]') : null;
+      if (!g) return;
+      box.querySelectorAll('g.sel').forEach(function (x) { x.classList.remove('sel'); });
+      g.classList.add('sel');
+      $('tree-info').innerHTML = t.info[+g.getAttribute('data-t')];
+    });
+    var svg = box.querySelector('svg');
+    var zoom = function (fit) {
+      box.classList.toggle('fit', fit);
+      document.querySelectorAll('#modal-body [data-zoom]').forEach(function (b) { b.classList.toggle('on', (b.getAttribute('data-zoom') === 'fit') === fit); });
+      if (fit) return;
+      var cur = box.querySelector('g.cur') || box.querySelectorAll('g.hero')[box.querySelectorAll('g.hero').length - 1];
+      if (cur) {
+        var r = cur.querySelector('rect');
+        box.scrollLeft = Math.max(0, +r.getAttribute('x') + 44 - box.clientWidth / 2);
+        box.scrollTop = Math.max(0, +r.getAttribute('y') + 27 - box.clientHeight / 2);
+      }
+    };
+    document.querySelectorAll('#modal-body [data-zoom]').forEach(function (b) {
+      b.addEventListener('click', function (e) { e.stopPropagation(); zoom(b.getAttribute('data-zoom') === 'fit'); });
+    });
+    /* целиком, если так ещё можно прочесть; иначе — крупно, у нынешней хозяйки */
+    zoom(t.w * 0.55 <= box.clientWidth);
   }
 
   /* ======================================================================
@@ -2095,6 +2202,7 @@
       { label: S.family.on ? 'Без беременностей' : 'С беременностями', cls: 'ghost', fn: function () { S.family.on = !S.family.on; G.save(); render(); G.toast(S.family.on ? 'Героиня может забеременеть' : 'Новых беременностей не будет'); } },
       { label: 'Автоигра', cls: 'ghost', fn: apMenu },
       { label: 'Жизнь героини', cls: 'ghost', fn: lifeModal },
+      { label: 'Родословное древо', cls: 'ghost', fn: treeModal },
       { label: 'Как играть', cls: 'ghost', fn: intro },
       { label: 'Начать заново', cls: 'ghost danger', fn: function () {
         G.modal('<h2>Начать заново?</h2><p>Всё хозяйство, сундук и летопись будут потеряны.</p>', [

@@ -155,7 +155,7 @@
     var used = F.kids.map(function (k) { return k.name; });
     var pool = (sex === 'f' ? G.NAMES_F : G.NAMES_M).filter(function (n) { return used.indexOf(n) < 0; });
     var name = G.pick(pool.length ? pool : (sex === 'f' ? G.NAMES_F : G.NAMES_M));
-    var k = { id: F.seq++, name: name, sex: sex, born: G.S.abs, skill: 0.25, busy: 0, done: 0, dowry: {}, dq: 0, married: null, tries: 0 };
+    var k = { id: F.seq++, mom: F.gen || 1, name: name, sex: sex, born: G.S.abs, skill: 0.25, busy: 0, done: 0, dowry: {}, dq: 0, married: null, tries: 0 };
     F.kids.push(k);
     return k;
   }
@@ -627,7 +627,7 @@
     S.dynasty = S.dynasty || [];
     S.dynasty.push({ name: F.name || 'первая хозяйка', gen: F.gen || 1, born: F.heroBorn, age: age, y: S.year,
       kids: own.length, dead: own.filter(function (k) { return k.dead; }).length, grand: G.grandTotal(),
-      births: (F.life && F.life.births) || 0, losses: F.losses || 0 });
+      births: (F.life && F.life.births) || 0, losses: F.losses || 0, grown: F.grown || 0, single: !!F.single, wed: !!(F.gen > 1 && F.wedAbs !== undefined) });
   };
   /* сколько опыта соответствует умению ребёнка (обратная к формуле мастерства) */
   function expFor(skill) { return skill <= 0.5 ? 0 : Math.round(-22 * Math.log(1 - Math.min(0.97, (skill - 0.5) / 0.47))); }
@@ -653,7 +653,7 @@
         var born = Math.round(from + span * (i + Math.random() * 0.6) / kid.grand);
         var ka = (S.abs - born) / YD;
         if (ka >= 18) { grown++; continue; } /* взрослые остались своими семьями */
-        mine.push({ id: F.seq++, name: nm, sex: sex, born: born, skill: ka >= 7 ? Math.min(0.6, 0.25 + 0.03 * (ka - 7)) : 0.25, busy: 0, done: 0, dowry: {}, dq: 0, married: null, tries: 0 });
+        mine.push({ id: F.seq++, mom: (F.gen || 1) + 1, name: nm, sex: sex, born: born, skill: ka >= 7 ? Math.min(0.6, 0.25 + 0.03 * (ka - 7)) : 0.25, busy: 0, done: 0, dowry: {}, dq: 0, married: null, tries: 0 });
       }
     }
     F.kids = mine.concat(others);
@@ -662,6 +662,7 @@
     F.lockUntil = undefined; F.nextC = null; F.nextFixed = false; F.nextCp = undefined; F.bless = null;
     F.sexWish = null; F.multiWish = null; F.shortNurse = false; F.weakUntil = 0; F.mwBan = 0; F.losses = 0;
     F.life = { pregs: mine.length + grown, births: mine.length + grown, twins: 0, triplets: 0, hard: 0, mw: 0, mwCoins: 0, potion: 0, sexAm: 0, multiAm: 0, haste: 0, svc: 0, church: 0, palomnik: 0, prayCoins: 0, lossSeen: 0 };
+    F.grown = grown;
     F.single = !wasMarried; F.wedAbs = wasMarried ? kid.married.at : undefined;
     /* её сундук приданого остаётся в хозяйстве */
     Object.keys(kid.dowry || {}).forEach(function (r) { if (kid.dowry[r]) G.add(r, kid.dowry[r], kid.dq / Math.max(1, G.dowryCount(kid).have)); });
@@ -669,6 +670,32 @@
     F.log.push({ y: S.year, t: 'Хозяйкой в доме стала ' + heirName + (wasMarried ? ' — вернулась с мужем' + (mine.length ? ' и детьми' : '') : '') });
     if (grown) F.log.push({ y: S.year, t: 'Взрослые дети ' + G.gen(heirName) + ' (' + grown + ') остались своими семьями' });
     return { name: heirName, married: wasMarried, kids: mine.length, grown: grown, age: G.heroAge() };
+  };
+
+  /* Родословное древо: колена сверху вниз. Ряд g — дети хозяйки g-го колена; в нём же стоит хозяйка следующего колена. */
+  G.momOf = function (k) { var g = G.S.family.gen || 1; return k.mom || (k.sib ? Math.max(1, g - 1) : g); };
+  G.yearOf = function (abs) { return Math.floor(abs / YD) + 1; };
+  G.tree = function () {
+    var S = G.S, F = S.family, d = S.dynasty || [], cur = F.gen || 1, rows = [];
+    var hero = function (g) {
+      var h = g < cur ? d.filter(function (x) { return x.gen === g; })[0] : null;
+      if (h) return { hero: g, name: h.name, sex: 'f', born: h.born, dead: { y: h.y, age: h.age }, kids: h.kids, grand: h.grand, grown: h.grown };
+      return { hero: g, name: F.name || '', sex: 'f', born: F.heroBorn, age: S.over ? S.over.age : G.heroAge(), dead: S.over ? { y: S.over.y, age: S.over.age } : null, grown: F.grown || 0, current: !S.over };
+    };
+    var kid = function (k) {
+      return { id: k.id, name: k.name, sex: k.sex, born: k.born, age: k.dead ? k.dead.age : G.kidAge(k), dead: k.dead || null, married: k.married ? k.married.year : 0, grand: k.grand || 0 };
+    };
+    rows.push([hero(1)]);
+    for (var g = 1; g <= cur; g++) {
+      var row = F.kids.filter(function (k) { return G.momOf(k) === g; }).map(kid);
+      if (g < cur) row.push(hero(g + 1));
+      var grown = g === cur ? F.grown || 0 : (hero(g).grown || 0);
+      if (grown && g > 1) row.push({ ghost: grown, born: -1e9 });
+      row.sort(function (a, b) { return a.born - b.born; });
+      rows.push(row);
+    }
+    if (!rows[rows.length - 1].length) rows.pop();
+    return rows;
   };
 
   G.grandWord = function (n) { return n + ' ' + G.plural(n, 'внук', 'внука', 'внуков'); };
