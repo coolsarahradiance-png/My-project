@@ -601,7 +601,7 @@
     visit: 5,
     many: function () { var F = G.S.family; return 600 + 200 * Math.max(0, ((F.maxKids || 15) - 15) / 5); },
     kidsFert: function () { return 200 + 60 * G.ownKids().filter(function (k) { return !k.dead && !k.fert; }).length; },
-    skip: 800, age: 250, skill: 200,
+    skip: 800, age: 250, skill: 200, quad: 1500,
     psychRisk: 0.2
   };
   /* душевная хворь проявится не сразу: через сезон-другой */
@@ -636,6 +636,25 @@
       if (k.dead || k.away || !k.cond) return;
       k.cond.forEach(function (id) { var C = G.COND[id]; if (C && C.fits && R() < C.fits) k.busy = Math.max(k.busy || 0, 1); });
     });
+  };
+  /* четверня: только если уже понесла и срок не дальше шестого месяца */
+  G.witchQuadBlock = function () {
+    var F = G.S.family, p = F && F.preg;
+    if (!p || !p.known) return 'нет беременности';
+    if ((p.count || 1) >= 4) return 'уже четверо';
+    if (G.pregDay() >= 24) return 'поздно: только до седьмого месяца';
+    if (G.nOwn() + 4 > G.maxKids()) return 'больше детей не будет — сперва чадородие сверх меры';
+    return null;
+  };
+  G.witchQuad = function () {
+    var F = G.S.family, p = F.preg, price = G.WITCH.quad;
+    G.S.coins -= price;
+    p.count = 4; p.cknown = true; p.svc = true; p.witch = true;
+    G.lifeAdd('witch'); G.lifeAdd('witchCoins', price);
+    var mad = psychRoll(null, G.WITCH.psychRisk, 'fert');
+    F.log.push({ y: G.S.year, t: 'Ведунья нашептала четверню (' + G.kop(price) + ')' });
+    G.unlock('dvoynya');
+    return { price: price, mad: mad, left: G.pregTerm() - G.pregDay() };
   };
   G.witchMany = function () {
     var F = G.S.family, price = G.WITCH.many();

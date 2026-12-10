@@ -10,7 +10,7 @@
     if (AP && AP.on) return apModal(html, buttons);
     var m = $('modal');
     var btns = (buttons || [{ label: 'Хорошо' }]).map(function (b, i) {
-      return '<button class="btn ' + (b.cls || (i === 0 ? '' : 'ghost')) + '" data-i="' + i + '">' + b.label + '</button>';
+      return '<button class="btn ' + (b.cls || (i === 0 ? '' : 'ghost')) + '" data-i="' + i + '"' + (b.disabled ? ' disabled' : '') + '>' + b.label + '</button>';
     }).join('');
     $('modal-body').innerHTML = html + '<div class="modal-btns">' + btns + '</div>';
     m.hidden = false;
@@ -333,6 +333,12 @@
       G.modal('<h2>Чадородие</h2><p>Ведунья поила тебя горьким отваром, жгла над тобой пучок травы и шептала в темноте. «Теперь хоть двадцать, хоть больше — сколько утроба выдержит».</p>' +
         '<p class="muted">Детей может быть до ' + r.max + '; после двенадцати понести и доносить уже не труднее. Ушло ' + G.kop(r.price) + '. Дети, зачатые теперь, чаще родятся белыми.</p>' + (r.mad ? '' : ''), [{ label: 'Домой', fn: done }]);
     }) });
+    var qb = F && F.preg && F.preg.known ? G.witchQuadBlock() : 'нет';
+    if (F && F.preg && F.preg.known) b.push({ label: 'Четверня во чреве — ' + G.kop(W.quad) + (qb ? ' (' + qb + ')' : ''), disabled: !!qb, fn: buy(W.quad, function () {
+      var r = G.witchQuad(); G.save(); render();
+      G.modal('<h2>Четверня</h2><p>Ведунья положила тебе на живот четыре ржаных зерна, проросших в одной горсти, и долго шептала, раскачиваясь. Под рукой у неё будто что-то шевельнулось — раз, другой, третий, четвёртый. «Четверых носишь. Береги утробу — ей теперь тяжко».</p>' +
+        '<p class="muted">Родишь четверых примерно через ' + G.days(Math.max(1, r.left)) + ' — многоплодную носят меньше. Роды почти наверняка будут тяжёлыми, после них два сезона будешь оправляться. Дети, наколдованные ведуньей, чаще родятся белыми. Ушло ' + G.kop(r.price) + '.</p>', [{ label: 'Домой', fn: done }]);
+    }) });
     if (kidsLeft) b.push({ label: 'Чадородие всем детям (' + kidsLeft + ') — ' + G.kop(W.kidsFert()), fn: buy(W.kidsFert(), function () {
       var r = G.witchKidsFert(); G.save(); render();
       G.modal('<h2>Чадородие детям</h2><p>Ведунья взяла с каждого твоего ребёнка по волоску, закатала их в восковой колобок и пустила по воде. «Будут твои дети плодовиты — и сыновья, и дочери».</p>' +
@@ -359,7 +365,7 @@
       apStart(3 * 48, true);
     }) });
     b.push({ label: 'Уйти', cls: 'ghost', fn: done });
-    G.modal('<h2>Ведунья</h2><p>' + G.pick(WITCH_SAY) + '</p><p class="muted">Всё, что ведунья делает про детей (чадородие, годы ребёнку), может обернуться бедой: белые дети, а у того, на ком колдовали, — помутнение разума (примерно у каждого пятого). У тебя ' + G.kop(S.coins) + '.</p>', b);
+    G.modal('<h2>Ведунья</h2><p>' + G.pick(WITCH_SAY) + '</p><p class="muted">Всё, что ведунья делает про детей (чадородие, четверня, годы ребёнку), может обернуться бедой: белые дети, а у того, на ком колдовали, — помутнение разума (примерно у каждого пятого). У тебя ' + G.kop(S.coins) + '.</p>', b);
   }
   /* все хвори — для справки */
   function sickListModal() {
@@ -1851,7 +1857,7 @@
       var oldest = kids[0], youngest = kids[kids.length - 1];
       html += tbl('Дети и беременности', [
         tr('Детей рождено', kids.length, kids.length ? 'сыновей ' + sons + ', дочерей ' + (kids.length - sons) : ''),
-        tr('Родов', L.births, [L.twins ? 'двоен: ' + L.twins : '', L.triplets ? 'троен: ' + L.triplets : '', L.hard ? 'трудных: ' + L.hard : ''].filter(Boolean).join(', ')),
+        tr('Родов', L.births, [L.twins ? 'двоен: ' + L.twins : '', L.triplets ? 'троен: ' + L.triplets : '', L.quads ? 'четверен: ' + L.quads : '', L.hard ? 'трудных: ' + L.hard : ''].filter(Boolean).join(', ')),
         tr('Беременностей', L.pregs, F.preg && !F.preg.known ? 'учтена и та, о которой ты ещё не знаешь' : ''),
         tr('Не доношено', F.losses || 0, F.losses ? 'из них замечено: ' + (L.lossSeen || 0) + ', остальные — на раннем сроке' : ''),
         L.pregs ? tr('Доношено', Math.round(L.births / Math.max(1, L.pregs - (F.preg ? 1 : 0)) * 100) + '%') : '',

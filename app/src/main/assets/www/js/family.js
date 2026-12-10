@@ -41,7 +41,7 @@
   G.pregCount = function () { var p = G.S.family.preg; return p ? (p.count || 1) : 0; };
   G.pregTerm = function () { var p = G.S.family.preg; return 36 - 2 * ((p && p.count || 1) - 1); };
   G.countKnown = function () { var p = G.S.family.preg; return !!(p && p.known && p.cknown); };
-  G.multiWord = function (n) { return n === 3 ? 'тройню' : n === 2 ? 'двойню' : 'одного'; };
+  G.multiWord = function (n) { return n === 4 ? 'четверню' : n === 3 ? 'тройню' : n === 2 ? 'двойню' : 'одного'; };
   /* после двойни и тройни мать сезон (12 дней) нездорова, а повитуха столько же не берётся помогать с зачатием */
   G.weakLeft = function () { var F = G.S.family; return F.weakUntil && G.S.abs < F.weakUntil ? F.weakUntil - G.S.abs : 0; };
   G.banLeft = function () { var F = G.S.family; return F.mwBan && G.S.abs < F.mwBan ? F.mwBan - G.S.abs : 0; };
@@ -158,7 +158,7 @@
     /* оберег от повитухи склоняет к желанному полу: 70 из 100 */
     var sex = force || (F.sexWish ? (Math.random() < 0.7 ? F.sexWish : (F.sexWish === 'f' ? 'm' : 'f')) : (Math.random() < 0.5 ? 'f' : 'm'));
     var hg = G.heroChildGenes();
-    var k = G.makePerson(F, { sex: sex, par: F.heroId, mother: F.heroId, father: F.husId !== null && F.husId !== undefined ? F.husId : undefined, genes: hg.genes, inb: hg.inb || undefined, witchAlb: F.witchAlb || undefined });
+    var k = G.makePerson(F, { sex: sex, par: F.heroId, mother: F.heroId, father: F.husId !== null && F.husId !== undefined ? F.husId : undefined, genes: hg.genes, inb: hg.inb || undefined, witchAlb: ((F.witchAlb || 0) + (F.preg && F.preg.witch ? 1 : 0)) || undefined });
     k.notes = G.bornWith(k, hg.parents);
     return k;
   }
@@ -265,7 +265,7 @@
     var F = G.S.family, p = F.preg;
     if (!p || !p.known) return 'нет беременности';
     if (G.banLeft()) return 'повитуха отказывает';
-    if (p.svc) return 'уже сделано';
+    if (p.svc || p.count >= 4) return 'уже сделано';
     if (G.pregDay() >= 12) return 'поздно: только в первые три месяца';
     if (G.nOwn() + 2 > G.maxKids()) return 'больше детей не будет';
     return null;
@@ -458,23 +458,25 @@
         if (S.season === 0 && !S.field.sown) events[events.length - 1].text.push('Муж сказал: «Пашню в этот раз я сам подниму и посею — тебе нынче не до сохи».');
       }
       if (F.preg && pd >= G.pregTerm()) {
-        var cnt = Math.min(G.pregCount(), G.maxKids() - G.nOwn()), hard = Math.random() < [0.15, 0.15, 0.4, 0.6][cnt];
+        var cnt = Math.min(G.pregCount(), G.maxKids() - G.nOwn()), hard = Math.random() < [0.15, 0.15, 0.4, 0.6, 0.85][cnt];
         var ks = newKids(F, Math.max(1, cnt)), kid = ks[0];
-        G.lifeAdd('births'); if (ks.length === 2) G.lifeAdd('twins'); if (ks.length === 3) G.lifeAdd('triplets'); if (hard) G.lifeAdd('hard');
+        G.lifeAdd('births'); if (ks.length === 2) G.lifeAdd('twins'); if (ks.length === 3) G.lifeAdd('triplets'); if (ks.length === 4) G.lifeAdd('quads'); if (hard) G.lifeAdd('hard');
         F.preg = null; F.ail = null; F.strain = 0; F.lastBirth = S.abs; F.post = S.tools.banya ? (hard ? 5 : 3) : (hard ? 9 : 5); F.lockUntil = S.abs + G.nurseGap(); F.nextC = null;
         G.unlock('deti');
         if (ks.length > 1) {
           /* после двойни и тройни мать сезон нездорова, а повитуха столько же не помогает с зачатием */
-          F.post = 12; F.weakUntil = S.abs + 12; F.mwBan = S.abs + 12; F.lockUntil = Math.max(F.lockUntil, S.abs + 12);
+          var wk = ks.length === 4 ? 24 : 12;
+          F.post = wk; F.weakUntil = S.abs + wk; F.mwBan = S.abs + wk; F.lockUntil = Math.max(F.lockUntil, S.abs + wk);
           G.unlock('dvoynya');
-          F.log.push({ y: S.year, t: 'Родилась ' + (ks.length === 3 ? 'тройня' : 'двойня') + ': ' + ks.map(function (k) { return k.name; }).join(', ') });
+          F.log.push({ y: S.year, t: 'Родилась ' + ({ 2: 'двойня', 3: 'тройня', 4: 'четверня' }[ks.length]) + ': ' + ks.map(function (k) { return k.name; }).join(', ') });
           var ml = G.sayText('birthMulti');
           var mnotes = [];
           ks.forEach(function (k) { if (k.notes.length) mnotes.push(k.name + ': ' + k.notes.join(' ')); delete k.notes; });
-          events.push({ title: ks.length === 3 ? 'Родилась тройня!' : 'Родилась двойня!', text: [
-            'Бог дал сразу ' + (ks.length === 3 ? 'троих' : 'двоих') + ': ' + kidsList(ks) + '. Вся деревня ходит смотреть.',
-            (hard ? 'Роды были очень тяжёлыми. ' : 'Роды были долгими, но все живы. ') + 'Целый сезон — ' + G.days(12) + ' — тебе будет нездоровиться: любая работа даётся хуже, а тяжёлая — особенно.',
-            'Повитуха сказала: «До конца сезона ко мне с зачатием не ходи — не возьмусь. Тебе сначала оправиться надо».']
+          var q4 = ks.length === 4;
+          events.push({ title: { 2: 'Родилась двойня!', 3: 'Родилась тройня!', 4: 'Родилась четверня!' }[ks.length], text: [
+            (q4 ? 'Ведуньино слово сбылось: ' : 'Бог дал сразу ' + (ks.length === 3 ? 'троих' : 'двоих') + ': ') + kidsList(ks) + (q4 ? ' — четверо разом, маленькие, с рукавичку каждый. Такого в округе не помнят: глядеть идут из трёх деревень, а старухи крестятся.' : '. Вся деревня ходит смотреть.'),
+            (hard ? 'Роды были очень тяжёлыми. ' : 'Роды были долгими, но все живы. ') + (q4 ? 'Два сезона' : 'Целый сезон') + ' — ' + G.days(wk) + ' — тебе будет нездоровиться: любая работа даётся хуже, а тяжёлая — особенно.',
+            q4 ? 'Повитуха сказала: «Четверых выносить — утробу надорвать. Полгода ко мне с зачатием не ходи. А малых корми чаще да держи в тепле: слабенькие они»' : 'Повитуха сказала: «До конца сезона ко мне с зачатием не ходи — не возьмусь. Тебе сначала оправиться надо».']
             .concat(mnotes).concat(ml ? [ml] : []) });
         } else {
           F.log.push({ y: S.year, t: 'Родил' + (kid.sex === 'f' ? 'ась дочь ' : 'ся сын ') + kid.name });
