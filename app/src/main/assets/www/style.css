@@ -243,3 +243,10 @@ table.life td:last-child{text-align:right;font-weight:600;padding-left:10px}
 table.life td small{display:block;font-weight:400;color:#7d6a58;font-size:.82rem}
 ul.lifelog{list-style:none;padding:0;margin:0;font-size:.92rem}
 ul.lifelog li{padding:3px 0;border-bottom:1px dotted rgba(90,70,54,.2)}
+#autobar{position:fixed;left:8px;right:8px;bottom:calc(64px + env(safe-area-inset-bottom));z-index:60;display:flex;gap:6px;align-items:center;background:#2b2019;color:#f3ead8;border-radius:12px;padding:8px 10px;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+#autobar .ab-t{flex:1;min-width:0;font-size:.85rem;line-height:1.25}
+#autobar #ab-what{opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#autobar .btn{flex:none}
+body.autoplay #app{pointer-events:none}
+body.autoplay #autobar{pointer-events:auto}
+#autobar .btn.ghost{color:#f3ead8;border-color:rgba(243,234,216,.5);background:transparent}

@@ -7,6 +7,7 @@
   /* ---------- Модальные окна ---------- */
   var modalStack = [];
   G.modal = function (html, buttons, opts) {
+    if (AP && AP.on) return apModal(html, buttons);
     var m = $('modal');
     var btns = (buttons || [{ label: 'Хорошо' }]).map(function (b, i) {
       return '<button class="btn ' + (b.cls || (i === 0 ? '' : 'ghost')) + '" data-i="' + i + '">' + b.label + '</button>';
@@ -29,6 +30,7 @@
 
   var toastT = null;
   G.toast = function (text) {
+    if (AP && AP.on) return;
     var t = $('toast');
     t.textContent = text; t.classList.add('show');
     clearTimeout(toastT);
@@ -1714,11 +1716,323 @@
     G.modal(html, [{ label: 'Закрыть' }]);
   }
 
+  /* ======================================================================
+     Автоигра: героиня (и помощники) сами делают самое выгодное дело.
+     Мини-игр нет — качество как «без игры», по мастерству.
+     ====================================================================== */
+  var AP = { on: false, delay: 600, log: [] };
+  var AP_SELL = ['kruzhevo', 'rubaha', 'skatert', 'rushnik', 'nabojka', 'beleno', 'pestryad', 'holst', 'verevka', 'maslo'];
+  /* порядок покупок: кросна (рушники нужны для главы), земля — главное: больше льна — больше всего остального */
+  var AP_TOOLS = ['krosna4', 'zemlya', 'valik', 'zemlya', 'greben', 'zemlya', 'samopryalka', 'motovilo', 'zemlya', 'myalka', 'trepalo', 'berdo', 'zemlya', 'kotel', 'loshad', 'banya', 'zemlya', 'zemlya', 'zemlya'];
+  function apText(html) { var d = document.createElement('div'); d.innerHTML = html; return d; }
+  /* окно во время автоигры: записать итог и нажать нужную кнопку */
+  function apModal(html, btns) {
+    if (html.indexOf('class="chip"') < 0) {
+      var d = apText(html), hs = [].slice.call(d.querySelectorAll('h2')).map(function (h) { return h.textContent.trim(); }).filter(function (t) { return !/\?$/.test(t); });
+      var outs = [].slice.call(d.querySelectorAll('ul.out li')).map(function (li) { return li.textContent.replace(/\s+/g, ' ').trim(); });
+      if (outs.length) AP.cur.push((hs[0] || '') + ': ' + outs.join(', '));
+      else if (hs.length && !/^(Меню|Автоигра)/.test(hs[0])) AP.cur.push(hs.join('; '));
+    }
+    if (!btns || !btns.length) return;
+    if (++AP.depth > 60) return;
+    var b = null;
+    (AP.pref || []).some(function (p) { b = btns.filter(function (x) { return x.label.indexOf(p) === 0; })[0]; return !!b; });
+    if (!b) b = btns.filter(function (x) { return !/Отмена/.test(x.label); })[0] || btns[0];
+    if (b.fn) b.fn(); else helperReset();
+  }
+  function cnt(k) { return G.cnt(k); }
+  function colorCount() { return G.COLORS.reduce(function (a, c) { return a + cnt(c); }, 0); }
+  /* что нужно для главы, заказов и приданого дочерей */
+  function apNeeds() {
+    var S = G.S, n = {}, add = function (k, v) { if (v > 0) n[k] = (n[k] || 0) + v; };
+    var ch = chapter();
+    if (ch) Object.keys(ch.goal).forEach(function (k) { add(k, ch.goal[k] - (S.goal[k] || 0)); });
+    S.orders.forEach(function (o) { Object.keys(o.need).forEach(function (k) { add(k, o.need[k]); }); });
+    if (S.family) G.kidHome().forEach(function (k) {
+      if (k.sex === 'f' && G.kidAge(k) >= G.DOWRY_AGE) Object.keys(G.DOWRY_GOAL).forEach(function (r) { add(r, G.DOWRY_GOAL[r] - (k.dowry[r] || 0)); });
+    });
+    return n;
+  }
+  /* недостача с учётом того, что уже лежит, и сколько нужно сырья под неё */
+  function apPlan() {
+    var S = G.S, need = apNeeds(), d = {};
+    Object.keys(need).forEach(function (k) { d[k] = Math.max(0, need[k] - cnt(k)); });
+    var g = function (k) { return d[k] || 0; };
+    var pol = g('polotno') + Math.max(0, g('beleno') - cnt('buchenoe')) + Math.max(0, g('rubaha') - cnt('beleno'));
+    var tonk = g('tonkaya') + pol * 3 + g('rushnik') * 2 + g('skatert') * 3 + g('pestryad') * 2 + g('kruzhevo') * 2;
+    var col = g('rushnik') + g('skatert') * 2 + g('rubaha') * 2 + g('pestryad');
+    G.COLORS.forEach(function (c) { col += g(c); });
+    return { need: need, d: d, pol: pol, tonk: tonk, tonkShort: Math.max(0, tonk - cnt('tonkaya')), colShort: Math.max(0, col - colorCount()),
+      tolst: Math.max(0, g('tolstaya') + g('holst') * 3 - cnt('tolstaya')), seedKeep: S.field.strips * 2 + 2 };
+  }
+  function seedShort() { var S = G.S; return S.field.strips * 2 - cnt('semya') - cnt('semyaO'); }
+  function sellable(P) {
+    var out = [];
+    AP_SELL.forEach(function (k) { var n = cnt(k) - (P.need[k] || 0); if (n > 0) out.push({ k: k, n: n }); });
+    var sx = cnt('semya') - P.seedKeep - 3; if (sx > 0) out.push({ k: 'semya', n: sx });
+    var ox = cnt('ochyos') - 12; if (ox > 0 && !P.tolst) out.push({ k: 'ochyos', n: ox });
+    return out;
+  }
+  function sellValue(P) { return sellable(P).reduce(function (a, x) { return a + G.priceOf(x.k) * x.n; }, 0); }
+  function toolPrice(k) { var t = G.TOOLS[k]; return k === 'zemlya' ? t.price + 25 * G.S.landBought : t.price; }
+  /* следующая снасть к покупке; owned/land — чтобы прикинуть покупку заранее */
+  function nextTool(owned, land) {
+    var S = G.S, seen = {}, l = 0;
+    owned = owned || {}; land = land === undefined ? S.landBought : land;
+    for (var i = 0; i < AP_TOOLS.length; i++) {
+      var k = AP_TOOLS[i];
+      if (k === 'zemlya') { l++; if (land >= l) continue; return k; }
+      if (seen[k] || S.tools[k] || owned[k]) continue; seen[k] = 1;
+      if (k === 'banya' && !G.married()) continue;
+      return k;
+    }
+    return null;
+  }
+  /* ---------- оценка дел ---------- */
+  function apScore(id, P, who) {
+    var S = G.S, f = S.field, st = G.stage(), j = jobById(id);
+    if (!j || j.avail(S)) return null;
+    var r = null;
+    switch (id) {
+      case 'sow': r = { s: 1000 }; break;
+      case 'sortseed':
+        if (cnt('semyaO') >= f.strips * 2 || AP.sorted === S.year * 4 + S.season) return null;
+        r = { s: S.season === 0 && f.growth < 0 ? (S.day <= 6 ? 1005 : 0) : S.season === 3 ? 300 : 0 }; break;
+      case 'weed': r = { s: 950 }; break;
+      case 'pull': r = { s: st && (st.key === 'early' || st.key === 'yellow' || st.key === 'brown' || (S.season === 2 && S.day >= 9)) ? 1000 : 0 }; break;
+      case 'ripple': r = { s: 800 }; break;
+      case 'spread': r = { s: 850 }; break;
+      case 'lift': var pr = S.stlan.prog; r = { s: pr >= 0.9 || (S.season === 3 && pr >= 0.7) ? 1000 : 0 }; break;
+      case 'bleach': r = { s: P.d.beleno ? 210 : 104 }; break;
+      case 'buck': r = { s: P.d.beleno && S.season !== 3 && S.season !== 0 && !cnt('buchenoe') ? 205 : 0 }; break;
+      case 'embroider': r = { s: P.d.rubaha ? 210 : (cnt('polotno') > P.pol ? 115 : 0) }; break;
+      case 'lace':
+        if (cnt('tonkaya') - P.tonk < 2 && !P.d.kruzhevo) return null;
+        r = { s: P.d.kruzhevo ? 210 : 120 }; break;
+      case 'weave':
+        var w = apWeave(P); if (!w) return null; r = { s: w.s, pref: [w.label] }; break;
+      case 'dye':
+        r = { s: P.colShort ? 160 : 0 }; break;
+      case 'gather':
+        var hasDye = Object.keys(G.DYES).some(function (k) { return cnt(k); });
+        r = { s: P.colShort && !hasDye ? 150 : 0 }; break;
+      case 'spin':
+        var ochy = P.tolst > 0 && cnt('ochyos') && !(P.tonkShort > 0 && cnt('kudel'));
+        if (!cnt('kudel') && !ochy && cnt('ochyos') < 3) return null;
+        r = { s: cnt('kudel') ? 100 : 50, pref: [ochy || !cnt('kudel') ? 'Очёс' : 'Кудель'] }; break;
+      case 'hackle': r = { s: 90 }; break;
+      case 'scutch': r = { s: 85 }; break;
+      case 'break': r = { s: 80 }; break;
+      case 'rope': r = { s: P.tolst ? 0 : cnt('ochyos') >= 6 ? 30 : 0 }; break;
+      case 'oil': r = { s: cnt('semya') - P.seedKeep >= 3 ? 25 : 0 }; break;
+      default: return null;
+    }
+    if (!r || r.s <= 0) return null;
+    /* в тягости тяжёлое — себе дороже */
+    if (!who && r.s < 700) { var pn = G.workPenalty(id); r.s *= pn.mult * pn.mult; }
+    r.id = id;
+    return r;
+  }
+  /* что ткать: сначала то, что нужно, потом самое доходное */
+  function apWeave(P) {
+    var S = G.S, ok = function (k) { return canWeave(k, S); };
+    var tonkFree = cnt('tonkaya') - P.tonk;
+    if (P.d.rushnik && ok('rushnik')) return { s: 220, label: 'Рушник' };
+    if (P.d.skatert && ok('skatert')) return { s: 220, label: 'Скатерть' };
+    if (P.pol > 0 && ok('polotno')) return { s: 215, label: 'Полотно' };
+    if (P.d.holst && ok('holst')) return { s: 215, label: 'Холст' };
+    if (P.d.pestryad && ok('pestryad')) return { s: 210, label: 'Пестрядь' };
+    if (S.tools.valik && cnt('tonkaya') >= 2) return null; /* кружево выгоднее */
+    if (tonkFree >= 2 && ok('rushnik')) return { s: 110, label: 'Рушник' };
+    if (tonkFree >= 3 && ok('polotno')) return { s: 105, label: 'Полотно' };
+    if (ok('holst') && cnt('tolstaya') >= 3) return { s: 60, label: 'Холст' };
+    return null;
+  }
+  /* ярмарка: сначала прикинуть, что продать и что купить, — и ехать, только если есть зачем */
+  function seedSeason() { var S = G.S; return S.season === 3 || S.season === 2 || (S.season === 0 && S.field.growth < 0); }
+  function hasDyes() { return Object.keys(G.DYES).some(function (k) { return cnt(k); }); }
+  function apTradePlan(P) {
+    var S = G.S, pl = { sells: sellable(P), seeds: 0, red: 0, tools: [] };
+    pl.sv = pl.sells.reduce(function (a, x) { return a + G.priceOf(x.k) * x.n; }, 0);
+    var coins = S.coins + pl.sv, sp = G.buyPrice('semya'), kp = G.buyPrice('krasnaya');
+    if (seedSeason() && seedShort() > 0) { pl.seeds = Math.min(seedShort(), Math.floor(coins / sp)); coins -= pl.seeds * sp; }
+    if (P.colShort && !hasDyes() && cnt('tonkaya') < 3 + P.tonk) { pl.red = Math.max(0, Math.min(P.colShort, Math.floor((coins - 10) / kp))); coins -= pl.red * kp; }
+    var owned = {}, land = S.landBought;
+    for (var g = 0; g < 4; g++) {
+      var t = nextTool(owned, land); if (!t) break;
+      var tp = t === 'zemlya' ? G.TOOLS.zemlya.price + 25 * land : G.TOOLS[t].price;
+      if (coins - tp < (t === 'krosna4' ? 12 : 30)) break;
+      coins -= tp; pl.tools.push(t);
+      if (t === 'zemlya') land++; else owned[t] = true;
+    }
+    return pl;
+  }
+  function apFairScore(P) {
+    var pl = apTradePlan(P), s = 0;
+    if (pl.seeds > 0 && G.S.season !== 2) s = 980;
+    if (pl.tools.indexOf('krosna4') >= 0 && (P.d.rushnik || P.d.skatert)) s = Math.max(s, 400);
+    if (pl.red > 0) s = Math.max(s, 170);
+    if (pl.tools.length) s = Math.max(s, 90 + 10 * pl.tools.length);
+    if (pl.sv >= 60) s = Math.max(s, 60 + pl.sv / 3);
+    if (pl.seeds > 0) s = Math.max(s, 60);
+    return s;
+  }
+  function apTrade(P) {
+    var S = G.S, pl = apTradePlan(P), got = 0, sold = [], bought = [];
+    pl.sells.forEach(function (x) { var p = G.priceOf(x.k); G.take(x.k, x.n); S.coins += p * x.n; got += p * x.n; S.stats.sold += x.n; sold.push(G.RES[x.k].name.toLowerCase() + ' ×' + x.n); });
+    if (sold.length) AP.cur.push('Продано на ' + G.kop(got) + ': ' + sold.join(', '));
+    var sp = G.buyPrice('semya');
+    for (var i = 0; i < pl.seeds && S.coins >= sp; i++) { S.coins -= sp; G.add('semya', 1, 0.75); }
+    if (pl.seeds) bought.push('семя ×' + pl.seeds);
+    var kp = G.buyPrice('krasnaya');
+    for (var r = 0; r < pl.red && S.coins >= kp; r++) { S.coins -= kp; G.add('krasnaya', 1, 0.8); }
+    if (pl.red) { bought.push('красная нить ×' + pl.red); G.unlock('kumach'); }
+    pl.tools.forEach(function (t) {
+      var tp = toolPrice(t); if (S.coins < tp) return;
+      S.coins -= tp;
+      if (t === 'zemlya') { S.field.strips++; S.landBought++; } else S.tools[t] = true;
+      if (t === 'samopryalka') G.unlock('samopryalka'); if (t === 'valik') G.unlock('kruzhevo');
+      bought.push(G.TOOLS[t].name.toLowerCase());
+    });
+    if (bought.length) AP.cur.push('Куплено: ' + bought.join(', '));
+  }
+  /* бесплатные дела: сундук главы, заказы, приданое, муж на пашне, ярмарка на лошади */
+  function apFree() {
+    var S = G.S, ch = chapter(), chNeed = function (k) { return ch ? Math.max(0, ch.goal[k] - (S.goal[k] || 0)) : 0; } , put = [];
+    if (ch) Object.keys(ch.goal).forEach(function (k) {
+      while (cnt(k) && (S.goal[k] || 0) < ch.goal[k]) { G.take(k, 1); S.goal[k] = (S.goal[k] || 0) + 1; if (S.chapter === 0) { S.chest[k] = S.goal[k]; G.unlock('pridanoe'); } put.push(G.RES[k].name.toLowerCase()); }
+    });
+    if (put.length) { AP.cur.push('В сундук главы: ' + put.join(', ')); checkFinish(); ch = chapter(); }
+    S.orders.slice().forEach(function (o) {
+      if (!canFulfil(o)) return;
+      if (!Object.keys(o.need).every(function (k) { return cnt(k) - o.need[k] >= chNeed(k); })) return;
+      Object.keys(o.need).forEach(function (r) { G.take(r, o.need[r]); });
+      S.coins += o.reward; S.stats.orders++;
+      S.orders = S.orders.filter(function (x) { return x !== o; });
+      AP.cur.push('Заказ: ' + o.who + ' — +' + G.kop(o.reward));
+    });
+    if (S.family) G.kidHome().forEach(function (k) {
+      if (k.sex !== 'f' || G.kidAge(k) < G.DOWRY_AGE) return;
+      Object.keys(G.DOWRY_GOAL).forEach(function (r) { while (cnt(r) > chNeed(r) && G.putDowry(k, r)) AP.cur.push('В сундук ' + G.gen(k.name) + ': ' + G.RES[r].name.toLowerCase()); });
+    });
+    var sow = jobById('sow');
+    if (!sow.avail(S) && husbandHelps()) { HUSBAND = true; sow.run(sow, true); }
+    if (S.tools.loshad) { var P = apPlan(), pl = apTradePlan(P); if (pl.seeds || pl.red || pl.tools.length || pl.sv >= 30) { AP.cur.push('На лошади — на ярмарку'); apTrade(P); } }
+  }
+  /* помощники: каждому свободному — лучшее из его дел */
+  function apHelpers() {
+    var S = G.S, keys = S.grunya ? ['grunya'] : [];
+    if (S.family) G.kidHelpers().forEach(function (k) { keys.push(String(k.id)); });
+    keys.forEach(function (key) {
+      var h = helperOf(key);
+      if (!h || h.ref.busy > 0 || h.ref.standing) return;
+      var P = apPlan(), best = null;
+      h.jobs.forEach(function (id) { var r = apScore(id, P, h); if (r && (!best || r.s > best.s)) best = r; });
+      if (!best) return;
+      var j = jobById(best.id);
+      AP.pref = best.pref; HELPER = true; WHO = h;
+      if (best.id === 'sortseed') AP.sorted = S.year * 4 + S.season;
+      j.run(j, true);
+      HELPER = false; AP.pref = null;
+    });
+  }
+  function apChoose() {
+    var P = apPlan(), best = { id: 'rest', s: 1 };
+    JOBS.forEach(function (j) { var r = apScore(j.id, P, null); if (r && r.s > best.s) best = r; });
+    var fs = apFairScore(P);
+    if (fs > best.s && !G.S.tools.loshad) best = { id: 'fair', s: fs };
+    return best;
+  }
+  function apDo(c) {
+    var j = jobById(c.id);
+    if (c.id === 'fair') {
+      var P = apPlan();
+      j.run(j); view = 'yard';
+      apTrade(P);
+      return;
+    }
+    AP.pref = c.pref || null;
+    if (c.id === 'sortseed') AP.sorted = G.S.year * 4 + G.S.season;
+    j.run(j, true);
+    AP.pref = null;
+  }
+  function apDate() { var S = G.S; return S.year + '-й год, ' + G.SEASONS[S.season].name.toLowerCase() + ', ' + S.day + '-й день'; }
+  function apStep() {
+    if (!AP.on) return;
+    var S = G.S, when = apDate();
+    AP.depth = 0; AP.cur = [];
+    try {
+      apFree();
+      apHelpers();
+      var c = apChoose(), n0 = AP.cur.length;
+      AP.last = c.id;
+      apDo(c);
+      if (AP.cur.length === n0 || c.id === 'rest') AP.cur.splice(n0, 0, c.id === 'rest' ? 'Отдых' : jobById(c.id).title);
+    } catch (e) { AP.cur.push('Сбой: ' + e.message); AP.log.push({ when: when, what: AP.cur.join(' · ') }); return apStop('сбой'); }
+    HELPER = false; HUSBAND = false; AP.pref = null;
+    AP.log.push({ when: when, what: AP.cur.join(' · ') });
+    if (AP.log.length > 400) AP.log.shift();
+    G.save(); render(); apBar();
+    if (AP.until && S.abs >= AP.until) return apStop('срок вышел');
+    AP.t = setTimeout(apStep, AP.delay);
+  }
+  function apBar() {
+    var b = $('autobar');
+    if (!AP.on) { if (b) b.remove(); document.body.classList.remove('autoplay'); return; }
+    if (!b) {
+      b = document.createElement('div'); b.id = 'autobar';
+      b.innerHTML = '<div class="ab-t"><b>Автоигра</b> <span id="ab-when"></span><div id="ab-what"></div></div><button class="btn small ghost" id="ab-fast">Быстрее</button><button class="btn small" id="ab-stop">Стоп</button>';
+      document.body.appendChild(b);
+      $('ab-stop').addEventListener('click', function () { apStop('остановлено'); });
+      $('ab-fast').addEventListener('click', function () { AP.delay = AP.delay > 200 ? 120 : 600; $('ab-fast').textContent = AP.delay > 200 ? 'Быстрее' : 'Медленнее'; });
+      document.body.classList.add('autoplay');
+    }
+    var last = AP.log[AP.log.length - 1];
+    $('ab-when').textContent = last ? last.when : apDate();
+    $('ab-what').textContent = last ? last.what : 'Начинаем…';
+  }
+  function apStart(days) {
+    var S = G.S;
+    G.closeModal();
+    AP.on = true; AP.log = []; AP.until = days ? S.abs + days : 0;
+    AP.start = { abs: S.abs, coins: S.coins, spun: S.stats.spun, woven: S.stats.woven, sold: S.stats.sold, orders: S.stats.orders, chapter: S.chapter, kids: S.family ? S.family.kids.length : 0,
+      strips: S.field.strips, tools: Object.keys(S.tools).filter(function (k) { return S.tools[k]; }).length };
+    view = 'yard'; render(); apBar();
+    AP.t = setTimeout(apStep, 300);
+  }
+  function apStop(why) {
+    if (!AP.on) return;
+    clearTimeout(AP.t); AP.on = false; apBar();
+    HELPER = false; HUSBAND = false; AP.pref = null;
+    var S = G.S, a = AP.start, days = S.abs - a.abs;
+    var tr = function (nm, v) { return '<tr><td>' + esc(nm) + '</td><td>' + v + '</td></tr>'; };
+    var sign = function (n) { return (n > 0 ? '+' : '') + n; };
+    var html = '<h2>Автоигра: ' + esc(why || 'остановлено') + '</h2><table class="life">' +
+      tr('Прожито дней', days + (days >= 48 ? ' — около ' + G.ageWord(Math.round(days / 48)) : '')) +
+      tr('Деньги', G.kop(S.coins) + ' (' + sign(S.coins - a.coins) + ')') +
+      tr('Напрядено мотков', sign(S.stats.spun - a.spun)) + tr('Соткано кусков', sign(S.stats.woven - a.woven)) +
+      tr('Продано вещей', sign(S.stats.sold - a.sold)) + tr('Выполнено заказов', sign(S.stats.orders - a.orders)) +
+      (S.chapter > a.chapter ? tr('Пройдено глав', sign(S.chapter - a.chapter)) : '') +
+      (S.field.strips > a.strips ? tr('Куплено полос земли', sign(S.field.strips - a.strips)) : '') +
+      (S.family && S.family.kids.length > a.kids ? tr('Родилось детей', sign(S.family.kids.length - a.kids)) : '') + '</table>' +
+      '<h3 class="lh">Последние дни</h3><ul class="lifelog">' + AP.log.slice(-25).reverse().map(function (e) { return '<li><b>' + esc(e.when) + '.</b> ' + esc(e.what) + '</li>'; }).join('') + '</ul>';
+    G.save(); render();
+    G.modal(html, [{ label: 'Хорошо' }, { label: 'Продолжить', cls: 'ghost', fn: apMenu }]);
+  }
+  function apMenu() {
+    G.modal('<h2>Автоигра</h2><p>Героиня будет сама выбирать самое выгодное дело каждый день: вовремя сеять, полоть, теребить и поднимать тресту, ' +
+      'вести лён по всей цепочке до ткани и рукоделья, собирать то, что нужно для главы, заказов и приданого дочерей, продавать лишнее на ярмарке, покупать семя, снасти и землю. ' +
+      'Помощникам она раздаёт работу сама (кроме тех, у кого есть постоянное дело).</p><p class="muted">Мини-игр нет — качество как «без игры», по твоему мастерству. В церковь и к повитухе автоигра не ходит. Остановить можно в любой момент кнопкой «Стоп» внизу.</p>',
+      [{ label: 'На сезон', fn: function () { apStart(12); } }, { label: 'На год', fn: function () { apStart(48); } }, { label: 'Пока не остановлю', cls: 'ghost', fn: function () { apStart(0); } }, { label: 'Отмена', cls: 'ghost' }]);
+  }
+  G.autoplay = { start: apStart, stop: apStop, state: function () { return AP; } };
+
   function menu() {
     var S = G.S;
     G.modal('<h2>Меню</h2><p>Игра сохраняется сама после каждого дела.</p>', [
       { label: S.sound ? 'Выключить звук' : 'Включить звук', fn: function () { S.sound = !S.sound; G.save(); G.toast(S.sound ? 'Звук включён' : 'Звук выключен'); } },
       { label: S.family.on ? 'Без беременностей' : 'С беременностями', cls: 'ghost', fn: function () { S.family.on = !S.family.on; G.save(); render(); G.toast(S.family.on ? 'Героиня может забеременеть' : 'Новых беременностей не будет'); } },
+      { label: 'Автоигра', cls: 'ghost', fn: apMenu },
       { label: 'Жизнь героини', cls: 'ghost', fn: lifeModal },
       { label: 'Как играть', cls: 'ghost', fn: intro },
       { label: 'Начать заново', cls: 'ghost danger', fn: function () {
