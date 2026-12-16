@@ -1,0 +1,1054 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ХимСессия</title>
+<meta name="claude:search" content="Игра-тренажёр в стиле языковых приложений для подготовки к экзамену по общей и биоорганической химии. Проходишь уроки по разделам на дорожке, отвечаешь на вопросы с выбором ответа, «верно/неверно», парами и упорядочиванием, получаешь XP и серию дней. Есть режим экзаменационных билетов, работа над ошибками и профиль со статистикой. Яркий интерфейс с мультяшной колбой-талисманом.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;800;900&display=swap&subset=cyrillic" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0f1623);--ink:light-dark(#1d2433,#e9eef7);--mut:light-dark(#687086,#97a3b8);
+--line:light-dark(#e2e6ee,#27334a);--soft:light-dark(#f1f4fa,#18233a);--card:light-dark(#ffffff,#141e31);
+--glass:light-dark(#eaf4ff,#d6e8ff);
+--brand:#2f6fe4;--brand-d:#1d4fb4;--acc:#ff8a1f;--acc-d:#d86a00;
+--ok:#43b343;--ok-d:#2c8a2c;--okbg:light-dark(#dff6d8,#14301a);--okt:light-dark(#2a7d2a,#7fdc7f);
+--bad:#e5484d;--bad-d:#b4262b;--badbg:light-dark(#ffe3e3,#3b181b);--badt:light-dark(#c0282d,#ff8f92);
+--gold:#f6b90c;--gold-d:#c88f00}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+button:focus-visible,input:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+sub,sup{font-size:.7em;line-height:0}
+h1,h2,h3{margin:0;line-height:1.1;font-weight:900}
+.wrap{max-width:760px;margin:0 auto;padding:0 16px}
+
+/* top bar */
+.top{position:sticky;top:0;z-index:20;background:var(--bg);border-bottom:2px solid var(--line)}
+.top .wrap{display:flex;align-items:center;gap:10px;height:60px}
+.logo{display:flex;align-items:center;gap:8px;font-weight:900;font-size:20px;color:var(--brand);margin-right:auto}
+.logo svg{width:30px;height:34px}
+.chip{display:flex;align-items:center;gap:5px;font-weight:900;font-size:17px;padding:6px 8px;border-radius:12px}
+.chip svg{width:24px;height:24px}
+.chip.fire{color:var(--acc)}.chip.fire.off{color:var(--mut)}.chip.xp{color:var(--gold-d)}
+.chip.goal{color:var(--brand)}
+
+/* tabs */
+main{padding-bottom:96px}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--bg);border-top:2px solid var(--line);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom,0px)}
+.tabs button{flex:1;max-width:190px;display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px 10px;font-weight:800;font-size:13px;color:var(--mut);border-top:3px solid transparent}
+.tabs button svg{width:28px;height:28px}
+.tabs button[aria-current=page]{color:var(--brand);border-top-color:var(--brand)}
+
+/* hero */
+.hero{background:var(--brand);color:#fff;overflow:hidden;position:relative}
+.hero:before{content:"";position:absolute;inset:auto -10% -60% -10%;height:90%;background:#ffffff14;border-radius:50%}
+.hero .wrap{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:center;padding-block:28px 34px;position:relative}
+.hero .masc{width:clamp(110px,24vw,170px)}
+.hero h1{font-size:clamp(28px,5vw,44px);margin:2px 0 12px}
+.hk{margin:0;font-weight:800;opacity:.9}
+.gbar{height:16px;border-radius:9px;background:#ffffff38;overflow:hidden;max-width:360px}
+.gbar i{display:block;height:100%;background:var(--gold);border-radius:9px;transition:width .5s}
+.gl{font-weight:800;font-size:14px;margin:6px 0 16px;opacity:.95}
+@media(max-width:520px){.hero .wrap{grid-template-columns:1fr;text-align:center;justify-items:center}.gbar{width:100%}}
+
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:10px 22px;border-radius:16px;font-weight:900;font-size:16px;letter-spacing:.2px;background:var(--b,var(--brand));color:#fff;box-shadow:0 4px 0 var(--bd,var(--brand-d));transition:transform .06s,box-shadow .06s;text-align:center}
+.btn:active:not(:disabled){transform:translateY(3px);box-shadow:0 1px 0 var(--bd,var(--brand-d))}
+.btn:disabled{background:var(--soft);color:var(--mut);box-shadow:0 4px 0 var(--line);cursor:default}
+.btn.w{--b:#fff;--bd:#c9d6f3;color:var(--brand-d)}
+.btn.o{--b:var(--acc);--bd:var(--acc-d)}
+.btn.g{--b:var(--ok);--bd:var(--ok-d)}
+.btn.r{--b:var(--bad);--bd:var(--bad-d)}
+.btn.ghost{--b:var(--card);--bd:var(--line);color:var(--ink);border:2px solid var(--line)}
+.btn.full{width:100%}
+
+/* path */
+.sec{margin:30px 0 4px;font-size:15px;font-weight:900;color:var(--mut);display:flex;align-items:center;gap:10px}
+.sec:after{content:"";flex:1;height:2px;background:var(--line)}
+.unit{margin:18px 0 10px}
+.ub{background:var(--c);color:#fff;border-radius:18px;padding:16px 18px;display:flex;gap:14px;align-items:center;box-shadow:0 4px 0 color-mix(in srgb,var(--c) 70%,#000)}
+.ub h2{font-size:clamp(19px,3.4vw,24px)}
+.ub p{margin:2px 0 0;font-weight:800;font-size:14px;opacity:.9}
+.ub .uc{margin-left:auto;text-align:center;font-weight:900;font-size:14px;flex:none}
+.ub .uc b{display:block;font-size:22px}
+.path{display:flex;flex-direction:column;align-items:center;gap:16px;padding:26px 0 12px;position:relative}
+.node{position:relative;width:76px;height:70px;border-radius:50%;transform:translateX(var(--x));background:var(--soft);color:var(--c);box-shadow:0 7px 0 var(--line);display:grid;place-items:center;transition:transform .08s}
+.node svg{width:36px;height:36px}
+.node:active{transform:translateX(var(--x)) translateY(5px);box-shadow:0 2px 0 var(--line)}
+.node.cur{background:var(--c);color:#fff;box-shadow:0 7px 0 color-mix(in srgb,var(--c) 65%,#000)}
+.node.cur:after{content:"";position:absolute;inset:-9px;border-radius:50%;border:5px solid color-mix(in srgb,var(--c) 35%,transparent);animation:pulse 1.6s infinite}
+.node.done{background:var(--gold);color:#fff;box-shadow:0 7px 0 var(--gold-d)}
+.node.done.ctl{background:var(--acc);box-shadow:0 7px 0 var(--acc-d)}
+.tip{position:absolute;bottom:calc(100% + 14px);left:50%;transform:translateX(-50%);background:var(--card);color:var(--c);border:2px solid var(--line);font-weight:900;font-size:14px;padding:6px 12px;border-radius:12px;white-space:nowrap;animation:bob 1.4s ease-in-out infinite}
+.tip:after{content:"";position:absolute;top:100%;left:50%;margin-left:-7px;border:7px solid transparent;border-top-color:var(--line)}
+.side{position:absolute;top:50%;width:96px;transform:translateY(-50%);opacity:.95;pointer-events:none}
+@keyframes pulse{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(1.08);opacity:.5}}
+@keyframes bob{0%,100%{transform:translate(-50%,0)}50%{transform:translate(-50%,-5px)}}
+
+/* generic cards */
+.ph{padding:26px 0 8px}
+.ph h1{font-size:clamp(28px,5vw,40px)}
+.ph p{color:var(--mut);margin:6px 0 0;font-weight:700}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin:16px 0}
+.card{background:var(--card);border:2px solid var(--line);border-radius:18px;padding:14px 16px;box-shadow:0 4px 0 var(--line);text-align:left}
+button.card:active{transform:translateY(3px);box-shadow:0 1px 0 var(--line)}
+.tk h3{font-size:18px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.tk ul{margin:8px 0 0;padding:0;list-style:none;font-size:14px;color:var(--mut);font-weight:700}
+.tk li{display:flex;gap:6px;align-items:baseline}
+.tk li:before{content:"";flex:none;width:8px;height:8px;border-radius:50%;background:var(--d);transform:translateY(-1px)}
+.badge{font-size:13px;font-weight:900;padding:3px 9px;border-radius:9px;background:var(--soft);color:var(--mut)}
+.badge.hi{background:var(--okbg);color:var(--okt)}.badge.mid{background:#fff1dc;color:#a35a00}
+.srch{width:100%;max-width:340px;font:inherit;font-size:16px;padding:12px 14px;border-radius:14px;border:2px solid var(--line);background:var(--soft);color:var(--ink);margin-top:14px}
+.big2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px;margin:18px 0}
+.feat{display:flex;gap:14px;align-items:center}
+.feat .fi{flex:none;width:64px;height:64px;border-radius:18px;display:grid;place-items:center;color:#fff}
+.feat .fi svg{width:36px;height:36px}
+.feat h3{font-size:19px}.feat p{margin:3px 0 10px;color:var(--mut);font-weight:700;font-size:14px}
+.rows{display:flex;flex-direction:column;gap:8px;margin:10px 0 24px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:10px 14px;border-radius:14px;background:var(--soft)}
+.row b{font-weight:800}.row span{font-weight:900;color:var(--mut);font-size:14px}
+.bar{grid-column:1/-1;height:10px;border-radius:6px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--c,var(--brand));border-radius:6px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:16px 0}
+.stat{display:flex;gap:10px;align-items:center}
+.stat svg{width:32px;height:32px;flex:none}
+.stat b{display:block;font-size:24px;font-weight:900;line-height:1.1}
+.stat small{color:var(--mut);font-weight:800;font-size:13px}
+.week{display:flex;align-items:flex-end;gap:8px;height:150px;padding:10px 4px 0}
+.week div{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;height:100%;justify-content:flex-end;font-size:13px;font-weight:800;color:var(--mut)}
+.week i{display:block;width:100%;max-width:44px;border-radius:8px 8px 4px 4px;background:var(--brand);min-height:4px}
+.week .t i{background:var(--acc)}
+.week em{font-style:normal;color:var(--ink)}
+.seg{display:flex;gap:8px;flex-wrap:wrap}
+.seg button{min-height:44px;padding:8px 16px;border-radius:12px;border:2px solid var(--line);font-weight:900;background:var(--card)}
+.seg button[aria-pressed=true]{border-color:var(--brand);color:var(--brand);background:color-mix(in srgb,var(--brand) 10%,var(--card))}
+h2.h{font-size:22px;margin:28px 0 6px}
+
+/* dialog */
+#dlg{position:fixed;inset:0;z-index:60;background:#0b1220a8;display:flex;align-items:flex-end;justify-content:center}
+#dlg[hidden]{display:none}
+.sheet{background:var(--card);width:100%;max-width:520px;border-radius:24px 24px 0 0;padding:24px 20px calc(22px + env(safe-area-inset-bottom,0px));animation:up .22s ease-out}
+@media(min-width:600px){#dlg{align-items:center}.sheet{border-radius:24px}}
+.sheet h3{font-size:24px;margin-bottom:6px}
+.sheet p{color:var(--mut);font-weight:700;margin:0 0 18px}
+.sheet .acts{display:grid;gap:12px}
+.sheet .sh{display:flex;gap:14px;align-items:center;margin-bottom:12px}
+.sheet .sh .dot{flex:none;width:58px;height:58px;border-radius:50%;display:grid;place-items:center;color:#fff}
+.sheet .sh .dot svg{width:30px;height:30px}
+@keyframes up{from{transform:translateY(40px);opacity:0}}
+
+/* lesson */
+#ls{position:fixed;inset:0;z-index:40;background:var(--bg);display:flex;flex-direction:column}
+#ls[hidden]{display:none}
+.lbar{display:flex;align-items:center;gap:14px;max-width:820px;width:100%;margin:0 auto;padding:16px 16px 6px}
+.lbar .x{width:44px;height:44px;display:grid;place-items:center;color:var(--mut);border-radius:12px;flex:none}
+.lbar .x svg{width:26px;height:26px}
+.prog{flex:1;height:18px;border-radius:10px;background:var(--line);overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:var(--ok);border-radius:10px;transition:width .35s;box-shadow:inset 0 -5px 0 #0000001a,inset 0 4px 0 #ffffff40}
+.combo{flex:none;display:flex;align-items:center;gap:3px;font-weight:900;color:var(--acc);min-width:54px;justify-content:flex-end}
+.combo svg{width:22px;height:22px}
+.lbody{flex:1;overflow-y:auto;padding:12px 16px 24px}
+.qw{max-width:640px;margin:0 auto;display:flex;flex-direction:column;gap:18px;min-height:100%}
+.qt{font-size:clamp(21px,3.6vw,28px);font-weight:900}
+.qk{font-size:13px;font-weight:900;color:var(--c);display:flex;align-items:center;gap:6px}
+.qk:before{content:"";width:10px;height:10px;border-radius:3px;background:var(--c)}
+.say{display:flex;gap:10px;align-items:flex-end}
+.say .masc{width:78px;flex:none}
+.bub{position:relative;border:2px solid var(--line);border-radius:18px;padding:14px 16px;font-size:18px;font-weight:700;background:var(--card)}
+.bub:before{content:"";position:absolute;left:-10px;bottom:18px;width:16px;height:16px;background:var(--card);border-left:2px solid var(--line);border-bottom:2px solid var(--line);transform:rotate(45deg)}
+.opts{display:grid;gap:12px}
+.opts.two{grid-template-columns:1fr 1fr}
+.opt{display:flex;gap:12px;align-items:center;text-align:left;min-height:56px;padding:12px 14px;border-radius:16px;border:2px solid var(--line);box-shadow:0 4px 0 var(--line);background:var(--card);font-weight:700;font-size:17px;transition:transform .06s}
+.opt:active:not(:disabled){transform:translateY(3px);box-shadow:0 1px 0 var(--line)}
+.opt .k{flex:none;width:28px;height:28px;border-radius:8px;border:2px solid var(--line);display:grid;place-items:center;font-size:14px;font-weight:900;color:var(--mut)}
+.opt.sel{border-color:#84b3ff;background:color-mix(in srgb,var(--brand) 12%,var(--card));box-shadow:0 4px 0 #84b3ff;color:var(--brand-d)}
+:root[data-theme=dark] .opt.sel{color:#a9c8ff}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .opt.sel{color:#a9c8ff}}
+.opt.sel .k{border-color:#84b3ff;color:var(--brand)}
+.opt.ok{border-color:var(--ok);background:var(--okbg);box-shadow:0 4px 0 var(--ok);color:var(--okt)}
+.opt.bad{border-color:var(--bad);background:var(--badbg);box-shadow:0 4px 0 var(--bad);color:var(--badt)}
+.opt:disabled{cursor:default}
+.tfc{font-size:19px;font-weight:800;padding:20px;border-radius:18px;background:var(--soft);border:2px dashed var(--line)}
+.mt{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.mt>div{display:flex;flex-direction:column;gap:10px}
+.mt .opt{font-size:15px;min-height:62px;justify-content:center;text-align:center}
+.mt .opt.gone{opacity:.35;box-shadow:none;transform:none}
+.shake{animation:shk .35s}
+@keyframes shk{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+.oa{min-height:80px;border-bottom:2px solid var(--line);display:flex;flex-direction:column;gap:8px;padding-bottom:12px}
+.oa:empty:before{content:"Нажимай на варианты по порядку";color:var(--mut);font-weight:700;padding:12px 4px}
+.ob{display:flex;flex-direction:column;gap:8px}
+.oa .opt,.ob .opt{min-height:50px;font-size:16px}
+.oa .opt .k{background:var(--brand);color:#fff;border-color:var(--brand)}
+.lfoot{border-top:2px solid var(--line);background:var(--bg)}
+.lfoot.ok{background:var(--okbg);border-color:transparent}
+.lfoot.bad{background:var(--badbg);border-color:transparent}
+.lf{max-width:820px;margin:0 auto;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.lf .fb{flex:1 1 300px;display:flex;gap:12px;align-items:flex-start}
+.lf .fb:empty{display:none}
+.lf .acts{display:flex;gap:12px;margin-left:auto;flex:1 1 auto;justify-content:flex-end}
+.lf .acts .btn{min-width:150px}
+.fic{flex:none;width:48px;height:48px;border-radius:50%;background:var(--card);display:grid;place-items:center}
+.fic svg{width:28px;height:28px}
+.lfoot.ok .fb{color:var(--okt)}.lfoot.bad .fb{color:var(--badt)}
+.fb h4{margin:0;font-size:22px;font-weight:900}
+.fb p{margin:3px 0 0;font-weight:700;font-size:15px;color:var(--ink)}
+.fb .ra{color:inherit;font-weight:800}
+@media(max-width:560px){.lf .acts{width:100%}.lf .acts .btn{flex:1;min-width:0}.opts.two{grid-template-columns:1fr}.mt .opt{font-size:14px;padding:10px 8px}}
+.res{max-width:520px;margin:0 auto;text-align:center;display:flex;flex-direction:column;align-items:center;gap:14px;padding-top:4vh}
+.res .masc{width:170px}
+.res h1{font-size:clamp(30px,6vw,42px);color:var(--gold-d)}
+.res .rs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;width:100%}
+.res .rs div{border:2px solid var(--c);border-radius:16px;overflow:hidden;background:var(--c)}
+.res .rs small{display:block;color:#fff;font-weight:900;font-size:13px;padding:4px}
+.res .rs b{display:block;background:var(--card);font-size:22px;padding:10px 4px;font-weight:900;color:var(--c);border-radius:12px}
+.gdone{font-weight:900;color:var(--acc)}
+canvas#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:80}
+.empty{text-align:center;padding:30px 10px;color:var(--mut);font-weight:700}
+.empty .masc{width:120px;margin:0 auto 10px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <div class="logo" id="logo"></div>
+  <div class="chip fire" id="cStreak" title="Серия дней"></div>
+  <div class="chip xp" id="cXp" title="Всего XP"></div>
+</div></header>
+<main id="view"></main>
+<nav class="tabs" id="tabs">
+  <button data-tab="learn"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3 2 8.5 12 14l8-4.4V16h2V8.5zM6 12.7V17c0 1.7 2.7 3.5 6 3.5s6-1.8 6-3.5v-4.3l-6 3.3z"/></svg>Учёба</button>
+  <button data-tab="tickets"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 5h16a1 1 0 0 1 1 1v3a2.5 2.5 0 0 0 0 5v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-4a2.5 2.5 0 0 0 0-5V6a1 1 0 0 1 1-1m4 4v2h8V9zm0 4v2h6v-2z"/></svg>Билеты</button>
+  <button data-tab="mistakes"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 4a8 8 0 0 1 7.7 5.9l2.3-.9-1.2 5.3-4.3-3.2 1.4-.6A6 6 0 0 0 6.3 10H4.2A8 8 0 0 1 12 4m-7.7 9.7 4.3 3.2-1.4.6A6 6 0 0 0 17.7 14h2.1A8 8 0 0 1 4.3 15l-2.3.9z"/></svg>Ошибки</button>
+  <button data-tab="profile"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9m0 2c-4.4 0-8 2.2-8 5v2h16v-2c0-2.8-3.6-5-8-5"/></svg>Профиль</button>
+</nav>
+
+<section id="ls" hidden>
+  <div class="lbar">
+    <button class="x" id="lx" aria-label="Выйти из урока"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    <div class="prog"><i id="pf"></i></div>
+    <div class="combo" id="combo"></div>
+  </div>
+  <div class="lbody" id="lb"></div>
+  <footer class="lfoot" id="lf"><div class="lf">
+    <div class="fb" id="fb"></div>
+    <div class="acts" id="la"></div>
+  </div></footer>
+</section>
+
+<div id="dlg" hidden><div class="sheet" id="sheet" role="dialog" aria-modal="true"></div></div>
+<canvas id="fx"></canvas>
+
+<script>
+{
+/* ---------- helpers for question data ---------- */
+const mc=(q,o,e)=>({t:'mc',q,o,e}),tf=(q,a,e)=>({t:'tf',q,a,e}),mt=(q,p,e)=>({t:'mt',q,p,e}),od=(q,o,e)=>({t:'od',q,o,e});
+
+/* ---------- content: 20 units ---------- */
+const D=[
+{n:'Концентрации растворов',s:0,d:'ω, c, b, χ, титр и переходы',q:[
+mc('Массовая доля вещества ω(X) — это отношение…',['массы вещества к массе раствора','массы вещества к объёму раствора','количества вещества к объёму раствора','количества вещества к массе растворителя'],'ω(X) = m(X) / m(р-ра); выражают в долях единицы или в %.'),
+mc('Молярная концентрация c(X) измеряется в…',['моль/л','моль/кг','г/мл','безразмерна'],'c(X) = n(X) / V(р-ра), моль/л (обозначают М).'),
+mc('Моляльная концентрация b(X) — это…',['количество вещества в 1 кг растворителя','количество вещества в 1 л раствора','масса вещества в 1 мл раствора','количество вещества в 1 кг раствора'],'b(X) = n(X) / m(растворителя), моль/кг.'),
+mc('Титр раствора T(X) показывает…',['массу вещества (г) в 1 мл раствора','количество вещества в 1 л раствора','массу вещества в 100 г раствора','число эквивалентов в 1 л раствора'],'T(X) = m(X) / V(р-ра), г/мл.'),
+mt('Сопоставь величину и её единицы',[['Молярная концентрация','моль/л'],['Моляльная концентрация','моль/кг'],['Титр','г/мл'],['Мольная доля','безразмерна']],'Мольная доля χ(X) = n(X) / Σn — безразмерная величина.'),
+tf('Массовая доля 5 % означает, что в 100 г раствора содержится 5 г вещества.',true,'ω = 5 г / 100 г = 0,05 = 5 %.'),
+mc('Сколько граммов NaCl в 200 г физраствора (ω = 0,9 %)?',['1,8 г','0,9 г','18 г','9 г'],'m = ω · m(р-ра) = 0,009 · 200 = 1,8 г.'),
+mc('4 г NaOH (M = 40 г/моль) растворили, получили 500 мл раствора. c(NaOH) = ?',['0,2 моль/л','0,1 моль/л','0,4 моль/л','2 моль/л'],'n = 4 / 40 = 0,1 моль; c = 0,1 / 0,5 = 0,2 моль/л.'),
+mc('Формула перехода от массовой доли к молярной концентрации (ρ в г/мл):',['c = ω · ρ · 1000 / M','c = ω · M / (ρ · 1000)','c = M · ρ / ω','c = ω / (M · ρ)'],'1 л раствора весит 1000ρ г, вещества в нём ω·1000ρ г; делим на M.'),
+mc('Связь титра и молярной концентрации:',['T = c · M / 1000','T = c / M','T = c · 1000 / M','T = M / c'],'В 1 мл раствора содержится c·M/1000 г вещества.'),
+tf('Моляльная концентрация не зависит от температуры, а молярная — зависит.',true,'Объём раствора меняется при нагревании, масса растворителя — нет.'),
+mc('Молярная концентрация эквивалента c(½H_2SO_4) в 0,1 М растворе H_2SO_4:',['0,2 моль/л','0,1 моль/л','0,05 моль/л','0,4 моль/л'],'Фактор эквивалентности ½, поэтому c(½X) = 2 · c(X).'),
+mc('Сумма мольных долей всех компонентов раствора равна…',['1','100','числу компонентов','0'],'Σχ = 1 (или 100 %, если в процентах).'),
+mt('Растворы в медицине',[['NaCl 0,9 %','изотонический (физраствор)'],['Глюкоза 5 %','изотонический, источник энергии'],['NaCl 10 %','гипертонический, для гнойных ран'],['Глюкоза 40 %','гипертонический, при гипогликемии']],'Концентрацию лекарственных растворов чаще всего выражают массовой долей или массовой концентрацией.')
+]},
+{n:'Коллигативные свойства и осмос',s:0,d:'Законы Рауля, Вант-Гоффа, изотонический коэффициент',q:[
+mc('Первый закон Рауля: относительное понижение давления пара растворителя над раствором равно…',['мольной доле растворённого вещества','молярной концентрации','мольной доле растворителя','моляльности раствора'],'(p₀ − p) / p₀ = χ(X) для разбавленных растворов нелетучих неэлектролитов.'),
+mc('Понижение температуры кристаллизации раствора неэлектролита:',['Δt = K · b(X)','Δt = E · c(X)','Δt = K · χ(X)','Δt = c · R · T'],'K — криоскопическая константа, b — моляльная концентрация. Аналогично Δt(кип) = E · b(X).'),
+mc('Криоскопическая константа воды равна…',['1,86 К·кг/моль','0,52 К·кг/моль','8,31 Дж/(моль·К)','22,4 л/моль'],'0,52 К·кг/моль — эбулиоскопическая константа воды.'),
+tf('Раствор нелетучего вещества кипит при более высокой и замерзает при более низкой температуре, чем растворитель.',true,'Это следствие понижения давления пара над раствором (второй закон Рауля).'),
+mc('Для растворов электролитов в уравнения Рауля и Вант-Гоффа вводят…',['изотонический коэффициент i','константу диссоциации K','степень гидролиза h','коэффициент активности γ'],'Δt = i·K·b(X); π = i·c·R·T.'),
+mc('Изотонический коэффициент связан со степенью диссоциации так:',['i = 1 + α(ν − 1)','i = α · ν','i = 1 − α','i = ν / α'],'ν — число ионов из одной формульной единицы. Физический смысл i: во сколько раз число частиц в растворе электролита больше, чем без диссоциации.'),
+mt('Максимальное значение i при полной диссоциации',[['Глюкоза','1'],['NaCl','2'],['CaCl_2','3'],['Na_3PO_4','4']],'i(max) = ν — числу ионов.'),
+mc('Осмос — это…',['односторонняя диффузия растворителя через полупроницаемую мембрану в сторону большей концентрации','диффузия растворённого вещества в сторону меньшей концентрации','движение заряженных частиц в электрическом поле','выделение жидкости из геля при старении'],'Осмотическое давление — давление, которое надо приложить, чтобы остановить осмос.'),
+mc('Закон Вант-Гоффа для растворов неэлектролитов:',['π = c · R · T','π = i · K · b','π = R · T / c','π = c · M / RT'],'Для электролитов π = i · c · R · T.'),
+mc('Осмотическое давление крови при 37 °C около…',['740–780 кПа (≈ 7,6 атм)','100 кПа (1 атм)','3–4 кПа','2000 кПа (20 атм)'],'Осмолярность плазмы ≈ 290 мосмоль/л.'),
+mt('Эритроцит в растворе NaCl',[['0,3 % (гипотонический)','гемолиз — набухает и разрушается'],['0,9 % (изотонический)','сохраняет форму'],['3 % (гипертонический)','плазмолиз — сморщивается']],'Вода движется туда, где концентрация частиц выше.'),
+mc('Онкотическое давление — часть осмотического давления плазмы, создаваемая…',['белками (в основном альбуминами)','ионами Na^+ и Cl^−','глюкозой','мочевиной'],'Около 3,5–4 кПа; удерживает воду в сосудистом русле.'),
+od('Расположи 0,1 М растворы по возрастанию осмотического давления',['глюкоза','NaCl','CaCl_2','AlCl_3'],'π растёт с изотоническим коэффициентом: i = 1, 2, 3, 4.'),
+tf('Гипертонические повязки (10 % NaCl) очищают гнойные раны: жидкость из раны движется в повязку.',true,'Это осмос: растворитель идёт в сторону более концентрированного раствора.'),
+mc('Осмолярность — это…',['суммарная концентрация кинетически активных частиц в 1 л раствора','масса растворённого вещества в 1 л','давление пара над раствором','число молей растворителя в 1 кг'],'Растворы с осмолярностью ниже плазмы — гипотонические, выше — гипертонические.'),
+tf('Криоскопию можно использовать для определения молярной массы растворённого вещества.',true,'M = K · m(X) · 1000 / (Δt · m(растворителя)).')
+]},
+{n:'Электролитическая диссоциация',s:0,d:'Степень и константа диссоциации, закон Оствальда',q:[
+mc('Электролиты — это вещества, растворы или расплавы которых…',['проводят ток за счёт ионов','не проводят ток','проводят ток за счёт электронов','образуют коллоидные растворы'],'Неэлектролиты (глюкоза, сахароза, мочевина, этанол) на ионы не распадаются.'),
+mc('Какое вещество — неэлектролит?',['глюкоза','NaCl','CH_3COOH','NH_3·H_2O'],'Глюкоза в растворе существует в виде молекул.'),
+mc('Степень диссоциации α — это отношение…',['числа распавшихся молекул к общему числу растворённых','числа ионов к числу молекул растворителя','концентрации ионов к концентрации растворителя','константы диссоциации к концентрации'],'α выражают в долях единицы или в %.'),
+mc('Какая из кислот — слабый электролит?',['H_2S','HCl','HNO_3','HClO_4'],'Сильные кислоты: HCl, HBr, HI, HNO_3, H_2SO_4, HClO_4. Слабые: HCOOH, CH_3COOH, H_2S, H_2CO_3, HF, HCN.'),
+tf('Почти все соли — сильные электролиты.',true,'Сильные электролиты — соли, щёлочи, сильные кислоты.'),
+mt('Уравнения диссоциации',[['HCOOH','⇌ H^+ + HCOO^−'],['H_2S (I ступень)','⇌ H^+ + HS^−'],['HS^− (II ступень)','⇌ H^+ + S^{2−}'],['NH_3·H_2O','⇌ NH_4^+ + OH^−']],'Слабые электролиты диссоциируют обратимо; многоосновные кислоты — ступенчато.'),
+mc('Выражение константы диссоциации муравьиной кислоты:',['Ka = [H^+][HCOO^−] / [HCOOH]','Ka = [HCOOH] / [H^+][HCOO^−]','Ka = [H^+] · [HCOOH]','Ka = [H^+]^2 · [HCOO^−]'],'Ka(HCOOH) ≈ 1,8·10^{−4}.'),
+tf('Для сероводородной кислоты Ka₁ > Ka₂.',true,'Отрывать протон от аниона HS^− труднее: Ka₁ ≈ 10^{−7}, Ka₂ ≈ 10^{−13}.'),
+mc('Закон разбавления Оствальда (при α ≪ 1):',['K = α^2 · c','K = α · c^2','K = α / c','K = c / α^2'],'Полная форма K = α²c / (1 − α); отсюда α = √(K / c).'),
+tf('При разбавлении раствора слабой кислоты степень диссоциации уменьшается.',false,'Увеличивается: α = √(K / c).'),
+tf('Константа диссоциации зависит от температуры, но не зависит от концентрации.',true,'K — характеристика природы электролита при данной температуре.'),
+mc('α уксусной кислоты в 0,1 М растворе (Ka = 1,8·10^{−5}):',['≈ 1,3 %','≈ 13 %','≈ 0,13 %','≈ 42 %'],'α = √(1,8·10^{−5} / 0,1) = √(1,8·10^{−4}) ≈ 0,0134.'),
+mc('[H^+] в растворе слабой одноосновной кислоты:',['√(Ka · c)','c','Ka · c','√(Kw / c)'],'[H^+] = α · c = √(Ka · c).'),
+mc('Чем меньше pKa, тем кислота…',['сильнее','слабее','более летучая','менее растворима'],'pKa = −lg Ka.'),
+mc('Kb(NH_3·H_2O) примерно равна…',['1,8·10^{−5}','1·10^{−14}','1,8·10^{−10}','0,18'],'Совпадает по величине с Ka уксусной кислоты — поэтому ацетат аммония даёт pH ≈ 7.')
+]},
+{n:'Вода и pH',s:0,d:'Ионное произведение воды, pH биожидкостей',q:[
+mc('Ионное произведение воды при 25 °C:',['Kw = [H^+][OH^−] = 10^{−14}','Kw = [H^+][OH^−] = 10^{−7}','Kw = [H^+] / [OH^−] = 1','Kw = [H_2O] = 55,6'],'H_2O ⇌ H^+ + OH^−.'),
+tf('При нагревании ионное произведение воды увеличивается.',true,'Диссоциация воды эндотермична. При 37 °C Kw ≈ 2,4·10^{−14}, нейтральная среда — pH ≈ 6,8.'),
+mc('pH — это…',['−lg[H^+]','lg[H^+]','−ln[OH^−]','[H^+] / [OH^−]'],'pOH = −lg[OH^−].'),
+mc('Связь pH и pOH при 25 °C:',['pH + pOH = 14','pH − pOH = 14','pH · pOH = 14','pH = pOH + 7'],'Следует из Kw = 10^{−14}.'),
+mc('В нейтральной среде при 25 °C:',['[H^+] = [OH^−] = 10^{−7} моль/л','[H^+] > [OH^−]','[H^+] = 10^{−14} моль/л','[OH^−] = 0'],'Кислая: pH < 7; щелочная: pH > 7.'),
+mc('pH 0,01 М раствора HCl:',['2','1','12','0,01'],'HCl — сильная кислота: [H^+] = 10^{−2} М.'),
+mc('pH 0,001 М раствора NaOH:',['11','3','10','13'],'[OH^−] = 10^{−3} → pOH = 3 → pH = 11.'),
+mc('pH 0,005 М раствора H_2SO_4 (полная диссоциация):',['2','2,3','5','12'],'[H^+] = 2 · 0,005 = 0,01 М.'),
+mc('pH 0,05 М раствора Ba(OH)_2:',['13','12,7','1','1,3'],'[OH^−] = 0,1 М → pOH = 1 → pH = 13.'),
+mc('[OH^−] в растворе с pH = 4 (25 °C):',['10^{−10} моль/л','10^{−4} моль/л','10^{−7} моль/л','4 моль/л'],'pOH = 14 − 4 = 10.'),
+mt('Биологическая жидкость — pH',[['Кровь','7,36–7,44'],['Желудочный сок','0,9–2,0'],['Моча','5,0–7,0'],['Сок поджелудочной железы','7,5–8,8']],'Кислотно-основное равновесие поддерживают буферные системы, лёгкие и почки.'),
+od('Расположи по возрастанию pH',['желудочный сок','моча','кровь','сок поджелудочной железы'],'≈ 1,5 → ≈ 6 → 7,4 → ≈ 8.'),
+mc('Снижение pH крови ниже 7,36 называется…',['ацидоз','алкалоз','гемолиз','гипоксия'],'Выше 7,44 — алкалоз. pH крови совместим с жизнью примерно в пределах 6,8–7,8.'),
+tf('Уменьшение pH на 1 единицу означает рост [H^+] в 10 раз.',true,'Шкала pH логарифмическая.')
+]},
+{n:'Гидролиз солей',s:0,d:'Kг, степень гидролиза, расчёт pH',q:[
+mc('Гидролиз соли — это…',['обменное взаимодействие ионов соли с водой с образованием слабого электролита','разложение соли при нагревании','распад соли на ионы при растворении','взаимодействие соли с кислотой'],'Гидролиз сдвигает pH раствора.'),
+mc('Краткое ионное уравнение гидролиза NaF:',['F^− + H_2O ⇌ HF + OH^−','Na^+ + H_2O ⇌ NaOH + H^+','NaF + H_2O ⇌ NaOH + HF','F^− + H^+ ⇌ HF'],'Гидролиз по аниону — среда щелочная.'),
+mc('Константа гидролиза соли слабой кислоты и сильного основания (NaF):',['Kг = Kw / Ka','Kг = Kw / Kb','Kг = Kw / (Ka · Kb)','Kг = Ka · Kb'],'Kг = [HF][OH^−] / [F^−]; умножаем числитель и знаменатель на [H^+].'),
+mc('[OH^−] в c М растворе NaF:',['√(Kг · c) = √(Kw · c / Ka)','√(Ka · c)','Kw / c','√(Kw / Ka)'],'Далее pOH = −lg[OH^−], pH = 14 − pOH.'),
+mc('Степень гидролиза соли NaF в c М растворе:',['h = √(Kг / c)','h = √(Kг · c)','h = Kг · c','h = c / Kг'],'h — доля гидролизованных ионов; растёт при разбавлении.'),
+mc('Константа гидролиза NH_4NO_3:',['Kг = Kw / Kb(NH_3·H_2O)','Kг = Kw / Ka(HNO_3)','Kг = Kw / (Ka · Kb)','Kг = Kb / Kw'],'NH_4^+ + H_2O ⇌ NH_3·H_2O + H^+ — среда кислая.'),
+mc('pH 0,1 М раствора NH_4Cl (Kb = 1,8·10^{−5}):',['≈ 5,1','≈ 8,9','7,0','≈ 2,9'],'Kг = 10^{−14} / 1,8·10^{−5} = 5,6·10^{−10}; [H^+] = √(5,6·10^{−11}) ≈ 7,5·10^{−6}.'),
+mc('Константа гидролиза ацетата аммония CH_3COONH_4:',['Kг = Kw / (Ka · Kb)','Kг = Kw / Ka','Kг = Kw / Kb','Kг = Ka / Kb'],'Гидролиз и по катиону, и по аниону; pH = 7 + ½pKa − ½pKb ≈ 7.'),
+tf('Степень гидролиза ацетата аммония не зависит от концентрации соли.',true,'h = √Kг — концентрация сокращается.'),
+mt('Соль — среда раствора',[['NaF','щелочная'],['NH_4NO_3','кислая'],['NaCl','нейтральная (нет гидролиза)'],['CH_3COONH_4','близкая к нейтральной']],'Гидролизуется ион слабого электролита.'),
+mc('Константа гидролиза Na_2CO_3 по первой ступени:',['Kг₁ = Kw / Ka₂(H_2CO_3)','Kг₁ = Kw / Ka₁(H_2CO_3)','Kг₁ = Kw / Kb(NaOH)','Kг₁ = Kw / (Ka₁ · Ka₂)'],'CO_3^{2−} + H_2O ⇌ HCO_3^− + OH^− — образуется HCO_3^−, его диссоциацию описывает Ka₂.'),
+mc('Первая ступень гидролиза FeCl_3:',['Fe^{3+} + H_2O ⇌ FeOH^{2+} + H^+','Fe^{3+} + 3H_2O ⇌ Fe(OH)_3 + 3H^+','Cl^− + H_2O ⇌ HCl + OH^−','FeCl_3 ⇌ Fe^{3+} + 3Cl^−'],'Далее FeOH^{2+} → Fe(OH)_2^+ → Fe(OH)_3; при обычных условиях идёт в основном первая ступень.'),
+tf('Нагревание и разбавление усиливают гидролиз.',true,'Гидролиз эндотермичен; при разбавлении h = √(Kг / c) растёт.'),
+mc('Почему NaHCO_3 применяют при ацидозе и изжоге?',['гидролиз HCO_3^− даёт слабощелочную среду','NaHCO_3 — сильная кислота','он не гидролизуется','он повышает осмотическое давление'],'HCO_3^− + H_2O ⇌ H_2CO_3 + OH^−.'),
+mc('Пример гидролиза в биохимических процессах:',['расщепление АТФ, белков, жиров и углеводов','диссоциация NaCl','образование мицелл','кристаллизация мочевины'],'Пищеварение — это ферментативный гидролиз.')
+]},
+{n:'Буферные системы',s:0,d:'Гендерсон–Гассельбах, ёмкость, буферы крови',q:[
+mc('Буферный раствор — раствор, который…',['сохраняет pH почти постоянным при добавлении небольших количеств кислоты, щёлочи и при разбавлении','всегда имеет pH = 7','содержит только сильные электролиты','изотоничен плазме крови'],'Состав: слабая кислота + её соль или слабое основание + его соль.'),
+mt('Буферная система — тип',[['CH_3COOH / CH_3COO^−','кислотная (ацетатная)'],['NH_3·H_2O / NH_4^+','основная (аммиачная)'],['H_2PO_4^− / HPO_4^{2−}','кислотная (фосфатная)'],['H_2CO_3 / HCO_3^−','кислотная (гидрокарбонатная)']],'Основные буферы — слабое основание и его соль.'),
+mc('Уравнение Гендерсона–Гассельбаха для кислотного буфера:',['pH = pKa + lg(c(соль) / c(кислота))','pH = pKa − lg(c(соль) / c(кислота))','pH = pKw − pKa','pH = ½pKa − ½lg c'],'Выводится из выражения Ka: [H^+] = Ka · c(кислота) / c(соль).'),
+mc('Уравнение для основного (аммиачного) буфера:',['pOH = pKb + lg(c(соль) / c(основание))','pH = pKb + lg(c(соль) / c(основание))','pOH = pKb − lg(c(соль) / c(кислота))','pH = 7 + ½pKb'],'pH = 14 − pKb − lg(c(соль) / c(основание)).'),
+mc('Зона буферного действия:',['pH = pKa ± 1','pH = pKa ± 3','pH = 7 ± 1','pH = 14 − pKa'],'Соотношение компонентов от 1:10 до 10:1.'),
+mc('Буферная ёмкость — это количество…',['моль эквивалентов сильной кислоты или щёлочи, изменяющее pH 1 л буфера на единицу','кислоты, нейтрализующее весь буфер','соли в 1 л буфера','ионов H^+ в буфере'],'Ёмкость растёт с концентрацией компонентов.'),
+mc('Буферная ёмкость максимальна, когда…',['концентрации компонентов равны (pH = pKa)','кислоты в 10 раз больше соли','раствор сильно разбавлен','pH = 7'],'Такой раствор называют идеальным буферным раствором.'),
+mc('Уравнение Гендерсона–Гассельбаха применимо, если…',['растворы разбавленные, а соотношение компонентов от 0,1 до 10','компоненты — сильные электролиты','одного из компонентов нет','pH больше 12'],'При очень малых концентрациях и крайних соотношениях оно неточно.'),
+mc('При добавлении HCl к аммиачному буферу:',['NH_3·H_2O + H^+ → NH_4^+ + H_2O','NH_4^+ + OH^− → NH_3·H_2O','NH_4^+ + H^+ → NH_5^{2+}','Cl^− + NH_4^+ → NH_4Cl↓'],'Сильная кислота заменяется слабой кислотой NH_4^+. При добавлении щёлочи: NH_4^+ + OH^− → NH_3·H_2O.'),
+mc('При добавлении щёлочи к фосфатному буферу:',['H_2PO_4^− + OH^− → HPO_4^{2−} + H_2O','HPO_4^{2−} + OH^− → H_2PO_4^−','HPO_4^{2−} + H^+ → H_2PO_4^−','H_3PO_4 + OH^− → H_2O'],'При добавлении кислоты: HPO_4^{2−} + H^+ → H_2PO_4^−.'),
+mc('Ацетатный буфер: 0,1 М CH_3COOH и 0,1 М CH_3COONa (pKa = 4,76). pH = ?',['4,76','3,76','5,76','7,00'],'lg 1 = 0 → pH = pKa.'),
+mc('pH ацетатного буфера при c(соль) / c(кислота) = 10 (pKa = 4,76):',['5,76','3,76','4,76','14'],'pH = 4,76 + lg 10.'),
+mc('Соотношение [HCO_3^−] : [H_2CO_3] в крови при pH 7,4:',['20 : 1','1 : 20','1 : 1','4 : 1'],'pH = 6,1 + lg 20 ≈ 7,4.'),
+mc('Фосфатный буфер крови: [HPO_4^{2−}] : [H_2PO_4^−] при pH 7,4 примерно…',['4 : 1','1 : 4','20 : 1','1 : 1'],'Эффективный pKa в плазме ≈ 6,8: 6,8 + lg 4 ≈ 7,4.'),
+od('Расположи буферные системы крови по убыванию вклада в буферную ёмкость',['гидрокарбонатная','гемоглобиновая','белковая','фосфатная'],'≈ 53 %, 35 %, 7 %, 5 %.'),
+tf('Оксигемоглобин HHbO_2 — более сильная кислота, чем гемоглобин HHb.',true,'В лёгких оксигенация высвобождает H^+, который с HCO_3^− даёт CO_2 на выдох; в тканях Hb^− связывает H^+ от H_2CO_3.')
+]},
+{n:'Гетерогенное равновесие и комплексы',s:0,d:'ПР, комплексные соединения, хелаты, ЭДТУК',q:[
+mc('Константа растворимости BaSO_4:',['Ks = [Ba^{2+}][SO_4^{2−}]','Ks = [Ba^{2+}][SO_4^{2−}] / [BaSO_4]','Ks = [Ba^{2+}]^2[SO_4^{2−}]','Ks = [Ba^{2+}] + [SO_4^{2−}]'],'Концентрация твёрдой фазы в выражение не входит.'),
+mc('Осадок выпадает, если…',['произведение концентраций ионов больше Ks','произведение концентраций ионов меньше Ks','раствор ненасыщенный','pH = 7'],'Ba^{2+} + SO_4^{2−} → BaSO_4↓ при ПИ > Ks.'),
+mc('Растворимость BaSO_4 при Ks = 1,1·10^{−10}:',['≈ 1·10^{−5} моль/л','1,1·10^{−10} моль/л','≈ 1·10^{−3} моль/л','0,1 моль/л'],'s = √Ks.'),
+tf('Добавление Na_2SO_4 уменьшает растворимость BaSO_4.',true,'Эффект одноимённого иона.'),
+mc('Почему BaSO_4 — безопасное рентгеноконтрастное средство, хотя ионы Ba^{2+} токсичны?',['он практически нерастворим, ионы бария не всасываются','он разлагается в желудке','он быстро выводится почками','барий не токсичен'],'Растворимые соли бария — яды.'),
+mc('Основной минерал костной ткани:',['гидроксиапатит Ca_5(PO_4)_3OH','CaCO_3','CaC_2O_4','BaSO_4'],'Его образование и растворение — гетерогенные равновесия в организме.'),
+mc('В [Ag(NH_3)_2]OH комплексообразователь, лиганды и КЧ:',['Ag^+, NH_3, КЧ = 2','OH^−, NH_3, КЧ = 1','Ag^+, OH^−, КЧ = 3','NH_3, Ag^+, КЧ = 2'],'Внутренняя сфера [Ag(NH_3)_2]^+, внешняя — OH^−.'),
+mc('Название [Ag(NH_3)_2]OH:',['гидроксид диамминсеребра(I)','диамминаргентат гидроксида','гидроксид серебра аммиачный(II)','аммиакат серебра(II)'],'Это реактив Толленса.'),
+mc('Степень окисления платины в K_2[Pt(NO_2)_4]:',['+2','+4','+6','0'],'2·(+1) + x + 4·(−1) = 0 → x = +2.'),
+mc('Дентатность лиганда — это…',['число донорных атомов лиганда, связанных с центральным атомом','заряд лиганда','число лигандов во внутренней сфере','число ионов во внешней сфере'],'NH_3 — монодентатный, этилендиамин — бидентатный.'),
+mc('Чем меньше константа нестойкости комплекса, тем он…',['устойчивее','менее устойчив','ярче окрашен','лучше растворим'],'Kуст = 1 / Kнест.'),
+mc('Дентатность этилендиаминтетраацетат-иона edta^{4−}:',['6','4','2','1'],'2 атома N + 4 атома O карбоксилатных групп.'),
+tf('edta^{4−} образует с катионами зарядом 2+, 3+ и 4+ комплексы состава 1 : 1.',true,'Независимо от заряда катиона один анион ЭДТА охватывает один ион металла.'),
+mt('Сопоставь',[['ЭДТУК','этилендиаминтетрауксусная кислота H_4Y'],['Трилон Б','динатриевая соль Na_2H_2Y'],['Тетацин-кальций','антидот при отравлении свинцом'],['Хелат','циклический комплекс с полидентатным лигандом']],'Хелатный эффект: циклические комплексы устойчивее.'),
+mt('Биокомплекс — металл',[['Гем гемоглобина','Fe^{2+}'],['Хлорофилл','Mg^{2+}'],['Витамин B_{12}','Co^{3+}'],['Карбоангидраза','Zn^{2+}']],'Металлоферменты и переносчики кислорода — комплексные соединения.'),
+mc('Хелатотерапия — это…',['выведение ионов токсичных металлов комплексонами','лечение растворами солей','лечение ферментами','лечение гипертоническими растворами'],'Основной принцип: комплекс металла с лекарством должен быть устойчивее, чем с биолигандами.')
+]},
+{n:'Термодинамика',s:0,d:'Энтальпия, Гесс, энтропия, энергия Гиббса',q:[
+mc('Живой организм с точки зрения термодинамики — система…',['открытая','закрытая','изолированная','адиабатическая'],'Обменивается с окружением и веществом, и энергией.'),
+mc('Первое начало термодинамики:',['Q = ΔU + A','ΔG = ΔH − TΔS','ΔS = Q / T','K = e^{−ΔG/RT}'],'Теплота идёт на изменение внутренней энергии и совершение работы.'),
+mc('Тепловой эффект реакции при p = const равен…',['изменению энтальпии ΔH','изменению внутренней энергии ΔU','изменению энтропии ΔS','энергии Гиббса ΔG'],'H = U + pV; при V = const тепловой эффект равен ΔU.'),
+mc('Для экзотермической реакции:',['ΔH < 0','ΔH > 0','ΔS < 0','ΔG > 0'],'Теплота выделяется — энтальпия системы уменьшается.'),
+mt('Процесс — условие',[['Изобарный','p = const'],['Изохорный','V = const'],['Изотермический','T = const'],['Адиабатический','нет теплообмена (Q = 0)']],'Большинство биохимических процессов изобарно-изотермические.'),
+mc('Стандартная энтальпия образования — тепловой эффект образования…',['1 моль вещества из простых веществ в стандартных условиях','1 г вещества из оксидов','1 моль вещества при сгорании','1 моль простого вещества из атомов'],'Стандартные условия: 298 К, 101,3 кПа.'),
+tf('Стандартная энтальпия образования простых веществ в устойчивой форме (O_2, H_2, графит) равна нулю.',true,'Это точка отсчёта шкалы ΔfH°.'),
+mc('Энтальпия сгорания — тепловой эффект сгорания 1 моль вещества до…',['высших оксидов (CO_2(г), H_2O(ж))','простых веществ','CO и H_2','атомов'],'Используется для расчёта калорийности.'),
+mc('Закон Гесса: тепловой эффект реакции…',['зависит только от начального и конечного состояния, а не от пути','зависит от числа промежуточных стадий','всегда отрицателен','равен изменению энтропии'],'Справедлив при p = const или V = const.'),
+mc('Первое следствие из закона Гесса:',['ΔrH = ΣΔfH(продуктов) − ΣΔfH(исходных)','ΔrH = ΣΔfH(исходных) − ΣΔfH(продуктов)','ΔrH = ΣΔcH(продуктов) − ΣΔcH(исходных)','ΔrH = ΔU − pΔV'],'С учётом стехиометрических коэффициентов.'),
+mc('Расчёт ΔrH через энтальпии сгорания:',['ΔrH = ΣΔcH(исходных) − ΣΔcH(продуктов)','ΔrH = ΣΔcH(продуктов) − ΣΔcH(исходных)','ΔrH = ΣΔcH(исходных) + ΣΔcH(продуктов)','ΔrH = 0'],'Обратите внимание: порядок противоположен расчёту через ΔfH.'),
+mc('Калорийность жиров при окислении в организме:',['≈ 38–39 кДж/г (≈ 9 ккал/г)','≈ 17 кДж/г (≈ 4 ккал/г)','≈ 4 кДж/г','≈ 100 кДж/г'],'Белки и углеводы ≈ 17 кДж/г.'),
+mc('Энтропия — мера…',['неупорядоченности системы (S = k · lnW)','теплового эффекта','скорости реакции','свободной энергии'],'W — термодинамическая вероятность (число микросостояний).'),
+mc('Второе начало: в изолированной системе самопроизвольно идут процессы, при которых…',['энтропия возрастает (ΔS > 0)','энтропия уменьшается','энтальпия растёт','ΔG > 0'],'Для обратимого процесса ΔS = Q / T.'),
+mc('Энтропия уменьшается при…',['кристаллизации жидкости','плавлении льда','испарении воды','растворении соли'],'Энтропия растёт при переходе твёрдое → жидкое → газ и при увеличении числа молей газов.'),
+mc('Энергия Гиббса:',['ΔG = ΔH − TΔS','ΔG = ΔH + TΔS','ΔG = ΔS − TΔH','ΔG = −ΔH / T'],'При p, T = const самопроизвольно идут процессы с ΔG < 0.'),
+mc('ΔH < 0 и ΔS > 0. Реакция самопроизвольна…',['при любой температуре','только при низкой температуре','только при высокой температуре','никогда'],'Оба слагаемых делают ΔG отрицательной.'),
+mt('Термины',[['Экзергоническая реакция','ΔG < 0, идёт самопроизвольно'],['Эндергоническая реакция','ΔG > 0, требует энергии'],['Энергетическое сопряжение','эндергоническая реакция идёт за счёт экзергонической'],['Гидролиз АТФ','ΔG°′ ≈ −30,5 кДж/моль']],'В организме сопряжение обеспечивают в основном АТФ и общие интермедиаты.'),
+mc('Связь стандартной энергии Гиббса с константой равновесия:',['ΔG° = −RT · lnK','ΔG° = RT · lnK','ΔG° = −K / RT','ΔG° = lnK / RT'],'K > 1 соответствует ΔG° < 0.')
+]},
+{n:'Кинетика, катализ, равновесие',s:0,d:'Скорость, Вант-Гофф, ферменты, Ле Шателье',q:[
+mc('Закон действующих масс для элементарной реакции aA + bB → продукты:',['v = k · [A]^a · [B]^b','v = k · (a[A] + b[B])','v = [A][B] / k','v = k / ([A]^a[B]^b)'],'k — константа скорости.'),
+mt('Понятие — определение',[['Молекулярность','число частиц в элементарном акте'],['Порядок реакции','сумма показателей степеней в кинетическом уравнении'],['Константа скорости','скорость при концентрациях реагентов 1 моль/л'],['Энергия активации','минимальный избыток энергии для эффективного столкновения']],'Порядок определяют экспериментально.'),
+tf('Порядок реакции может быть дробным или нулевым, а молекулярность — только 1, 2 или 3.',true,'Молекулярность — теоретическое понятие для элементарного акта.'),
+mc('Правило Вант-Гоффа: при нагревании на 10° скорость возрастает в…',['2–4 раза','10 раз','1,1 раза','100 раз'],'v₂ / v₁ = γ^{ΔT/10}, γ — температурный коэффициент.'),
+mc('Во сколько раз возрастёт скорость при нагревании на 30°, если γ = 2?',['в 8 раз','в 6 раз','в 3 раза','в 9 раз'],'γ^{ΔT/10} = 2^3 = 8.'),
+mc('Уравнение Аррениуса:',['k = A · e^{−Ea/RT}','k = A · RT / Ea','k = Ea · e^{RT}','k = A − Ea / RT'],'Чем выше Ea, тем сильнее скорость зависит от температуры.'),
+mc('Гомогенная реакция протекает…',['в одной фазе, во всём объёме','на границе раздела фаз','только в твёрдой фазе','только с катализатором'],'Гетерогенная — на поверхности раздела фаз.'),
+mt('Тип реакции — пример',[['Цепная','перекисное окисление липидов'],['Последовательная','крахмал → декстрины → мальтоза → глюкоза'],['Параллельная','KClO_3 → KCl + O_2 и KClO_4 + KCl'],['Гетерогенная','растворение металла в кислоте']],'Сопряжённые реакции: одна индуцирует протекание другой.'),
+mc('Катализатор ускоряет реакцию, потому что…',['снижает энергию активации','смещает равновесие вправо','делает ΔG положительной','повышает температуру'],'Он образует промежуточные соединения с реагентами.'),
+tf('Катализатор не смещает химическое равновесие.',true,'Он одинаково ускоряет прямую и обратную реакции.'),
+mc('Особенность ферментов как катализаторов:',['высокая специфичность и эффективность в мягких условиях','работают только при 100 °C','расходуются в реакции','не зависят от pH'],'У ферментов есть оптимумы температуры и pH.'),
+mc('Уравнение Михаэлиса–Ментен:',['v = Vmax · [S] / (Km + [S])','v = Km · [S] / (Vmax + [S])','v = Vmax / [S]','v = k[S]^2'],'Описывает гиперболическую зависимость скорости от концентрации субстрата.'),
+mc('Константа Михаэлиса Km численно равна…',['концентрации субстрата, при которой v = ½Vmax','максимальной скорости','концентрации фермента','скорости при [S] = 0'],'Чем меньше Km, тем выше сродство фермента к субстрату.'),
+mc('При [S] ≫ Km ферментативная реакция по субстрату имеет порядок…',['нулевой','первый','второй','дробный'],'При [S] ≪ Km — первый порядок.'),
+mc('Константа равновесия зависит от…',['температуры и природы веществ','концентраций веществ','присутствия катализатора','объёма сосуда'],'K = [C]^c[D]^d / ([A]^a[B]^b).'),
+mc('N_2 + 3H_2 ⇌ 2NH_3, ΔH < 0. Равновесие сместится вправо при…',['повышении давления','повышении температуры','добавлении катализатора','удалении H_2'],'Принцип Ле Шателье: давление — в сторону меньшего числа молей газа.')
+]},
+{n:'Дисперсные системы: свойства',s:0,d:'Молекулярно-кинетические, оптические, электрокинетические',q:[
+mc('Дисперсная система состоит из…',['дисперсной фазы и дисперсионной среды','растворителя и электролита','мицеллы и гранулы','ядра и противоионов'],'Например, в золе AgI фаза — AgI, среда — вода.'),
+mt('Размер частиц — тип системы',[['< 1 нм','истинный раствор'],['1–100 нм','коллоидный раствор'],['> 100 нм','грубодисперсная система']],'Коллоидные частицы — 10^{−9}–10^{−7} м.'),
+mc('Среднее смещение при броуновском движении описывает уравнение…',['Эйнштейна–Смолуховского: Δ^2 = 2Dt','Стокса: v = 2r^2(ρ − ρ₀)g / 9η','Рэлея: I ∝ V^2 / λ^4','Вант-Гоффа: π = cRT'],'Броуновское движение — следствие ударов молекул среды.'),
+mc('Первый закон Фика: количество продиффундировавшего вещества пропорционально…',['градиенту концентрации, площади и времени','квадрату радиуса частиц','вязкости среды','длине волны света'],'m = −D · S · (dc/dx) · t.'),
+mc('Коэффициент диффузии по Стоксу–Эйнштейну (D = RT / 6πηrN_{A})…',['уменьшается с ростом радиуса частиц','растёт с ростом вязкости','не зависит от температуры','растёт с размером частиц'],'Коллоидные частицы диффундируют медленно.'),
+mc('Седиментация — это…',['оседание частиц под действием силы тяжести','движение частиц в электрическом поле','рассеяние света','слипание частиц'],'Седиментационное равновесие: оседание уравновешено диффузией.'),
+mc('Скорость оседания частиц по Стоксу пропорциональна…',['квадрату радиуса частицы','радиусу','кубу радиуса','не зависит от радиуса'],'v = 2r²(ρ − ρ₀)g / 9η. На этом основана, например, СОЭ.'),
+tf('Осмотическое давление коллоидных растворов мало и непостоянно.',true,'Частиц мало, а при агрегации их число меняется.'),
+mc('Эффект Тиндаля — это…',['светящийся конус при боковом освещении золя','поглощение света раствором','флуоресценция','преломление света'],'Результат рассеяния света частицами, размер которых меньше длины волны.'),
+mc('По Рэлею интенсивность рассеянного света обратно пропорциональна…',['λ^4','λ','λ^2','не зависит от λ'],'Синий свет рассеивается сильнее красного — опалесценция.'),
+mc('Нефелометрия — метод определения…',['концентрации и размера частиц по интенсивности рассеянного света','pH по окраске индикатора','вязкости','осмотического давления'],'В медицине — определение белков, иммунных комплексов, мутности биожидкостей.'),
+mt('Электрокинетическое явление',[['Электрофорез','движение частиц к электроду в электрическом поле'],['Электроосмос','движение среды через пористую мембрану в электрическом поле'],['Потенциал течения','разность потенциалов при продавливании жидкости через мембрану'],['Потенциал оседания','разность потенциалов при оседании частиц']],'Электрофорез и электроосмос — прямые явления, потенциалы течения и оседания — обратные.'),
+mc('Потенциал оседания (эффект Дорна) — явление, обратное…',['электрофорезу','электроосмосу','диффузии','коагуляции'],'Потенциал течения — обратный электроосмосу.'),
+tf('Электрофорез белков сыворотки крови используют в клинической диагностике.',true,'Также применяют лекарственный электрофорез — введение лекарств через кожу.')
+]},
+{n:'Мицеллы, коагуляция, ВМС',s:0,d:'Строение мицеллы, золи, гели, растворы полимеров',q:[
+mc('AgNO_3 (избыток) + KI. Формула мицеллы:',['{m[AgI]·nAg^+·(n−x)NO_3^−}^{x+}·xNO_3^−','{m[AgI]·nI^−·(n−x)K^+}^{x−}·xK^+','{m[AgI]·nNO_3^−·(n−x)Ag^+}^{x−}·xAg^+','{m[KNO_3]·nAg^+}^{x+}'],'Потенциалопределяющие ионы — Ag^+ (в избытке и входят в ядро).'),
+mc('Правило Панета–Фаянса: на ядре адсорбируются ионы, которые…',['входят в состав ядра и находятся в избытке','имеют наибольший заряд','находятся в недостатке','никогда не входят в кристалл'],'Например, при избытке KI — ионы I^−.'),
+tf('Мицелла электронейтральна, а гранула несёт заряд.',true,'Гранула = ядро + адсорбционный слой; противоионы диффузного слоя её компенсируют.'),
+mc('Электрокинетический ζ-потенциал возникает на границе…',['скольжения между адсорбционным и диффузным слоями','ядра и потенциалопределяющих ионов','мицеллы и раствора','фаз газ–жидкость'],'Чем больше |ζ|, тем устойчивее золь.'),
+mt('Методы получения золей',[['Диспергационный','дробление: мельница, ультразвук, пептизация'],['Химическая конденсация','реакции гидролиза, обмена, ОВР'],['Физическая конденсация','замена растворителя'],['Очистка золя','диализ, ультрафильтрация']],'Условия: нерастворимость фазы, нужный размер частиц, стабилизатор.'),
+mc('Пептизация — это…',['переход свежего осадка в золь под действием пептизатора','слипание частиц','выделение жидкости из геля','набухание полимера'],'Относится к диспергационным методам.'),
+mc('Гемодиализ («искусственная почка») основан на…',['диализе через полупроницаемую мембрану','электрофорезе','коагуляции','ультрамикроскопии'],'Низкомолекулярные вещества проходят через мембрану, белки — нет.'),
+mc('Коагуляция — это…',['слипание (укрупнение) частиц дисперсной фазы','образование мицелл','растворение осадка','диффузия частиц'],'Вызывается электролитами, нагреванием, замораживанием, механически.'),
+mc('Правило Шульце–Гарди: коагулирующее действие иона…',['резко растёт с увеличением его заряда (≈ z^6)','не зависит от заряда','уменьшается с ростом заряда','определяется ионом того же знака, что и гранула'],'Коагулирует ион, противоположный по знаку грануле. Соотношение порогов для 1-, 2-, 3-зарядных ≈ 1 : 1/60 : 1/700.'),
+mc('Порог коагуляции — это…',['минимальная концентрация электролита, вызывающая явную коагуляцию','максимальная концентрация золя','время коагуляции','значение pH начала коагуляции'],'Коагулирующая способность = 1 / порог.'),
+mt('Коагуляция',[['Скрытая','изменений не видно'],['Явная','помутнение, изменение цвета, осадок'],['Быстрая','каждое столкновение эффективно (ζ ≈ 0)'],['Медленная','эффективна лишь часть столкновений']],'Скорость коагуляции зависит от концентрации электролита.'),
+mc('Критический ζ-потенциал, ниже которого начинается быстрая коагуляция, около…',['30 мВ','300 мВ','3 В','0,3 мВ'],'Потенциальный барьер становится недостаточным.'),
+mc('Коллоидная защита — это…',['повышение устойчивости золя при добавлении ВМС (белков)','разрушение золя электролитом','очистка золя диализом','образование студня'],'Пример: протаргол и колларгол — серебро, защищённое белком.'),
+mt('Свойства гелей и студней',[['Тиксотропия','обратимое разжижение при механическом воздействии'],['Синерезис','выделение жидкости при старении'],['Набухание','поглощение растворителя с ростом объёма'],['Застудневание','переход раствора ВМС в студень']],'Синерезис — например, ретракция кровяного сгустка.'),
+mc('Растворы ВМС, в отличие от коллоидных растворов,…',['образуются самопроизвольно и термодинамически устойчивы','гетерогенны','всегда сильно рассеивают свет','требуют стабилизатора'],'Растворы ВМС — истинные (гомогенные), но частицы большие: медленная диффузия, высокая вязкость.'),
+tf('Набухание белков минимально в изоэлектрической точке.',true,'В ИЭТ также минимальны вязкость и растворимость белка.'),
+mc('Высаливание — это…',['обратимое осаждение ВМС высокими концентрациями солей','необратимая денатурация','растворение полимера','коагуляция золя малыми концентрациями солей'],'Действие анионов убывает по лиотропному ряду: SO_4^{2−} > Cl^− > NO_3^− > I^−.'),
+mc('Осмотическое давление растворов ВМС описывает уравнение Галлера:',['π = cRT / M + βc^2','π = cRT','π = i · cRT','π = RT / cM'],'Поправка βc² учитывает гибкость и размер макромолекул.')
+]},
+{n:'Реакционная способность',s:1,d:'Типы реакций и реагентов, кислотность, сопряжение',q:[
+mt('Термин — определение',[['Гомолитический разрыв','образуются радикалы'],['Гетеролитический разрыв','образуются ионы'],['Электрофил','акцептор электронной пары'],['Нуклеофил','донор электронной пары']],'Радикал — частица с неспаренным электроном.'),
+mc('Какая частица — электрофил?',['NO_2^+','OH^−','NH_3','CN^−'],'Электрофилы: H^+, NO_2^+, Br^+, R^+, AlCl_3, SO_3.'),
+mc('Какая частица — нуклеофил?',['H_2O','H^+','AlCl_3','Br^+'],'Нуклеофилы: OH^−, H_2O, NH_3, ROH, CN^−, Hal^−.'),
+od('Расположи карбкатионы по возрастанию устойчивости',['CH_3^+','CH_3CH_2^+','(CH_3)_2CH^+','(CH_3)_3C^+'],'Алкильные группы (+I, гиперконъюгация) делокализуют положительный заряд. Аллильный и бензильный катионы стабилизированы сопряжением.'),
+tf('Устойчивость карбанионов уменьшается в ряду: метильный > первичный > вторичный > третичный.',true,'Алкилы (+I) дестабилизируют отрицательный заряд.'),
+mc('Хлорирование метана на свету — реакция типа…',['SR (радикальное замещение)','SE','AN','SN'],'Цепной механизм: инициирование, рост, обрыв цепи.'),
+mt('Тип реакции — пример',[['Присоединение (A)','этилен + Br_2 → 1,2-дибромэтан'],['Замещение (S)','CH_4 + Cl_2 → CH_3Cl + HCl'],['Отщепление (E)','этанол → этилен + H_2O'],['Изомеризация','кето-енольная таутомерия']],'По механизму различают радикальные, электрофильные и нуклеофильные реакции.'),
+mc('Кислота по Брёнстеду–Лоури — это…',['донор протона','акцептор протона','акцептор электронной пары','донор электронной пары'],'Основание — акцептор протона. Кислота и основание образуют сопряжённую пару.'),
+od('Расположи кислотные центры по возрастанию кислотности (при одинаковом радикале)',['CH','NH','OH','SH'],'В периоде решает электроотрицательность (C < N < O), в группе — радиус и поляризуемость (O < S).'),
+mc('Почему тиолы — более сильные кислоты, чем спирты?',['больший радиус и поляризуемость S стабилизируют анион','S электроотрицательнее O','тиолы образуют более прочные водородные связи','у S нет неподелённых пар'],'Связь S–H длиннее и слабее связи O–H.'),
+od('Расположи по возрастанию кислотности',['этанол','вода','фенол','уксусная кислота'],'pKa ≈ 16–18; 15,7; 10; 4,76. Делокализация заряда аниона повышает кислотность.'),
+mc('Электроноакцепторный заместитель в радикале кислоты…',['увеличивает кислотность','уменьшает кислотность','не влияет','превращает кислоту в основание'],'Он стабилизирует сопряжённое основание (анион).'),
+mt('Вид сопряжения — пример',[['π,π-сопряжение','бутадиен-1,3'],['p,π-сопряжение','винилхлорид'],['Замкнутое π,π-сопряжение','бензол'],['p,π в функциональной группе','карбоксильная группа']],'Сопряжение понижает энергию и повышает устойчивость молекулы.'),
+mt('Заместитель — электронные эффекты',[['−NO_2','−I, −M (акцептор)'],['−OH','−I, +M (донор по сопряжению)'],['−CH_3','+I (донор)'],['−Cl','−I > +M']],'+M: −OH, −NH_2, −OR, −Hal. −M: −NO_2, −COOH, −CHO, −CN, −SO_3H.'),
+mc('Основность органических соединений определяется…',['доступностью неподелённой пары гетероатома для протона','числом атомов водорода','наличием кратных связей','молярной массой'],'Донорные заместители усиливают основность, акцепторы и сопряжение — ослабляют.'),
+od('Расположи n-основания по возрастанию основности',['тиолы (S)','спирты (O)','амины (N)'],'Аммониевые основания сильнее оксониевых и сульфониевых.')
+]},
+{n:'Ароматичность и арены',s:1,d:'Хюккель, гетероциклы, механизм SE, ориентанты',q:[
+mc('Правило Хюккеля: ароматичная система содержит…',['4n + 2 π-электронов','4n π-электронов','2n π-электронов','любое чётное число π-электронов'],'Плюс плоский цикл, sp²-атомы и замкнутая сопряжённая система.'),
+mc('Что НЕ является критерием ароматичности?',['наличие гетероатома','плоский цикл','замкнутая сопряжённая система','4n + 2 π-электронов'],'Ароматичными бывают и карбоциклы, и гетероциклы.'),
+mc('Сколько π-электронов в нафталине?',['10','6','8','14'],'n = 2; в антрацене — 14 (n = 3).'),
+tf('Циклооктатетраен ароматичен.',false,'8 π-электронов (4n) и неплоский цикл.'),
+mc('Атом азота в пирроле…',['пиррольного типа: его неподелённая пара входит в ароматический секстет','пиридинового типа: пара не участвует в сопряжении','sp³-гибридизован','не имеет неподелённой пары'],'Поэтому пиррол — π-избыточная система.'),
+mc('Пиридин проявляет основные свойства, потому что…',['неподелённая пара азота (sp²) не входит в ароматический секстет','азот отдаёт пару в секстет','у пиридина есть NH-группа','пиридин — углеводород'],'С HCl образует хлорид пиридиния.'),
+mc('Пиррол практически не основен и проявляет…',['слабые NH-кислотные свойства (с K образует пирролкалий)','сильные основные свойства','свойства сильной кислоты','восстановительные свойства альдегидов'],'В кислотах пиррол полимеризуется — ацидофобность.'),
+mt('Гетероцикл — особенность',[['Пиррол','ацидофобен, NH-кислота'],['Пиридин','основание, π-дефицитный'],['Имидазол','амфотерен: пиррольный и пиридиновый N'],['Пиримидин','два пиридиновых N, основа цитозина, урацила, тимина']],'Пиримидин — более слабое основание, чем пиридин.'),
+od('Расставь стадии механизма SE',['образование электрофила','π-комплекс','σ-комплекс (аренониевый ион)','отщепление H^+ и восстановление ароматичности'],'Лимитирующая стадия — образование σ-комплекса.'),
+mc('В σ-комплексе ароматичность…',['нарушена: один атом углерода sp³','сохранена','усилена','не изменяется'],'Положительный заряд делокализован по пяти атомам углерода.'),
+mt('Реакция — реагенты',[['Бромирование','Br_2 / FeBr_3'],['Нитрование','HNO_3 + H_2SO_4 (конц.)'],['Сульфирование','H_2SO_4 (олеум), электрофил SO_3'],['Алкилирование по Фриделю–Крафтсу','R–Cl / AlCl_3']],'Ацилирование: RCOCl / AlCl_3. Кислоты Льюиса генерируют электрофил.'),
+mc('Электрофил при нитровании бензола:',['катион нитрония NO_2^+','NO_3^−','HNO_2','NO_2^−'],'HNO_3 + 2H_2SO_4 → NO_2^+ + H_3O^+ + 2HSO_4^−.'),
+mc('Ориентант II рода (мета):',['−NO_2','−OH','−CH_3','−NH_2'],'II род: −NO_2, −COOH, −CHO, −SO_3H, −CN — дезактивируют кольцо.'),
+mc('Ориентант I рода (орто/пара):',['−OCH_3','−COOH','−SO_3H','−CHO'],'I род: −OH, −NH_2, −OR, алкилы, галогены.'),
+tf('Галогены — ориентанты I рода, но дезактивируют кольцо.',true,'−I-эффект сильнее +M, но +M направляет в о- и п-положения.'),
+od('Расположи по возрастанию активности в SE',['нитробензол','хлорбензол','бензол','толуол','фенол'],'Доноры активируют кольцо, акцепторы — дезактивируют.'),
+mc('Толуол + Cl_2 на свету (hν):',['бензилхлорид — замещение в боковой цепи (SR)','о- и п-хлортолуол','м-хлортолуол','гексахлорциклогексан'],'С FeCl_3 идёт SE в кольцо в о- и п-положения.')
+]},
+{n:'Спирты, фенолы, тиолы',s:1,d:'Кислотность, окисление, качественные реакции',q:[
+mt('Название — IUPAC',[['Этиленгликоль','этан-1,2-диол'],['Глицерин','пропан-1,2,3-триол'],['Изопропиловый спирт','пропан-2-ол'],['трет-Бутиловый спирт','2-метилпропан-2-ол']],'Спирты классифицируют по атомности и по типу атома C, связанного с OH.'),
+mc('Какое вещество — вторичный спирт?',['пропан-2-ол','пропан-1-ол','2-метилпропан-2-ол','метанол'],'OH у атома C, связанного с двумя другими атомами C.'),
+tf('Высокие температуры кипения спиртов объясняются межмолекулярными водородными связями.',true,'Например, этанол кипит при 78 °C, а диметиловый эфир — при −24 °C.'),
+mc('С каким реагентом спирты практически НЕ образуют алкоголятов?',['водный раствор NaOH','металлический Na','NaNH_2 (амид натрия)','металлический K'],'Спирты — более слабые кислоты, чем вода; алкоголяты гидролизуются.'),
+mc('Основные свойства спиртов проявляются в…',['образовании оксониевых ионов R–OH_2^+ с сильными кислотами','реакции с металлическим натрием','реакции с Cu(OH)_2','окислении'],'Протонирование превращает OH в хорошую уходящую группу (H_2O) для SN.'),
+mc('Качественная реакция на многоатомные спирты:',['Cu(OH)_2 → ярко-синий раствор','FeCl_3 → фиолетовое окрашивание','Ag_2O/NH_3 → серебряное зеркало','I_2/NaOH → жёлтый осадок'],'Образуется хелатный комплекс (гликолят, глицерат меди).'),
+mt('Окисление спиртов',[['Первичный спирт','альдегид → карбоновая кислота'],['Вторичный спирт','кетон'],['Третичный спирт','в мягких условиях не окисляется']],'Окислители: K_2Cr_2O_7/H_2SO_4, KMnO_4, CuO (t).'),
+od('Окисление этанола в организме',['этанол','ацетальдегид','уксусная кислота (ацетат)','ацетил-КоА'],'Алкогольдегидрогеназа (NAD^+), затем альдегиддегидрогеназа.'),
+mc('Токсичность метанола обусловлена продуктами окисления:',['формальдегидом и муравьиной кислотой','ацетальдегидом и уксусной кислотой','CO_2 и водой','этиленгликолем'],'Поражение зрительного нерва, метаболический ацидоз.'),
+mc('Почему этанол — антидот при отравлении метанолом?',['конкурирует с метанолом за алкогольдегидрогеназу','нейтрализует муравьиную кислоту','связывает метанол в эфир','ускоряет выведение почками'],'Метанол выводится неизменённым, не превращаясь в токсичные продукты.'),
+mc('Внутримолекулярная дегидратация этанола (H_2SO_4, t > 140 °C) даёт…',['этилен','диэтиловый эфир','ацетальдегид','этилацетат'],'Ниже 140 °C идёт межмолекулярная дегидратация — диэтиловый эфир.'),
+mc('Фенолы — более сильные кислоты, чем спирты, потому что…',['заряд фенолят-иона делокализован по кольцу (p,π-сопряжение)','у фенолов больше атомов водорода','фенолы — сильные электролиты','кислород в фенолах sp³'],'pKa фенола ≈ 10, этанола ≈ 16–18.'),
+tf('Фенол реагирует с NaOH, но не вытесняет CO_2 из NaHCO_3.',true,'Фенол слабее угольной кислоты.'),
+od('Расположи по возрастанию кислотности',['фенол','п-нитрофенол','2,4,6-тринитрофенол (пикриновая кислота)'],'Акцепторы (−NO_2) стабилизируют фенолят-ион.'),
+mc('Качественная реакция на фенольный гидроксил:',['FeCl_3 → фиолетовое окрашивание','Cu(OH)_2 → синий раствор','реактив Толленса → серебряное зеркало','HNO_2 → выделение N_2'],'Образуется комплекс железа(III) с фенолом.'),
+mc('Фенол + бромная вода:',['белый осадок 2,4,6-трибромфенола','бромбензол','м-бромфенол','реакция не идёт'],'OH сильно активирует кольцо; SE идёт легко, в о- и п-положения.'),
+mc('Фенолят натрия + CH_3I →',['анизол (метилфениловый эфир)','крезол','бензол','фенилацетат'],'Фенолят-ион выступает как нуклеофил (SN).'),
+mc('Окисление гидрохинона даёт…',['п-бензохинон','пирокатехин','резорцин','бензойную кислоту'],'Гидрохинон ⇌ хинон + 2H^+ + 2e^− — модель убихинона (кофермента Q).'),
+mc('IUPAC-название C_2H_5SH:',['этантиол','этилмеркаптол','тиоэтанол','этансульфокислота'],'Старое (радикально-функциональное) название — этилмеркаптан.'),
+mc('Тиолы легко окисляются до…',['дисульфидов R–S–S–R','спиртов','альдегидов','сульфидов R–S–R'],'Цистеин → цистин: дисульфидные мостики стабилизируют структуру белков.'),
+mc('Унитиол — антидот при отравлении ртутью и мышьяком, потому что…',['SH-группы образуют прочные соединения с тяжёлыми металлами','он окисляет металлы','он гидролизует соли металлов','он связывает кислород'],'Отсюда название «меркаптаны» — «захватывающие ртуть».'),
+tf('Температуры кипения тиолов ниже, чем у соответствующих спиртов.',true,'Водородные связи S–H…S очень слабые.')
+]},
+{n:'Амины',s:1,d:'Основность, нуклеофильность, реакция с HNO₂',q:[
+mc('Амины — это производные…',['аммиака, в которых атомы H замещены на углеводородные радикалы','карбоновых кислот с заменой OH на NH_2','азотной кислоты','мочевины'],'Замена OH кислоты на NH_2 даёт амиды.'),
+mt('Тип амина',[['CH_3NH_2','первичный'],['(CH_3)_2NH','вторичный'],['(CH_3)_3N','третичный'],['(CH_3)_4N^+Cl^−','четвертичная аммониевая соль']],'Тип определяется числом радикалов у атома азота.'),
+mc('Заместительное название CH_3–NH_2 по IUPAC:',['метанамин','метиламид','аминометил','метанимин'],'Радикально-функциональное название — метиламин.'),
+mc('Атом азота в алифатических аминах…',['sp³-гибридизован, имеет неподелённую пару','sp², без неподелённой пары','sp, линейный','положительно заряжен'],'Неподелённая пара отвечает за основные и нуклеофильные свойства.'),
+od('Расположи по возрастанию основности в водном растворе',['анилин','аммиак','триметиламин','метиламин','диметиламин'],'pKBH⁺: 4,6; 9,25; 9,8; 10,6; 10,7. В воде третичные слабее из-за худшей сольватации катиона.'),
+mc('В газовой фазе основность метиламинов растёт в ряду:',['первичный < вторичный < третичный','третичный < вторичный < первичный','вторичный < третичный < первичный','не меняется'],'Без растворителя решает только +I-эффект алкилов.'),
+mc('Анилин — более слабое основание, чем аммиак, потому что…',['неподелённая пара азота вовлечена в p,π-сопряжение с кольцом','азот в анилине sp³','у анилина нет неподелённой пары','анилин нерастворим'],'Дифениламин ещё слабее, трифениламин практически не основен.'),
+od('Расположи по возрастанию основности',['п-нитроанилин','анилин','п-толуидин'],'Донор (−CH_3) усиливает основность, акцептор (−NO_2) ослабляет.'),
+mc('Реакция, подтверждающая основность аминов:',['CH_3NH_2 + HCl → [CH_3NH_3]^+Cl^−','CH_3NH_2 + NaOH → CH_3NHNa + H_2O','CH_3NH_2 + Na → H_2↑','CH_3NH_2 → CH_4 + NH_3'],'В воде: CH_3NH_2 + H_2O ⇌ CH_3NH_3^+ + OH^−.'),
+mc('N-алкилирование амина галогеналканом — реакция типа…',['SN (нуклеофильное замещение)','SE','AN','E'],'RNH_2 + R′Br → [RNH_2R′]^+Br^− → вторичный амин.'),
+mc('Ацилирование анилина уксусным ангидридом даёт…',['ацетанилид','N-метиланилин','бензамид','нитрозоанилин'],'N-ацилирование лежит в основе получения парацетамола и фенацетина.'),
+mt('Реакция с HNO_2',[['Первичный алифатический','спирт + N_2↑'],['Вторичный амин','N-нитрозамин (жёлтое масло)'],['Первичный ароматический (0–5 °C)','соль диазония'],['Третичный ароматический','п-нитрозопроизводное']],'Третичные алифатические амины образуют лишь соли.'),
+tf('Выделение N_2 при действии HNO_2 на первичные алифатические амины используют для определения аминогрупп (метод Ван-Слайка).',true,'Объём азота пропорционален количеству NH_2-групп.'),
+tf('N-нитрозамины канцерогенны.',true,'Могут образовываться в желудке из нитритов и вторичных аминов пищи.'),
+mt('Биогенный амин — предшественник',[['Гистамин','гистидин'],['Серотонин','триптофан'],['ГАМК','глутаминовая кислота'],['Дофамин','тирозин']],'Биогенные амины образуются декарбоксилированием аминокислот.')
+]},
+{n:'Альдегиды и кетоны',s:1,d:'AN, Ad-E, конденсация, окисление',q:[
+mt('Формула — название',[['HCHO','метаналь (формальдегид)'],['CH_3CHO','этаналь (ацетальдегид)'],['CH_3COCH_3','пропанон (ацетон)'],['C_6H_5CHO','бензальдегид']],'Суффиксы IUPAC: -аль для альдегидов, -он для кетонов.'),
+mc('Атом углерода карбонильной группы…',['sp², несёт частичный положительный заряд (электрофильный центр)','sp³, несёт отрицательный заряд','sp, нейтрален','является нуклеофильным центром'],'Кислород — основный центр, α-CH — кислотный центр.'),
+od('Расположи по возрастанию активности в реакциях AN',['ацетон','ацетальдегид','формальдегид','хлораль (трихлорэтаналь)'],'Алкилы (+I) и пространственные затруднения уменьшают δ+ на C; CCl_3 (−I) увеличивает.'),
+od('Механизм AN: расставь этапы',['атака нуклеофила на карбонильный углерод','образование тетраэдрического алкоксид-иона','протонирование по кислороду'],'Гибридизация углерода меняется с sp² на sp³.'),
+mc('Роль основного катализатора при присоединении HCN:',['генерирует нуклеофил CN^− из слабой кислоты HCN','протонирует кислород','восстанавливает карбонил','отщепляет воду'],'HCN + OH^− → CN^− + H_2O.'),
+mt('Превращения',[['Альдегид + HCN','оксинитрил (циангидрин)'],['Гидролиз оксинитрила','α-гидроксикислота'],['Восстановление оксинитрила','β-аминоспирт']],'Путь синтеза гидроксикислот и аминоспиртов.'),
+mc('Аналитическая роль реакции с NaHSO_3:',['выделение и очистка альдегидов и метилкетонов','определение pH','качественная реакция на фенолы','получение спиртов'],'Бисульфитные производные кристаллизуются и разлагаются кислотой или щёлочью.'),
+mc('Альдегид + 1 моль спирта →',['полуацеталь','ацеталь','сложный эфир','простой эфир'],'С двумя молями спирта при кислотном катализе — ацеталь.'),
+tf('Ацетали устойчивы в щелочной среде, но гидролизуются в кислой.',true,'Поэтому ацетальную группу используют как защитную.'),
+mc('Хлоральгидрат — пример устойчивого…',['гидрата альдегида (геминального диола)','ацеталя','полуацеталя','енола'],'Электроноакцепторная группа CCl_3 стабилизирует гидрат.'),
+mt('Присоединение–отщепление (Ad–E)',[['+ R–NH_2','имин (основание Шиффа)'],['+ NH_2OH','оксим'],['+ NH_2–NH_2','гидразон'],['+ C_6H_5NHNH_2','фенилгидразон']],'Продукты — кристаллические вещества для идентификации карбонильных соединений.'),
+mc('Основания Шиффа в организме — промежуточные продукты…',['трансаминирования аминокислот (с пиридоксальфосфатом)','гликолиза','β-окисления','синтеза холестерина'],'Также образуются при связывании ретиналя с опсином.'),
+mc('Формальдегид + аммиак →',['уротропин (гексаметилентетрамин)','мочевина','метиламин','формамид'],'Уротропин (метенамин) — антисептик мочевыводящих путей.'),
+mc('Формальдегид получают…',['окислением метанола (катализатор Cu или Ag)','восстановлением муравьиной кислоты','гидратацией этилена','брожением глюкозы'],'40 % водный раствор — формалин; дубит белки, консервирует препараты.'),
+tf('Кето-енольная таутомерия — равновесие карбонильной формы и енола за счёт переноса протона от α-углерода к кислороду.',true,'Пример — ацетоуксусный эфир.'),
+mc('Альдольная конденсация возможна, если в молекуле есть…',['атомы H при α-углероде','только H при карбонильном C','ароматическое кольцо','гидроксильная группа'],'Основание отщепляет α-H, образуется карбанион-нуклеофил.'),
+mc('Продукт альдольной конденсации ацетальдегида:',['3-гидроксибутаналь (альдоль)','бутан-1-ол','кротоновая кислота','ацеталь'],'Затем возможна дегидратация до кротонового альдегида.'),
+mt('Окисление и восстановление',[['Ag_2O / NH_3 (реактив Толленса)','серебряное зеркало'],['Cu(OH)_2, t','красный осадок Cu_2O'],['Восстановление альдегида','первичный спирт'],['Восстановление кетона','вторичный спирт']],'Кетоны мягкими окислителями не окисляются.'),
+tf('Кетоны окисляются реактивом Толленса.',false,'Реакция серебряного зеркала характерна для альдегидов.'),
+mc('Иодоформная проба (I_2 / NaOH) положительна для…',['ацетона и других метилкетонов','формальдегида','бензальдегида','пентан-3-она'],'Жёлтый осадок CHI_3 с характерным запахом. Используют для обнаружения ацетона в моче при диабете.')
+]},
+{n:'Карбоновые кислоты и сложные эфиры',s:1,d:'Кислотность, производные, этерификация',q:[
+mt('Тривиальное название — IUPAC',[['Муравьиная','метановая'],['Уксусная','этановая'],['Масляная','бутановая'],['Щавелевая','этандиовая']],'Карбоновые кислоты — OH-кислоты.'),
+mt('Дикарбоновые кислоты',[['Малоновая','пропандиовая'],['Янтарная','бутандиовая'],['Глутаровая','пентандиовая'],['Щавелевая','этандиовая']],'Янтарная кислота — участник цикла Кребса.'),
+mc('В карбоксилат-ионе…',['обе связи C–O равноценны, заряд делокализован','одна связь C=O и одна C–O^− локализованы','заряд сосредоточен на углероде','нет сопряжения'],'p,π-сопряжение делает карбоксилат-ион устойчивым — отсюда кислотность.'),
+od('Расположи по возрастанию кислотности',['пропионовая','уксусная','муравьиная','хлоруксусная','трихлоруксусная'],'pKa: 4,87; 4,76; 3,75; 2,86; 0,65.'),
+tf('Алкильные (электронодонорные) заместители уменьшают кислотность карбоновых кислот.',true,'Акцепторы усиливают кислотность; влияние ослабевает с удалением от COOH.'),
+mt('Уксусная кислота +',[['Mg','ацетат магния + H_2↑'],['CaO','ацетат кальция + H_2O'],['NaOH','ацетат натрия + H_2O'],['Na_2CO_3','ацетат натрия + CO_2↑ + H_2O']],'Реакции, иллюстрирующие кислотность: с металлами, оксидами, щелочами, солями.'),
+mc('Реакция, отличающая карбоновые кислоты от фенолов:',['с NaHCO_3 — выделяется CO_2','с NaOH','с Na','с бромной водой'],'Карбоновые кислоты сильнее угольной, фенолы — слабее.'),
+od('Расположи производные по убыванию ацилирующей способности',['хлорангидриды','ангидриды','сложные эфиры','амиды'],'Чем лучше уходящая группа, тем активнее ацилирующий агент. Тиоэфиры (ацетил-КоА) активнее сложных эфиров.'),
+mc('Этерификацию катализируют…',['сильные кислоты (H_2SO_4)','щёлочи','соли','катализатор не нужен'],'Кислота протонирует карбонил и усиливает δ+ на атоме C.'),
+mc('Механизм этерификации:',['нуклеофильное замещение у sp²-атома C (присоединение–отщепление)','электрофильное замещение','радикальное замещение','электрофильное присоединение'],'Спирт — нуклеофил, вода — уходящая группа.'),
+tf('При этерификации вода образуется из OH кислоты и H спирта.',true,'Доказано меченым кислородом ¹⁸O: кислород спирта остаётся в эфире.'),
+mc('CH_3COOC_2H_5 называется…',['этилацетат (этилэтаноат)','метилпропионат','этилформиат','ацетилэтанол'],'Сначала называют спиртовой радикал, затем кислотный остаток.'),
+mc('Щелочной гидролиз сложных эфиров (омыление), в отличие от кислотного,…',['необратим','обратим','не идёт','даёт альдегид'],'Карбоксилат-ион не реагирует со спиртом.'),
+mc('Переэтерификация — это…',['замена спиртового остатка эфира при действии другого спирта','гидролиз эфира','образование ангидрида','декарбоксилирование'],'Катализируют кислоты или основания.'),
+mc('Сложноэфирная конденсация (Кляйзена) двух молекул этилацетата даёт…',['ацетоуксусный эфир','диэтиловый эфир','этилбутират','этанол и уксусную кислоту'],'Биологический аналог: 2 ацетил-КоА → ацетоацетил-КоА.'),
+mt('Сложные эфиры в медицине и биологии',[['Жиры','эфиры глицерина и высших жирных кислот'],['Ацетилхолин','нейромедиатор'],['Новокаин, анестезин','эфиры п-аминобензойной кислоты'],['Ацетил-КоА','тиоэфир — ацилирующий агент']],'Аспирин — сложный эфир по фенольному гидроксилу.')
+]},
+{n:'Гидрокси- и фенолокислоты',s:1,d:'α-, β-, γ-кислоты, стереоизомерия, салицилаты',q:[
+mt('Гидроксикислота — IUPAC',[['Молочная','2-гидроксипропановая'],['Яблочная','гидроксибутандиовая'],['Винная','2,3-дигидроксибутандиовая'],['Лимонная','2-гидроксипропан-1,2,3-трикарбоновая']],'Гидроксикислоты содержат группы OH и COOH.'),
+mt('Гидроксикислота при нагревании',[['α-','лактиды (межмолекулярные)'],['β-','α,β-ненасыщенные кислоты'],['γ- и δ-','лактоны (внутримолекулярные)']],'Направление определяется взаимным расположением OH и COOH.'),
+mc('3-Гидроксибутановая кислота при нагревании превращается в…',['кротоновую (бут-2-еновую) кислоту','лактид','γ-бутиролактон','пировиноградную кислоту'],'β-гидроксикислоты дегидратируются.'),
+mc('α-Гидроксикислоты при нагревании с конц. H_2SO_4 распадаются на…',['альдегид (или кетон) и муравьиную кислоту','лактон и воду','CO_2 и спирт','ненасыщенную кислоту'],'Муравьиная кислота далее разлагается на CO и H_2O.'),
+mc('Окисление молочной кислоты в организме (ЛДГ, NAD^+) даёт…',['пировиноградную кислоту','уксусную кислоту','щавелевоуксусную кислоту','ацетон'],'Аналогично малат → оксалоацетат, β-гидроксибутират → ацетоацетат.'),
+mc('β-Гидроксимасляная кислота относится к…',['кетоновым телам','аминокислотам','жирным кислотам','фенолокислотам'],'Вместе с ацетоацетатом и ацетоном; её уровень растёт при диабете.'),
+mc('D/L-ряды определяют сравнением с конфигурацией…',['глицеринового альдегида','глюкозы','молочной кислоты','аланина'],'Для гидроксикислот — по положению OH при хиральном атоме α-C.'),
+tf('Энантиомеры имеют одинаковые физические свойства, но вращают плоскость поляризованного света в противоположные стороны.',true,'Рацемат — смесь энантиомеров 1 : 1, оптически неактивен.'),
+mc('Сколько стереоизомеров у винной кислоты?',['3 (D, L и мезо)','2','4','1'],'Два хиральных центра, но мезоформа имеет плоскость симметрии.'),
+tf('Лимонная кислота хиральна.',false,'Центральный атом C связан с двумя одинаковыми группами −CH_2COOH.'),
+mc('Салициловая кислота — это…',['о-гидроксибензойная кислота','п-гидроксибензойная','м-гидроксибензойная','3,4,5-тригидроксибензойная'],'Фенолокислота: даёт фиолетовое окрашивание с FeCl_3.'),
+mc('Галловая кислота — это…',['3,4,5-тригидроксибензойная','2-гидроксибензойная','2,3-дигидроксибутандиовая','3-гидроксибутановая'],'Входит в состав дубильных веществ, обладает вяжущим действием.'),
+mt('Производные салициловой кислоты',[['Ацетилсалициловая (аспирин)','ацилирование по OH'],['Метилсалицилат','этерификация по COOH метанолом'],['Фенилсалицилат (салол)','фениловый эфир, антисептик'],['Салицилат натрия','соль по COOH']],'Применяют как противовоспалительные, жаропонижающие и антисептические средства.'),
+mc('При нагревании салициловая кислота…',['декарбоксилируется до фенола и CO_2','образует лактид','превращается в бензойную кислоту','полимеризуется'],'Карбоксил в о-положении к OH легко отщепляется.'),
+tf('Чистый аспирин даёт фиолетовое окрашивание с FeCl_3.',false,'Фенольный OH ацилирован; окраска появляется только после гидролиза — так проверяют качество препарата.'),
+mc('п-Аминосалициловая кислота (ПАСК) применяется как…',['противотуберкулёзное средство','жаропонижающее','антикоагулянт','местный анестетик'],'Конкурентный антагонист п-аминобензойной кислоты у микобактерий.')
+]},
+{n:'Углеводы',s:1,d:'Моносахариды, таутомерия, ди- и полисахариды',q:[
+mt('Моносахарид — тип',[['Глюкоза','альдогексоза'],['Фруктоза','кетогексоза'],['Рибоза','альдопентоза'],['Глицериновый альдегид','альдотриоза']],'По числу атомов C: триозы, тетрозы, пентозы, гексозы.'),
+mc('Принадлежность к D- или L-ряду определяют по…',['хиральному атому, наиболее удалённому от карбонильной группы','атому C1','атому C2','числу гидроксилов'],'Сравнивают с D-глицериновым альдегидом. Природные моносахариды в основном D-ряда.'),
+mc('Сколько стереоизомеров у альдогексоз (открытая форма)?',['16','8','4','32'],'4 хиральных центра: 2⁴ = 16 (8 пар энантиомеров).'),
+mc('D-глюкоза и D-галактоза различаются конфигурацией…',['C4 (это эпимеры)','C2','C1','всех атомов'],'D-глюкоза и D-манноза — эпимеры по C2.'),
+mc('Пиранозный цикл глюкозы образуется при взаимодействии C1=O с гидроксилом при…',['C5','C4','C6','C2'],'Внутримолекулярный полуацеталь; при участии OH C4 — фуранозный цикл.'),
+mc('Гликозидный (полуацетальный) гидроксил находится у атома…',['C1','C2','C5','C6'],'У кетоз (фруктоза) — у атома C2.'),
+mc('В β-D-глюкопиранозе (формула Хеуорса) гликозидный OH расположен…',['над плоскостью цикла, как и группа CH_2OH','под плоскостью цикла','в плоскости цикла','отсутствует'],'У α-аномера OH при C1 направлен вниз.'),
+mc('Мутаротация — это…',['изменение угла вращения свежего раствора до равновесного значения','брожение','инверсия сахарозы','гидролиз крахмала'],'Обусловлена кольчато-цепной таутомерией: α ⇌ открытая форма ⇌ β (в равновесии ≈ 36 % α и 64 % β).'),
+mt('Реакции циклической формы',[['CH_3OH / HCl','метилгликозид (только гликозидный OH)'],['(CH_3CO)_2O','пентаацетат (ацилирование всех OH)'],['АТФ, гексокиназа','глюкозо-6-фосфат'],['Замена OH при C2 на NH_2','глюкозамин']],'Алкилирование, ацилирование, фосфорилирование, аминирование.'),
+mc('Фосфорилирование глюкозы в клетке нужно, чтобы…',['удержать глюкозу в клетке и активировать её для гликолиза','вывести глюкозу из клетки','превратить её во фруктозу','получить сорбит'],'Фосфорилированная глюкоза не проходит через мембрану.'),
+mt('Реакции открытой формы',[['Восстановление глюкозы','сорбит (глюцит)'],['Бромная вода','глюконовая кислота'],['HNO_3','глюкаровая кислота'],['Окисление C6 при защищённом C1','глюкуроновая кислота']],'Глюкуроновая кислота участвует в обезвреживании (конъюгации) токсинов и билирубина.'),
+mt('Брожение глюкозы',[['Спиртовое','2 C_2H_5OH + 2 CO_2'],['Молочнокислое','2 CH_3CH(OH)COOH'],['Маслянокислое','масляная кислота + CO_2 + H_2']],'Брожение — анаэробное расщепление глюкозы микроорганизмами.'),
+mt('Дисахарид — связь',[['Мальтоза','α(1→4) глк–глк'],['Лактоза','β(1→4) гал–глк'],['Сахароза','α,β(1→2) глк–фру'],['Целлобиоза','β(1→4) глк–глк']],'Мальтоза, лактоза и целлобиоза — восстанавливающие.'),
+mc('Невосстанавливающий дисахарид:',['сахароза','мальтоза','лактоза','целлобиоза'],'В связи участвуют оба гликозидных гидроксила — нет перехода в открытую форму.'),
+mc('Гидролиз сахарозы называют инверсией, потому что…',['меняется знак удельного вращения раствора','образуется инулин','происходит перегруппировка','меняется цвет'],'Смесь глюкозы и фруктозы — инвертный сахар (левовращающий).'),
+mt('Полисахарид — строение',[['Амилоза','α(1→4), спираль, с I_2 синяя окраска'],['Амилопектин','α(1→4) и α(1→6) ветвления'],['Гликоген','сильно разветвлён, запас у животных'],['Целлюлоза','β(1→4), не расщепляется ферментами человека']],'Крахмал = амилоза (≈ 20 %) + амилопектин (≈ 80 %).'),
+mc('Гетерополисахарид-антикоагулянт:',['гепарин','гиалуроновая кислота','хитин','декстран'],'Декстраны используют как плазмозаменители.'),
+mc('Нуклеозиды по типу связи — это…',['N-гликозиды','O-гликозиды','сложные эфиры','амиды'],'Пентоза связана с атомом азота основания β-N-гликозидной связью.')
+]},
+{n:'Биополимеры и липиды',s:1,d:'Аминокислоты, белки, жиры, нуклеиновые кислоты, АТФ',q:[
+mc('Протеиногенные аминокислоты относятся к…',['L-ряду α-аминокислот','D-ряду','β-аминокислотам','L-ряду γ-аминокислот'],'20 аминокислот кодируются генетическим кодом.'),
+tf('Глицин — единственная протеиногенная аминокислота без хирального центра.',true,'Радикал глицина — атом H.'),
+mc('В водном растворе при pH = pI аминокислота находится в форме…',['биполярного иона с суммарным зарядом 0','катиона','аниона','молекулы без ионных групп'],'В ИЭТ аминокислота не движется в электрическом поле.'),
+mc('Изоэлектрическая точка нейтральной аминокислоты:',['pI = (pKa₁ + pKa₂) / 2','pI = pKa₁ + pKa₂','pI = 7 всегда','pI = pKa₂ − pKa₁'],'У кислых аминокислот pI < 7, у основных — pI > 7.'),
+mt('Аминокислота — класс',[['Глутаминовая','кислая'],['Лизин','основная'],['Валин','неполярная (гидрофобная)'],['Серин','полярная незаряженная']],'Незаменимые: Val, Leu, Ile, Thr, Met, Phe, Trp, Lys.'),
+mt('Цветная реакция — что обнаруживает',[['Нингидриновая','α-аминокислоты (сине-фиолетовая)'],['Биуретовая','пептидные связи (фиолетовая)'],['Ксантопротеиновая','ароматические аминокислоты (жёлтая)'],['Реакция Фоля','серосодержащие аминокислоты (чёрный PbS)']],'Пролин с нингидрином даёт жёлтое окрашивание.'),
+mc('Пептидная связь…',['плоская, частично двойная из-за p,π-сопряжения','свободно вращается','ионная','водородная'],'Обычно транс-конфигурация.'),
+mt('Уровень структуры белка — связи',[['Первичная','пептидные (ковалентные)'],['Вторичная','водородные между пептидными группами'],['Третичная','дисульфидные, ионные, гидрофобные, водородные'],['Четвертичная','объединение субъединиц (гемоглобин)']],'Денатурация разрушает все уровни, кроме первичного.'),
+mc('Жиры (триацилглицеролы) — это сложные эфиры…',['глицерина и высших жирных кислот','холестерина и фосфорной кислоты','сфингозина и жирных кислот','этиленгликоля и уксусной кислоты'],'Простые липиды: жиры и воски. Сложные: фосфолипиды, сфинголипиды, гликолипиды.'),
+mt('Жирная кислота',[['Пальмитиновая','C16:0, насыщенная'],['Олеиновая','C18:1, ω-9'],['Линолевая','C18:2, ω-6'],['Арахидоновая','C20:4, предшественник эйкозаноидов']],'Стеариновая — C18:0; линоленовая — C18:3, ω-3.'),
+tf('Природные ненасыщенные жирные кислоты имеют цис-конфигурацию двойных связей.',true,'Изгибы цепей делают масла жидкими.'),
+mc('Щелочной гидролиз жиров (омыление) даёт…',['глицерин и мыла (соли жирных кислот)','глицерин и свободные жирные кислоты','глюкозу','холин'],'Кислотный и ферментативный гидролиз дают свободные кислоты.'),
+mc('Фосфатидилхолин (лецитин) — это…',['фосфолипид: фосфатидовая кислота + холин','простой липид','стероид','воск'],'Фосфатидилэтаноламин — кефалин; фосфатидилсерин содержит серин.'),
+mc('Фосфолипиды образуют бислой мембран, потому что они…',['амфифильны: полярная «головка» и гидрофобные «хвосты»','полностью гидрофобны','полностью гидрофильны','ковалентно сшиты'],'Хвосты обращены внутрь бислоя.'),
+mc('Нуклеозид — это…',['азотистое основание + пентоза','основание + фосфат','пентоза + фосфат','нуклеотид без основания'],'Нуклеотид = нуклеозид + остаток фосфорной кислоты (сложноэфирная связь).'),
+mt('Нуклеиновые кислоты',[['Дезоксирибоза + тимин','ДНК'],['Рибоза + урацил','РНК'],['Пара A–T','2 водородные связи'],['Пара G–C','3 водородные связи']],'Аденин и гуанин — пурины; цитозин, тимин, урацил — пиримидины.'),
+mc('Нуклеотиды в первичной структуре нуклеиновых кислот связаны…',['3′,5′-фосфодиэфирными связями','пептидными связями','гликозидными (1→4) связями','водородными связями'],'Остов цепи: сахар — фосфат — сахар.'),
+mc('Правило Чаргаффа:',['A = T, G = C; A + G = T + C','A = G, T = C','A + T = G + C всегда','A = U в ДНК'],'Следствие комплементарности оснований.'),
+tf('Цепи двойной спирали ДНК антипараллельны.',true,'Вторичную структуру стабилизируют водородные связи и стэкинг-взаимодействия.'),
+mc('Энергия гидролиза АТФ → АДФ + Фн запасена в…',['фосфоангидридных (макроэргических) связях','N-гликозидной связи','сложноэфирной связи с рибозой','водородных связях'],'ΔG°′ ≈ −30,5 кДж/моль. АТФ = аденин + рибоза + 3 фосфата.')
+]}
+];
+
+/* tickets: [units, topic1, topic2] (unit indexes 0-based) */
+const T=[
+[[14,2],'Амины: основность, нуклеофильность','Диссоциация, закон Оствальда'],
+[[1,15],'Законы Рауля, крио- и эбулиоскопия','Альдегиды и кетоны: AN, HCN, NaHSO₃'],
+[[0,14],'Способы выражения концентрации','Амины, реакция с HNO₂'],
+[[1,17],'Осмос, закон Вант-Гоффа','Фенолокислоты'],
+[[3,11],'Ионное произведение воды, pH','Сопряжение'],
+[[4,12],'Гидролиз NaF','Ароматичность, гетероциклы'],
+[[4,15],'Гидролиз NH₄NO₃','Альдегиды и кетоны: Ad–E'],
+[[4,13],'Гидролиз FeCl₃','Спирты'],
+[[4,13],'Гидролиз ацетата аммония','Окисление спиртов'],
+[[4,11],'Гидролиз Na₂CO₃','Основность органических соединений'],
+[[5,11],'Фосфатная буферная система','Типы реакций, интермедиаты'],
+[[5,16],'Основные буферы, аммиачный','Карбоновые кислоты'],
+[[5,19],'Буферные системы крови','Биополимеры, белки'],
+[[6,12],'Гетерогенное равновесие, BaSO₄','Ароматика, SE, пиррол, пиримидин'],
+[[6,13],'Комплексные соединения','Спирты'],
+[[6,12],'Хелаты, ЭДТУК','SE в бензоле, ориентанты'],
+[[7,18],'Термодинамика','Моносахариды'],
+[[7,18],'Энтальпия, закон Гесса','Моносахариды: циклическая форма'],
+[[7,13,16],'Энтропия, второе начало','Спирты, сложные эфиры'],
+[[7,15],'Энергия Гиббса, сопряжение','Альдегиды и кетоны: конденсация, ацетали'],
+[[8,13],'Кинетика, правило Вант-Гоффа','Фенолы'],
+[[8,13],'Катализ, Михаэлис–Ментен','Тиолы'],
+[[8,18],'Химическое равновесие','Дисахариды'],
+[[9,18],'Дисперсные системы','Полисахариды'],
+[[9,10],'Дисперсные системы','Полимеры (ВМС)'],
+[[9,18],'Молекулярно-кинетические свойства','Моносахариды: изомерия, таутомерия'],
+[[9,15],'Оптические свойства коллоидов','Альдегиды и кетоны: вода, спирты'],
+[[9,17],'Электрокинетические явления','Гидроксикислоты'],
+[[10,19],'Коагуляция','Аминокислоты'],
+[[10,19],'Мицелла','Жиры и фосфолипиды'],
+[[10,19],'Методы получения золей','Аминокислоты'],
+[[10,15],'Свойства гелей и студней','Альдегиды и кетоны: ОВР, иодоформная проба'],
+[[10,16],'ВМС: классификация, свойства','Сложные эфиры'],
+[[10,11],'ВМС: набухание, вязкость','Кислотность по Брёнстеду–Лоури'],
+[[2,13],'Электролитическая диссоциация','Фенолы'],
+[[0,15],'Способы выражения концентрации','Альдегиды и кетоны: основания Шиффа'],
+[[2,16],'Уравнения диссоциации','Карбоновые кислоты'],
+[[3,15],'Ионное произведение воды','Альдегиды и кетоны'],
+[[4,13],'Гидролиз NaF','Спирты: кислотность и основность'],
+[[4,13],'Гидролиз NH₄NO₃','Тиолы'],
+[[13,4],'Спирты','Гидролиз NH₄NO₃'],
+[[5,16],'Кислотные буферы, фосфатный','Сложные эфиры'],
+[[5,12],'Аммиачный буфер','SE в бензольном кольце'],
+[[4,12],'Гидролиз NH₄NO₃','Арены'],
+[[5,11],'Буферные системы крови','Разрыв связей, интермедиаты'],
+[[19,6],'Аминокислоты','Гетерогенное равновесие'],
+[[7,14],'Энтропия','Амины'],
+[[8,18],'Типы реакций в кинетике','Моносахариды, брожение'],
+[[9,17],'Молекулярно-кинетические свойства','Гидроксикислоты'],
+[[10,19],'Коагуляция','Нуклеиновые кислоты, АТФ']
+];
+
+const COL=['#2f6fe4','#ff8a1f','#0e9f9e','#e0457b','#7357e8','#d99200','#2e9b58','#e4572e','#1a88cc','#b04fc4'];
+const U=D.map((u,i)=>({...u,id:'u'+(i+1),c:COL[i%COL.length],q:u.q.map((q,j)=>({...q,id:'u'+(i+1)+'-'+j,u:i}))}));
+const ALL=U.flatMap(u=>u.q);
+const BYID=Object.fromEntries(ALL.map(q=>[q.id,q]));
+
+/* ---------- utils ---------- */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=s=>esc(s).replace(/_\{([^}]*)\}/g,'<sub>$1</sub>').replace(/_(\d+)/g,'<sub>$1</sub>').replace(/\^\{([^}]*)\}/g,'<sup>$1</sup>').replace(/\^(\d*[+−-]|\d+)/g,'<sup>$1</sup>');
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const pick=(a,n)=>shuffle(a).slice(0,n);
+const ds=(off=0)=>{const d=new Date();d.setDate(d.getDate()+off);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const plural=(n,a,b,c)=>{const m=n%10,h=n%100;return m===1&&h!==11?a:m>=2&&m<=4&&(h<10||h>=20)?b:c};
+
+/* ---------- icons ---------- */
+const I={
+star:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l2.9 6 6.6.8-4.9 4.6 1.3 6.6L12 17.3l-5.9 3.2 1.3-6.6-4.9-4.6 6.6-.8z"/></svg>',
+trophy:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 3h10v2h3.5v2.5A4.5 4.5 0 0 1 16.4 12 5 5 0 0 1 13 14.8V18h3v3H8v-3h3v-3.2A5 5 0 0 1 7.6 12 4.5 4.5 0 0 1 3.5 7.5V5H7zm-1.5 4v.5A2.5 2.5 0 0 0 7 9.8V7zm13 0H17v2.8a2.5 2.5 0 0 0 1.5-2.3z"/></svg>',
+check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+cross:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>',
+fire:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12.5 2c.6 3.6 5.5 5.6 5.5 11a6 6 0 0 1-12 0c0-2.6 1.3-4.4 2.6-5.6.1 1.9.9 3.1 2 3.4-.4-3.4.3-6.4 1.9-8.8"/></svg>',
+bolt:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M13.5 2 4 14h7l-1.5 8L19 10h-7z"/></svg>',
+target:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/></svg>',
+book:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H11v16H5.5A1.5 1.5 0 0 0 4 20.5zM13 3h5.5A1.5 1.5 0 0 1 20 4.5v16a1.5 1.5 0 0 0-1.5-1.5H13z"/></svg>',
+redo:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 4a8 8 0 0 1 7.7 5.9l2.3-.9-1.2 5.3-4.3-3.2 1.4-.6A6 6 0 0 0 6.3 10H4.2A8 8 0 0 1 12 4m-7.7 9.7 4.3 3.2-1.4.6A6 6 0 0 0 17.7 14h2.1A8 8 0 0 1 4.3 15l-2.3.9z"/></svg>',
+dice:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2m2.5 3a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3m9 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3M12 10.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3M7.5 15a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3m9 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3"/></svg>',
+clock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>'
+};
+
+/* ---------- mascot: a flask ---------- */
+let mid=0;
+function mascot(mood='happy',cls='masc'){
+  const id='fl'+(++mid);
+  const mouth=mood==='sad'?'<path d="M50 112q10-8 20 0" fill="none" stroke="#1d2433" stroke-width="4" stroke-linecap="round"/>'
+    :mood==='wow'?'<ellipse cx="60" cy="112" rx="7" ry="8" fill="#1d2433"/><ellipse cx="60" cy="115" rx="4" ry="3" fill="#ff7b8a"/>'
+    :'<path d="M47 106q13 15 26 0z" fill="#1d2433"/><path d="M53 112q7 4 14 0" fill="#ff7b8a"/>';
+  return `<svg class="${cls}" viewBox="0 0 120 140" aria-hidden="true"><defs><clipPath id="${id}"><path d="M48 44v16L20 112q-6 18 12 18h56q18 0 12-18L72 60V44z"/></clipPath></defs>
+  <circle cx="72" cy="14" r="5" fill="#9fd2ff"/><circle cx="58" cy="6" r="3.5" fill="#9fd2ff"/><circle cx="84" cy="4" r="2.5" fill="#9fd2ff"/>
+  <ellipse cx="60" cy="134" rx="40" ry="5" fill="#00000022"/>
+  <path d="M48 44v16L20 112q-6 18 12 18h56q18 0 12-18L72 60V44z" fill="var(--glass)"/>
+  <g clip-path="url(#${id})"><path d="M0 84q15-8 30 0t30 0 30 0 30 0V140H0z" fill="var(--acc)"/><path d="M0 92q15-8 30 0t30 0 30 0 30 0V140H0z" fill="#00000014"/><circle cx="40" cy="118" r="4" fill="#ffffff70"/><circle cx="80" cy="104" r="3" fill="#ffffff70"/></g>
+  <path d="M48 44v16L20 112q-6 18 12 18h56q18 0 12-18L72 60V44" fill="none" stroke="#1d2433" stroke-width="4.5" stroke-linejoin="round"/>
+  <rect x="42" y="34" width="36" height="12" rx="6" fill="var(--glass)" stroke="#1d2433" stroke-width="4.5"/>
+  <path d="M30 104q2-14 10-26" stroke="#fff" stroke-width="5" stroke-linecap="round" fill="none" opacity=".8"/>
+  <circle cx="46" cy="96" r="9" fill="#fff" stroke="#1d2433" stroke-width="3"/><circle cx="74" cy="96" r="9" fill="#fff" stroke="#1d2433" stroke-width="3"/>
+  <circle cx="48" cy="97" r="4.5" fill="#1d2433"/><circle cx="76" cy="97" r="4.5" fill="#1d2433"/><circle cx="49.5" cy="95" r="1.6" fill="#fff"/><circle cx="77.5" cy="95" r="1.6" fill="#fff"/>
+  <ellipse cx="36" cy="110" rx="5" ry="3" fill="#ff7b8a" opacity=".7"/><ellipse cx="84" cy="110" rx="5" ry="3" fill="#ff7b8a" opacity=".7"/>${mouth}</svg>`;
+}
+
+/* ---------- state ---------- */
+const KEY='chemsession.v1';
+const DEF={xp:0,streak:0,best:0,last:'',days:{},goal:30,sound:true,done:{},ctrl:{},wrong:{},st:{ans:0,ok:0,les:0},tk:{}};
+const fresh=()=>JSON.parse(JSON.stringify(DEF));
+const merge=r=>{const s=fresh();if(r&&typeof r==='object'){Object.assign(s,r);s.st=Object.assign(fresh().st,r.st||{})}return s};
+let S=fresh();
+try{S=merge(JSON.parse(localStorage.getItem(KEY)))}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+const streakNow=()=>S.last===ds()||S.last===ds(-1)?S.streak:0;
+
+/* ---------- sound ---------- */
+let AC=null;
+function snd(kind){
+  if(!S.sound)return;
+  try{
+    AC=AC||new (window.AudioContext||window.webkitAudioContext)();
+    const seq={ok:[[660,0,.09],[880,.09,.14]],bad:[[220,0,.16],[180,.12,.2]],win:[[523,0,.12],[659,.12,.12],[784,.24,.12],[1047,.36,.3]],tap:[[520,0,.04]]}[kind];
+    const t=AC.currentTime;
+    seq.forEach(([f,st,d])=>{const o=AC.createOscillator(),g=AC.createGain();o.type=kind==='bad'?'square':'triangle';o.frequency.value=f;g.gain.setValueAtTime(.0001,t+st);g.gain.exponentialRampToValueAtTime(kind==='bad'?.06:.16,t+st+.015);g.gain.exponentialRampToValueAtTime(.0001,t+st+d);o.connect(g).connect(AC.destination);o.start(t+st);o.stop(t+st+d+.02)});
+  }catch(e){}
+}
+
+/* ---------- confetti ---------- */
+function confetti(){
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  const cv=$('#fx'),cx=cv.getContext('2d'),dpr=devicePixelRatio||1;
+  cv.width=innerWidth*dpr;cv.height=innerHeight*dpr;cx.scale(dpr,dpr);
+  const P=Array.from({length:140},()=>({x:innerWidth/2+(Math.random()-.5)*120,y:innerHeight*.35,vx:(Math.random()-.5)*14,vy:-Math.random()*14-4,r:Math.random()*6+4,c:COL[Math.random()*COL.length|0],a:Math.random()*6,va:(Math.random()-.5)*.4}));
+  let f=0;
+  (function step(){cx.clearRect(0,0,innerWidth,innerHeight);P.forEach(p=>{p.vy+=.35;p.vx*=.99;p.x+=p.vx;p.y+=p.vy;p.a+=p.va;cx.save();cx.translate(p.x,p.y);cx.rotate(p.a);cx.fillStyle=p.c;cx.globalAlpha=Math.max(0,1-f/150);cx.fillRect(-p.r/2,-p.r/4,p.r,p.r/2);cx.restore()});if(++f<150)requestAnimationFrame(step);else cx.clearRect(0,0,innerWidth,innerHeight)})();
+}
+
+/* ---------- structure ---------- */
+const NODES=4; // 3 уроков + контрольная
+const isDone=(u,k)=>(S.done[U[u].id]||[]).includes(k);
+function nextNode(){for(let u=0;u<U.length;u++)for(let k=0;k<NODES;k++)if(!isDone(u,k))return{u,k};return null}
+function lessonQs(u,k){
+  const qs=U[u].q,c=Math.ceil(qs.length/3);
+  if(k===3)return pick(qs,10);
+  const chunk=qs.slice(k*c,(k+1)*c),rev=k?pick(qs.slice(0,k*c),2):[];
+  return shuffle(chunk.concat(rev));
+}
+const nodeName=k=>k<3?'Урок '+(k+1):'Контрольная';
+
+/* ---------- views ---------- */
+let tab='learn';
+const TABS=['learn','tickets','mistakes','profile'];
+function header(){
+  $('#logo').innerHTML=mascot('happy','')+'ХимСессия';
+  const st=streakNow();
+  $('#cStreak').className='chip fire'+(st?'':' off');
+  $('#cStreak').innerHTML=I.fire+st;
+  $('#cXp').innerHTML=I.bolt+S.xp;
+}
+function render(){
+  header();
+  document.querySelectorAll('#tabs button').forEach(b=>{if(b.dataset.tab===tab)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
+  $('#view').innerHTML=({learn:vLearn,tickets:vTickets,mistakes:vMist,profile:vProf}[tab])();
+}
+
+function vLearn(){
+  const nx=nextNode(),g=S.days[ds()]||0;
+  const hr=new Date().getHours(),hi=hr<5?'Доброй ночи':hr<12?'Доброе утро':hr<18?'Добрый день':'Добрый вечер';
+  let h=`<section class="hero"><div class="wrap">${mascot(g>=S.goal?'wow':'happy')}<div>
+    <p class="hk">${hi}! ${streakNow()?'Серия: '+streakNow()+' '+plural(streakNow(),'день','дня','дней')+' подряд':'Начни серию сегодня'}</p>
+    <h1>Подготовка к экзамену по химии</h1>
+    <div class="gbar"><i style="width:${Math.min(100,g/S.goal*100)}%"></i></div>
+    <p class="gl">${g} / ${S.goal} XP — дневная цель${g>=S.goal?' выполнена':''}</p>
+    ${nx?`<button class="btn w" data-go="${nx.u}:${nx.k}">Продолжить: ${esc(U[nx.u].n)} · ${nodeName(nx.k)}</button>`:'<button class="btn w" data-mode="mix">Все разделы пройдены — случайная тренировка</button>'}
+  </div></div></section><div class="wrap">`;
+  const offs=[0,48,70,48];
+  let sec=-1;
+  U.forEach((u,ui)=>{
+    if(u.s!==sec){sec=u.s;h+=`<h2 class="sec">${sec?'Биоорганическая химия':'Общая химия'}</h2>`}
+    const dn=(S.done[u.id]||[]).length;
+    h+=`<section class="unit" style="--c:${u.c}"><div class="ub"><div><p>Раздел ${ui+1}</p><h2>${esc(u.n)}</h2><p>${esc(u.d)}</p></div><div class="uc"><b>${dn}/${NODES}</b>${S.ctrl[u.id]!=null?S.ctrl[u.id]+' %':''}</div></div><div class="path">`;
+    for(let k=0;k<NODES;k++){
+      const d=isDone(ui,k),cur=nx&&nx.u===ui&&nx.k===k,sgn=ui%2?-1:1;
+      h+=`<button class="node${d?' done':''}${cur?' cur':''}${k===3?' ctl':''}" style="--x:${offs[k]*sgn}px" data-go="${ui}:${k}" aria-label="${esc(u.n)}: ${nodeName(k)}${d?', пройдено':''}">${d&&k<3?I.check:k===3?I.trophy:I.star}${cur?'<span class="tip">Начать</span>':''}</button>`;
+    }
+    h+=`${ui%3===1?`<div class="side" style="${ui%2?'left':'right'}:4%">${mascot(dn===NODES?'wow':'happy','')}</div>`:''}</div></section>`;
+  });
+  return h+'</div>';
+}
+
+function vTickets(){
+  let h=`<div class="wrap"><div class="ph"><h1>Экзаменационные билеты</h1><p>Каждый билет — 12 заданий по двум вопросам из списка к сессии.</p>
+  <input class="srch" id="tq" type="search" inputmode="numeric" placeholder="Номер билета или тема" aria-label="Поиск билета"></div><div class="grid" id="tg">`;
+  h+=T.map((t,i)=>{const b=S.tk[i+1];return `<button class="card tk" data-ticket="${i}" data-s="${esc((i+1)+' '+t[1]+' '+t[2]).toLowerCase()}"><h3>Билет ${i+1}${b!=null?`<span class="badge ${b>=80?'hi':'mid'}">${b} %</span>`:''}</h3><ul>${[t[1],t[2]].map((x,j)=>`<li style="--d:${U[t[0][j]].c}">${esc(x)}</li>`).join('')}</ul></button>`}).join('');
+  return h+'</div></div>';
+}
+
+function vMist(){
+  const ids=Object.keys(S.wrong).filter(id=>BYID[id]);
+  const by={};ids.forEach(id=>{const u=BYID[id].u;by[u]=(by[u]||0)+1});
+  let h=`<div class="wrap"><div class="ph"><h1>Работа над ошибками</h1><p>Здесь собираются задания, в которых ты ошибся. Правильный ответ с первой попытки убирает задание из списка.</p></div>
+  <div class="big2">
+    <div class="card feat"><div class="fi" style="background:var(--bad)">${I.redo}</div><div><h3>Мои ошибки</h3><p>${ids.length?ids.length+' '+plural(ids.length,'задание','задания','заданий')+' ждут повторения':'Пока ошибок нет'}</p><button class="btn r" data-mode="rev" ${ids.length?'':'disabled'}>Повторить</button></div></div>
+    <div class="card feat"><div class="fi" style="background:var(--brand)">${I.dice}</div><div><h3>Случайная тренировка</h3><p>15 заданий из всех ${U.length} разделов</p><button class="btn" data-mode="mix">Начать</button></div></div>
+  </div>`;
+  if(ids.length){
+    const mx=Math.max(...Object.values(by));
+    h+=`<h2 class="h">Ошибки по разделам</h2><div class="rows">`+Object.keys(by).sort((a,b)=>by[b]-by[a]).map(u=>`<div class="row" style="--c:${U[u].c}"><b>${esc(U[u].n)}</b><span>${by[u]}</span><div class="bar"><i style="width:${by[u]/mx*100}%"></i></div></div>`).join('')+'</div>';
+  }else h+=`<div class="empty">${mascot('wow')}Отличная работа — повторять пока нечего.</div>`;
+  return h+'</div>';
+}
+
+function vProf(){
+  const acc=S.st.ans?Math.round(S.st.ok/S.st.ans*100):0;
+  const mastered=U.filter((u,i)=>[0,1,2,3].every(k=>isDone(i,k))).length;
+  const wk=[...Array(7)].map((_,i)=>{const d=ds(i-6),dt=new Date();dt.setDate(dt.getDate()+i-6);return{d,x:S.days[d]||0,l:['вс','пн','вт','ср','чт','пт','сб'][dt.getDay()],t:i===6}});
+  const mx=Math.max(S.goal,...wk.map(w=>w.x));
+  let h=`<div class="wrap"><div class="ph"><h1>Профиль</h1><p>Прогресс хранится в этом браузере.</p></div>
+  <div class="stats">
+    <div class="card stat" style="color:var(--acc)">${I.fire}<div><b>${streakNow()}</b><small>серия дней</small></div></div>
+    <div class="card stat" style="color:var(--gold-d)">${I.bolt}<div><b>${S.xp}</b><small>всего XP</small></div></div>
+    <div class="card stat" style="color:var(--ok)">${I.target}<div><b>${acc} %</b><small>точность</small></div></div>
+    <div class="card stat" style="color:var(--brand)">${I.book}<div><b>${S.st.les}</b><small>${plural(S.st.les,'урок','урока','уроков')} пройдено</small></div></div>
+    <div class="card stat" style="color:var(--acc-d)">${I.trophy}<div><b>${mastered}/${U.length}</b><small>разделов освоено</small></div></div>
+    <div class="card stat" style="color:var(--bad)">${I.fire}<div><b>${S.best}</b><small>лучшая серия</small></div></div>
+  </div>
+  <h2 class="h">Неделя</h2><div class="card"><div class="week">${wk.map(w=>`<div class="${w.t?'t':''}"><em>${w.x}</em><i style="height:${w.x/mx*100}%"></i>${w.l}</div>`).join('')}</div></div>
+  <h2 class="h">Дневная цель</h2><div class="seg">${[10,20,30,50,80].map(g=>`<button data-goal="${g}" aria-pressed="${S.goal===g}">${g} XP</button>`).join('')}</div>
+  <h2 class="h">Разделы</h2><div class="rows">${U.map((u,i)=>{const n=(S.done[u.id]||[]).length;return `<div class="row" style="--c:${u.c}"><b>${i+1}. ${esc(u.n)}</b><span>${S.ctrl[u.id]!=null?'контрольная '+S.ctrl[u.id]+' % · ':''}${n}/${NODES}</span><div class="bar"><i style="width:${n/NODES*100}%"></i></div></div>`}).join('')}</div>
+  <h2 class="h">Настройки</h2><div class="seg"><button data-snd aria-pressed="${S.sound}">Звук: ${S.sound?'вкл':'выкл'}</button><button data-reset>Сбросить прогресс</button></div>
+  <p style="color:var(--mut);font-weight:700;font-size:14px;margin:24px 0">${ALL.length} заданий · ${U.length} разделов · ${T.length} билетов</p></div>`;
+  return h;
+}
+
+/* ---------- dialog ---------- */
+function sheet(html){$('#sheet').innerHTML=html;$('#dlg').hidden=false;const b=$('#sheet .btn');b&&b.focus()}
+const closeSheet=()=>{$('#dlg').hidden=true};
+function openNode(u,k){
+  const U0=U[u],n=lessonQs(u,k).length;
+  sheet(`<div class="sh"><div class="dot" style="background:${U0.c}">${k===3?I.trophy:I.star}</div><div><h3>${nodeName(k)}</h3><p style="margin:0">Раздел ${u+1}: ${esc(U0.n)}</p></div></div>
+  <p>${k===3?'10 случайных заданий по всему разделу. Результат сохранится.':n+' '+plural(n,'задание','задания','заданий')+'. Ошибки повторятся в конце урока.'}${isDone(u,k)?' Уже пройдено — можно повторить.':''}</p>
+  <div class="acts"><button class="btn full" style="--b:${U0.c};--bd:color-mix(in srgb,${U0.c} 65%,#000)" data-start="${u}:${k}">${isDone(u,k)?'Повторить':'Начать'} · +${k===3?15:10} XP</button><button class="btn ghost full" data-close>Отмена</button></div>`);
+}
+
+/* ---------- lesson engine ---------- */
+let L=null;
+function startSession(kind,qs,meta){
+  closeSheet();
+  L={kind,meta,queue:qs.map(q=>({q,tries:0})),total:qs.length,solved:0,first:0,miss:0,combo:0,max:0,t0:Date.now(),done:false};
+  $('#ls').hidden=false;document.body.style.overflow='hidden';
+  next();
+}
+function setBar(){$('#pf').style.width=(L.solved/L.total*100)+'%';$('#combo').innerHTML=L.combo>=3?I.fire+L.combo:''}
+function foot(state,fbHtml,acts){
+  $('#lf').className='lfoot'+(state?' '+state:'');
+  $('#fb').innerHTML=fbHtml||'';
+  $('#la').innerHTML=acts;
+}
+function next(){
+  setBar();
+  if(!L.queue.length)return finish();
+  const it=L.cur=L.queue.shift(),q=it.q,u=U[q.u];
+  L.sel=null;L.locked=false;L.ord=[];L.mErr=0;L.mDone=0;L.mL=null;
+  const kinds={mc:'Выбери правильный ответ',tf:'Верно или неверно?',mt:'Найди пары',od:'Расставь по порядку'};
+  let body='';
+  if(q.t==='mc'){
+    it.opts=shuffle(q.o.map((t,i)=>({t,c:i===0})));
+    const two=it.opts.every(o=>o.t.length<=22);
+    body=`<div class="say">${mascot('happy')}<div class="bub">${fmt(q.q)}</div></div><div class="opts${two?' two':''}">${it.opts.map((o,i)=>`<button class="opt" data-o="${i}"><span class="k">${i+1}</span><span>${fmt(o.t)}</span></button>`).join('')}</div>`;
+  }else if(q.t==='tf'){
+    body=`<div class="tfc">${fmt(q.q)}</div><div class="opts two"><button class="opt" data-o="1"><span class="k">1</span>Верно</button><button class="opt" data-o="0"><span class="k">2</span>Неверно</button></div>`;
+  }else if(q.t==='mt'){
+    it.l=shuffle(q.p.map((p,i)=>i));it.r=shuffle(q.p.map((p,i)=>i));
+    body=`<div class="say">${mascot('happy')}<div class="bub">${fmt(q.q)}</div></div><div class="mt"><div>${it.l.map(i=>`<button class="opt" data-ml="${i}">${fmt(q.p[i][0])}</button>`).join('')}</div><div>${it.r.map(i=>`<button class="opt" data-mr="${i}">${fmt(q.p[i][1])}</button>`).join('')}</div></div>`;
+  }else{
+    it.b=shuffle(q.o.map((x,i)=>i));
+    body=`<div class="say">${mascot('happy')}<div class="bub">${fmt(q.q)}</div></div><div class="oa" id="oa"></div><div class="ob" id="ob">${it.b.map(i=>`<button class="opt" data-b="${i}"><span class="k">·</span><span>${fmt(q.o[i])}</span></button>`).join('')}</div>`;
+  }
+  $('#lb').innerHTML=`<div class="qw" style="--c:${u.c}"><div class="qk">${esc(u.n)}${it.tries?' · повтор':''}</div><h2 class="qt">${kinds[q.t]}</h2>${body}</div>`;
+  $('#lb').scrollTop=0;
+  foot('','',`<button class="btn ghost" id="bskip">Не знаю</button>${q.t==='mt'?'':'<button class="btn g" id="bchk" disabled>Проверить</button>'}`);
+}
+function enableCheck(on){const b=$('#bchk');if(b)b.disabled=!on}
+function rightAnswer(q){return q.t==='mc'?q.o[0]:q.t==='tf'?(q.a?'Верно':'Неверно'):q.t==='od'?q.o.join(' → '):q.p.map(p=>p[0]+' — '+p[1]).join('; ')}
+function check(skip){
+  if(!L||L.locked)return;
+  const it=L.cur,q=it.q;let ok=false;
+  if(!skip){
+    if(q.t==='mc')ok=it.opts[L.sel].c;
+    else if(q.t==='tf')ok=(L.sel===1)===q.a;
+    else if(q.t==='od')ok=L.ord.length===q.o.length&&L.ord.every((v,i)=>v===i);
+    else ok=L.mErr===0;
+  }
+  L.locked=true;
+  document.querySelectorAll('#lb .opt').forEach(b=>b.disabled=true);
+  if(q.t==='mc'){document.querySelectorAll('#lb [data-o]').forEach(b=>{const o=it.opts[+b.dataset.o];if(o.c)b.classList.add('ok');else if(+b.dataset.o===L.sel)b.classList.add('bad')})}
+  if(q.t==='tf'){document.querySelectorAll('#lb [data-o]').forEach(b=>{const v=b.dataset.o==='1';if(v===q.a)b.classList.add('ok');else if(+b.dataset.o===L.sel)b.classList.add('bad')})}
+  if(q.t==='od'){document.querySelectorAll('#oa .opt').forEach((b,i)=>b.classList.add(+b.dataset.b===i?'ok':'bad'))}
+  if(it.tries===0){S.st.ans++;if(ok)S.st.ok++}
+  if(ok){
+    if(it.tries===0){L.first++;delete S.wrong[q.id]}
+    L.solved++;L.combo++;L.max=Math.max(L.max,L.combo);snd('ok');
+  }else{
+    L.combo=0;L.miss++;S.wrong[q.id]=(S.wrong[q.id]||0)+1;snd('bad');
+    if(q.t!=='mt'&&it.tries<2)L.queue.push({q,tries:it.tries+1});else L.solved++;
+  }
+  save();setBar();
+  const praise=['Отлично!','Верно!','Так держать!','Великолепно!','Точно в цель!','Превосходно!'];
+  const title=ok?(L.combo>=3?L.combo+' подряд!':praise[Math.random()*praise.length|0]):(skip?'Запомни ответ':'Неправильно');
+  const ra=ok?'':`<p class="ra">Правильный ответ: ${fmt(rightAnswer(q))}</p>`;
+  foot(ok?'ok':'bad',`<div class="fic">${ok?I.check:I.cross}</div><div><h4>${title}</h4>${ra}${q.e?`<p>${fmt(q.e)}</p>`:''}</div>`,`<button class="btn ${ok?'g':'r'}" id="bnext">Продолжить</button>`);
+  $('#bnext').focus({preventScroll:true});
+}
+function finish(){
+  L.done=true;
+  const acc=Math.round(L.first/L.total*100),t=ds(),before=S.days[t]||0;
+  const xp=10+(L.miss===0?5:0)+(L.kind==='ctrl'||L.kind==='ticket'?5:0);
+  S.xp+=xp;S.days[t]=before+xp;S.st.les++;
+  if(S.last!==t){S.streak=S.last===ds(-1)?S.streak+1:1;S.last=t;S.best=Math.max(S.best,S.streak)}
+  const m=L.meta||{};
+  if(L.kind==='les'||L.kind==='ctrl'){const id=U[m.u].id,d=S.done[id]||[];if(!d.includes(m.k))d.push(m.k);S.done[id]=d}
+  if(L.kind==='ctrl'){const id=U[m.u].id;S.ctrl[id]=Math.max(S.ctrl[id]||0,acc)}
+  if(L.kind==='ticket')S.tk[m.n]=Math.max(S.tk[m.n]||0,acc);
+  save();
+  const sec=Math.round((Date.now()-L.t0)/1000),tm=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
+  const goalHit=before<S.goal&&S.days[t]>=S.goal;
+  const ttl={les:'Урок пройден!',ctrl:'Контрольная сдана!',ticket:'Билет '+m.n+' разобран!',rev:'Ошибки разобраны!',mix:'Тренировка окончена!'}[L.kind];
+  $('#pf').style.width='100%';$('#combo').innerHTML='';
+  $('#lb').innerHTML=`<div class="res">${mascot(acc>=60?'wow':'happy')}<h1>${ttl}</h1>
+   <p style="margin:0;font-weight:700;color:var(--mut)">${L.miss===0?'Без единой ошибки — бонус +5 XP.':acc>=80?'Хороший результат!':'Ошибки сохранены во вкладке «Ошибки».'}${L.max>=3?' Лучшая серия ответов: '+L.max+'.':''}</p>
+   <div class="rs"><div style="--c:var(--gold)"><small>Всего XP</small><b>+${xp}</b></div><div style="--c:var(--ok)"><small>Точность</small><b>${acc} %</b></div><div style="--c:var(--brand)"><small>Время</small><b>${tm}</b></div></div>
+   ${goalHit?`<p class="gdone">Дневная цель ${S.goal} XP выполнена! Серия: ${S.streak} ${plural(S.streak,'день','дня','дней')}.</p>`:''}</div>`;
+  foot('','',`<button class="btn" id="bend">Продолжить</button>`);
+  snd('win');confetti();
+  $('#bend').focus({preventScroll:true});
+}
+function closeLesson(){L=null;$('#ls').hidden=true;document.body.style.overflow='';render()}
+function askExit(){
+  if(!L||L.done)return closeLesson();
+  sheet(`<div class="sh">${mascot('sad','').replace('<svg','<svg style="width:70px;flex:none"')}<div><h3>Уже уходишь?</h3></div></div><p>Прогресс этого урока не сохранится, но найденные ошибки останутся в списке.</p><div class="acts"><button class="btn full" data-close>Продолжить урок</button><button class="btn ghost full" data-quit style="color:var(--bad)">Выйти</button></div>`);
+}
+
+/* ---------- interactions ---------- */
+function startTicket(i){
+  const t=T[i],per=Math.ceil(12/t[0].length);
+  const qs=shuffle(t[0].flatMap(u=>pick(U[u].q,per))).slice(0,12);
+  startSession('ticket',qs,{n:i+1});
+}
+document.addEventListener('click',e=>{
+  const el=e.target.closest('button,[data-close]');
+  if(e.target.id==='dlg'){closeSheet();return}
+  if(!el)return;
+  const d=el.dataset;
+  if(d.tab){tab=d.tab;history.replaceState(null,'','#'+tab);render();scrollTo(0,0);return}
+  if(d.go){const[u,k]=d.go.split(':').map(Number);openNode(u,k);return}
+  if(d.start){const[u,k]=d.start.split(':').map(Number);startSession(k===3?'ctrl':'les',lessonQs(u,k),{u,k});return}
+  if(d.ticket!=null){startTicket(+d.ticket);return}
+  if(d.mode==='rev'){const ids=Object.keys(S.wrong).filter(id=>BYID[id]).sort((a,b)=>S.wrong[b]-S.wrong[a]).slice(0,12);if(ids.length)startSession('rev',shuffle(ids.map(id=>BYID[id])),{});return}
+  if(d.mode==='mix'){startSession('mix',pick(ALL,15),{});return}
+  if(d.close!=null){closeSheet();return}
+  if(d.quit!=null){closeSheet();closeLesson();return}
+  if(d.goal){S.goal=+d.goal;save();render();return}
+  if(d.snd!=null){S.sound=!S.sound;save();render();return}
+  if(d.reset!=null){sheet(`<h3>Сбросить прогресс?</h3><p>XP, серия, пройденные уроки, результаты билетов и список ошибок будут удалены.</p><div class="acts"><button class="btn r full" data-doreset>Сбросить</button><button class="btn ghost full" data-close>Отмена</button></div>`);return}
+  if(d.doreset!=null){S=fresh();save();closeSheet();render();return}
+  if(el.id==='lx'){askExit();return}
+  if(el.id==='bnext'){next();return}
+  if(el.id==='bend'){closeLesson();return}
+  if(el.id==='bskip'){check(true);return}
+  if(el.id==='bchk'){check(false);return}
+  if(!L||L.locked)return;
+  const it=L.cur;
+  if(d.o!=null){L.sel=+d.o;document.querySelectorAll('#lb [data-o]').forEach(b=>b.classList.toggle('sel',b===el));enableCheck(true);snd('tap');return}
+  if(d.b!=null){
+    const inA=el.parentElement.id==='oa';
+    if(inA){L.ord.splice(L.ord.indexOf(+d.b),1);$('#ob').appendChild(el)}else{L.ord.push(+d.b);$('#oa').appendChild(el)}
+    document.querySelectorAll('#oa .opt .k').forEach((k,i)=>k.textContent=i+1);
+    document.querySelectorAll('#ob .opt .k').forEach(k=>k.textContent='·');
+    enableCheck(L.ord.length===it.q.o.length);snd('tap');return;
+  }
+  if(d.ml!=null||d.mr!=null){
+    if(el.classList.contains('gone'))return;
+    const side=d.ml!=null?'l':'r',v=+(d.ml??d.mr);
+    const sel=document.querySelector(`#lb .mt .sel[data-m${side==='l'?'r':'l'}]`);
+    document.querySelectorAll(`#lb [data-m${side}]`).forEach(b=>b.classList.toggle('sel',b===el&&!b.classList.contains('sel')));
+    if(!el.classList.contains('sel'))return;
+    if(!sel){snd('tap');return}
+    const ov=+(sel.dataset.ml??sel.dataset.mr);
+    if(ov===v){
+      [el,sel].forEach(b=>{b.classList.remove('sel');b.classList.add('ok');setTimeout(()=>{b.classList.remove('ok');b.classList.add('gone');b.disabled=true},350)});
+      snd('tap');L.mDone++;
+      if(L.mDone===it.q.p.length)setTimeout(()=>check(false),420);
+    }else{
+      L.mErr++;snd('bad');
+      [el,sel].forEach(b=>{b.classList.remove('sel');b.classList.add('bad','shake');setTimeout(()=>b.classList.remove('bad','shake'),450)});
+    }
+  }
+});
+document.addEventListener('input',e=>{
+  if(e.target.id!=='tq')return;
+  const v=e.target.value.trim().toLowerCase();
+  document.querySelectorAll('#tg .tk').forEach(c=>{c.hidden=v&&!(/^\d+$/.test(v)?String(+c.dataset.ticket+1)===v:c.dataset.s.includes(v))});
+});
+document.addEventListener('keydown',e=>{
+  if(!$('#dlg').hidden){if(e.key==='Escape')closeSheet();return}
+  if(!L)return;
+  if(e.key==='Escape'){askExit();return}
+  if(e.key==='Enter'){
+    const b=$('#bnext')||$('#bend')||$('#bchk');
+    if(b&&!b.disabled&&document.activeElement!==b){e.preventDefault();b.click()}
+    return;
+  }
+  if(/^[1-9]$/.test(e.key)&&!L.locked){const b=document.querySelector(`#lb [data-o]:nth-child(${e.key})`);if(b)b.click()}
+});
+addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(TABS.includes(h)){tab=h;render()}});
+
+/* ---------- boot ---------- */
+function start(data){
+  if(data&&data.st&&(!S.st.ans)&&data.st.ans)S=merge(data);
+  const h=location.hash.slice(1);if(TABS.includes(h))tab=h;
+  render();
+}
+window.claude?.hot?.snapshot?.(()=>S);
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
