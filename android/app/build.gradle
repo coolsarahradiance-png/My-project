@@ -1,0 +1,24 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'ru.chemsession'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'ru.chemsession'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+// Кладём игру из chem-game/index.html в assets перед сборкой
+def copyGame = tasks.register('copyGame', Copy) {
+    from rootProject.file('../chem-game/index.html')
+    into layout.projectDirectory.dir('src/main/assets')
+}
+tasks.named('preBuild') { dependsOn copyGame }
