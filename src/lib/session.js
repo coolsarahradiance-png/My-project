@@ -2,7 +2,7 @@
 import { shuffle, sample, rng, DAY, uid } from './util.js';
 import { stage, isDue, isWeak, retrievability, review, finalGrade, newCard } from './srs.js';
 import { EX_META, makeExercise, makeIntro, makeMatch, matchGroups } from './exercises.js';
-import { checkAnswer, checkEnumeration } from './check.js';
+import { checkAnswer, checkEnumeration, checkBricks } from './check.js';
 import { answerXp, today } from './game.js';
 
 export const MODES = {
@@ -228,18 +228,24 @@ export function grade(ex, answer) {
       setAll(res);
       break;
     }
+    case 'bricks':
+      res = checkBricks((answer || []).map((k) => ex.bank[k]), ex.answer);
+      setAll(res);
+      break;
     case 'enum':
       res = checkEnumeration(answer || '', ex.items);
       setAll(res);
       break;
     case 'complex': {
       const out = ex.fields.map((fl, i) => {
-        const r = checkAnswer(answer?.[i] || '', fl.answer, { strictLatin: fl.strictLatin });
+        const v = answer?.[i];
+        const r = fl.bank ? checkBricks((Array.isArray(v) ? v : []).map((k) => fl.bank[k]), fl.answer) : checkAnswer(typeof v === 'string' ? v : '', fl.answer, { strictLatin: fl.strictLatin });
         per[fl.factId] = r;
         return r;
       });
       const ok = out.filter((r) => r.correct).length;
-      res = { correct: ok === out.length, partial: ok >= out.length / 2 && ok < out.length, score: ok / out.length, fields: out };
+      const sum = out.reduce((a, r) => a + (r.correct ? 1 : r.partial ? 0.5 : 0), 0);
+      res = { correct: ok === out.length, partial: ok < out.length && sum >= out.length / 2, score: sum / out.length, fields: out };
       break;
     }
     default:
@@ -247,6 +253,11 @@ export function grade(ex, answer) {
       setAll(res);
   }
   return { ...res, per };
+}
+
+// Точность сессии: неполный ответ считается за половину.
+export function sessionAcc(session) {
+  return session.answers ? (session.correct + 0.5 * (session.partial || 0)) / session.answers : 0;
 }
 
 // Нужна ли самооценка после ответа.
@@ -317,6 +328,7 @@ export function applyResult(session, ex, result, { self = 3, hint = false, state
   session.xp += xp;
   session.answers++;
   if (result.correct) session.correct++;
+  else if (result.partial) session.partial = (session.partial || 0) + 1;
   else session.mistakes++;
   session.newMastered += newlyMastered;
   session.results.push({ key: ex.key, type: ex.type, factIds: ex.factIds, correct: !!result.correct, partial: !!result.partial, grades, xp });

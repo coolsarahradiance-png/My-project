@@ -2,7 +2,7 @@
 // Ответы всегда берутся из исходного факта дословно; шаблонна только формулировка вопроса.
 import { norm, shuffle, sample, uniqBy, words } from './util.js';
 import { isLatin, expandLatin } from './extract/latin.js';
-import { isLongAnswer } from './check.js';
+import { isLongAnswer, answerTokens, canon } from './check.js';
 
 export const EX_META = {
   intro: { label: 'Знакомство', xp: 0, strength: 0 },
@@ -16,7 +16,64 @@ export const EX_META = {
   enum: { label: 'Перечисление', xp: 12, strength: 1, free: true },
   complex: { label: 'Комплексный вопрос', xp: 20, strength: 1.1, free: true, complex: true },
   ident: { label: 'Идентификация', xp: 10, strength: 1 },
+  bricks: { label: 'Сборка ответа', xp: 9, strength: 0.85 },
 };
+
+// Ответы длиннее bricksOver слов собираются из «кирпичиков» (слов ответа + отвлекающих слов).
+// 0 — выключено. Значение задаётся в настройках профиля.
+export const exConfig = { bricksOver: 4, bricksMax: 40 };
+
+export function bricksFor(answer) {
+  if (!exConfig.bricksOver) return false;
+  const n = answerTokens(answer).length;
+  return n > exConfig.bricksOver && n <= exConfig.bricksMax;
+}
+
+// Отвлекающие слова — из ответов на похожие вопросы (тот же столбец таблицы, та же тема, глава).
+function distractorWords(f, idx, answer, n, rand) {
+  const own = new Set(answerTokens(answer).map(canon));
+  const d = f.data || {};
+  const pools = [];
+  if (f.kind === 'attr') pools.push((idx.byTableAttr.get(d.table + '|' + norm(d.attribute)) || []), (idx.byAttr.get(norm(d.attribute)) || []));
+  pools.push(idx.byTopic.get(f.topic) || [], idx.byChapter.get(f.chapter) || []);
+  const out = [];
+  const seen = new Set(own);
+  for (const pool of pools) {
+    const cand = [];
+    for (const x of pool) {
+      if (x.id === f.id || x.status === 'excluded') continue;
+      for (const w of answerTokens(factAnswerText(x))) cand.push(w);
+    }
+    for (const w of shuffle(cand, rand)) {
+      const k = canon(w);
+      if (!k || seen.has(k) || k.length < 3) continue;
+      seen.add(k);
+      out.push(w);
+      if (out.length >= n) return out;
+    }
+  }
+  return out;
+}
+
+export function makeBank(f, idx, answer, rand = Math.random, exam = false) {
+  const tokens = answerTokens(answer);
+  const nd = Math.max(3, Math.min(exam ? 10 : 8, Math.round(tokens.length * (exam ? 0.7 : 0.5))));
+  const extra = distractorWords(f, idx, answer, nd, rand);
+  // Заглавная буква у первого слова подсказала бы начало ответа — у кирпичиков её нет
+  // (аббревиатуры вроде CIII, ThIII и латинские сокращения не трогаем).
+  const lower = (w) => (/^[А-ЯЁ][а-яё-]+$/.test(w) ? w[0].toLowerCase() + w.slice(1) : w);
+  const bank = shuffle([...tokens, ...extra].map(lower), rand);
+  return { tokens, bank };
+}
+
+function toBricks(ex, f, idx, rand, exam) {
+  const { bank } = makeBank(f, idx, ex.answer, rand, exam);
+  return {
+    type: 'bricks', factIds: ex.factIds, prompt: ex.prompt, main: ex.main, label: ex.label,
+    before: ex.type === 'cloze' ? ex.before : undefined, after: ex.type === 'cloze' ? ex.after : undefined,
+    answer: ex.answer, bank,
+  };
+}
 
 const GENERIC_TERM = /^(вывод|пример|итог|клиническое значение|содержимое|стенки?|границы?|спереди|сзади|сверху|снизу|медиально|латерально|функция|функции|дно|вход|выход|важно|запомни|почему.*|как.*|что.*)$/i;
 
@@ -319,15 +376,15 @@ export function makeExercise(f, idx, { stage = 'new', mode = 'learn', rand = Mat
       if (exam) ex = pick(() => (coin(0.3) ? make.complex(f, idx) : null), () => ({ ...make.attrType(f), hint: null }));
       else if (fast) ex = pick(() => make.attrMcq(f, idx, r), () => make.attrReverse(f, idx, r), () => make.attrFlash(f));
       else if (recog) ex = pick(() => make.attrMcq(f, idx, r), () => make.attrReverse(f, idx, r), () => make.attrFlash(f));
-      else if (stage === 'learning') ex = pick(() => (coin(0.35) ? make.attrReverse(f, idx, r) : null), () => (isLongAnswer(d.value) ? make.attrFlash(f) : make.attrType(f)));
-      else ex = pick(() => (coin(0.3) ? make.complex(f, idx) : null), () => (coin(0.5) || !isLongAnswer(d.value) ? make.attrType(f) : make.attrFlash(f)));
+      else if (stage === 'learning') ex = pick(() => (coin(0.35) ? make.attrReverse(f, idx, r) : null), () => (isLongAnswer(d.value) && !bricksFor(d.value) ? make.attrFlash(f) : make.attrType(f)));
+      else ex = pick(() => (coin(0.3) ? make.complex(f, idx) : null), () => (coin(0.5) || !isLongAnswer(d.value) || bricksFor(d.value) ? make.attrType(f) : make.attrFlash(f)));
       break;
     case 'def':
       if (exam) ex = pick(() => make.defTypeTerm(f), () => make.defTypeDef(f));
       else if (fast) ex = pick(() => make.defMcq(f, idx, r, coin()), () => make.defMcq(f, idx, r, false), () => make.defFlash(f));
       else if (recog) ex = pick(() => make.defMcq(f, idx, r, false), () => make.defMcq(f, idx, r, true), () => make.defFlash(f));
-      else if (stage === 'learning') ex = pick(() => (coin(0.5) ? make.defTypeTerm(f) : null), () => make.defFlash(f));
-      else ex = pick(() => (coin(0.4) ? make.defTypeTerm(f) : null), () => (d.def.length <= 400 ? make.defTypeDef(f) : make.defFlash(f)));
+      else if (stage === 'learning') ex = pick(() => (coin(0.5) ? make.defTypeTerm(f) : null), () => (bricksFor(d.def) ? make.defTypeDef(f) : make.defFlash(f)));
+      else ex = pick(() => (coin(0.4) ? make.defTypeTerm(f) : null), () => (d.def.length <= 400 || bricksFor(d.def) ? make.defTypeDef(f) : make.defFlash(f)));
       break;
     case 'list':
       if (exam) ex = d.ordered ? make.listOrder(f) || make.listEnum(f) : make.listEnum(f);
@@ -346,6 +403,11 @@ export function makeExercise(f, idx, { stage = 'new', mode = 'learn', rand = Mat
       ex = null;
   }
   if (ex && exam) ex.hint = null;
+  // Длинный ответ — собирается из кирпичиков.
+  if (ex && (ex.type === 'type' || ex.type === 'cloze') && !ex.choice && !ex.options && bricksFor(ex.answer)) ex = toBricks(ex, f, idx, r, exam);
+  if (ex && ex.type === 'complex') {
+    ex.fields = ex.fields.map((fl) => (bricksFor(fl.answer) ? { ...fl, long: false, bank: makeBank(idx.byId.get(fl.factId) || f, idx, fl.answer, r, exam).bank } : fl));
+  }
   if (ex) ex.key = ex.type + ':' + ex.factIds.join(',') + ':' + Math.floor(r() * 1e6);
   return ex;
 }

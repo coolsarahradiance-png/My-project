@@ -187,7 +187,9 @@ hr { border: 0; border-top: 2px solid var(--line); margin: 16px 0; }
 .q-main { font-size: clamp(20px, 3vw, 24px); font-weight: 800; padding: 18px 20px; border: 2px solid var(--line); border-radius: 18px; background: var(--card); margin-bottom: 18px; overflow-wrap: anywhere; }
 .q-main .label { display: block; font-size: 13px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 4px; }
 .q-main.long { font-size: 17px; font-weight: 700; }
-.ctx { font-size: 13px; color: var(--muted); font-weight: 700; margin-bottom: 10px; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.ctx { font-size: 13px; color: var(--muted); font-weight: 700; margin-bottom: 10px; display: flex; gap: 6px; align-items: flex-start; }
+.ctx > svg { margin-top: 1px; }
+.ctx-t { flex: 1; min-width: 0; }
 .opts { display: grid; gap: 12px; }
 .opt { text-align: left; padding: 14px 16px; border-radius: 14px; border: 2px solid var(--line); background: var(--card); box-shadow: 0 4px 0 var(--line); cursor: pointer; font-weight: 700; font-size: 16px; display: flex; gap: 12px; align-items: flex-start; transition: transform 0.06s; overflow-wrap: anywhere; }
 .opt:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--line); }
@@ -321,3 +323,20 @@ hr { border: 0; border-top: 2px solid var(--line); margin: 16px 0; }
 .main-wrap { min-width: 0; }
 
 @media (min-width: 1181px) { .toasts { left: auto; right: 24px; transform: none; top: auto; bottom: 24px; width: 320px; } }
+
+/* ---------- Кирпичики ---------- */
+.bricks { margin-top: 14px; }
+.bricks-answer { min-height: 64px; padding: 10px 4px; border-bottom: 2px solid var(--line); border-top: 2px solid var(--line); display: flex; flex-wrap: wrap; gap: 8px; align-content: flex-start; margin-bottom: 18px; }
+.bricks-ph { color: var(--muted); font-size: 14px; align-self: center; padding: 0 6px; }
+.bricks-bank { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.brick { font: inherit; font-weight: 700; font-size: 16px; line-height: 1.2; padding: 9px 13px; border-radius: 12px; border: 2px solid var(--line); border-bottom-width: 4px; background: var(--card); color: var(--ink); cursor: pointer; transition: transform .08s, opacity .12s; touch-action: manipulation; }
+.brick:active:not(:disabled) { transform: translateY(2px); border-bottom-width: 2px; margin-bottom: 2px; }
+.brick.used { opacity: 0; pointer-events: none; }
+.bricks-bank .brick.used { opacity: 1; background: var(--line); color: transparent; border-color: var(--line); }
+.brick:disabled { cursor: default; }
+.brick.ok { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, var(--card)); color: var(--ink); }
+.brick.order { border-color: var(--xp); background: color-mix(in srgb, var(--xp) 16%, var(--card)); color: var(--ink); }
+.brick.extra { border-color: var(--bad); background: color-mix(in srgb, var(--bad) 14%, var(--card)); text-decoration: line-through; color: var(--ink); }
+.bricks.small .brick { font-size: 14px; padding: 6px 10px; border-radius: 10px; }
+.bricks.small .bricks-answer { min-height: 48px; margin-bottom: 10px; }
+.bricks.small .bricks-bank { justify-content: flex-start; }

@@ -2,10 +2,10 @@
 import { useEffect, useState, useRef } from 'preact/hooks';
 import { Icon } from './icons.jsx';
 import { state, commitProgress, finishSession } from '../lib/store.js';
-import { grade, applyResult, needsSelfRating, MODES } from '../lib/session.js';
+import { grade, applyResult, needsSelfRating, sessionAcc, MODES } from '../lib/session.js';
 import { RATINGS, fmtIntervalCard } from './srsview.js';
 import { Bar, Modal, SourceModal, Confetti, beep } from './common.jsx';
-import { ExTag, IntroView, McqView, MultiView, MatchView, FlashView, TypeView, ClozeView, IdentView, OrderView, EnumView, ComplexView, ExpectedView, expectedText } from './exercises.jsx';
+import { ExTag, IntroView, McqView, MultiView, MatchView, FlashView, TypeView, ClozeView, IdentView, OrderView, EnumView, ComplexView, BricksView, ExpectedView, expectedText } from './exercises.jsx';
 import { levelFromXp } from '../lib/game.js';
 
 export function SessionView({ session, onExit }) {
@@ -72,7 +72,7 @@ export function SessionView({ session, onExit }) {
     if (res.timeout) ex.factIds.forEach((id) => (res.per[id] = { correct: false }));
     setResult(res);
     setChecked(true);
-    beep(res.correct ? 'ok' : 'bad');
+    beep(res.correct || res.partial ? 'ok' : 'bad');
     if (examMode) {
       const out = apply(res, 3);
       session.results[session.results.length - 1].answer = value;
@@ -81,7 +81,7 @@ export function SessionView({ session, onExit }) {
       return;
     }
     if (needsSelfRating(ex, res, session.mode)) setAwaitRate(true);
-    else setGain(apply(res, res.correct ? 3 : 1));
+    else setGain(apply(res, res.correct ? 3 : res.partial ? 2 : 1));
   }
 
   const rate = (g) => {
@@ -125,6 +125,7 @@ export function SessionView({ session, onExit }) {
     case 'order': body = <OrderView {...props} />; break;
     case 'enum': body = <EnumView {...props} />; break;
     case 'complex': body = <ComplexView {...props} />; break;
+    case 'bricks': body = <BricksView {...props} />; break;
   }
 
   const fact = state.idx.byId.get(ex.factIds[0]);
@@ -165,7 +166,7 @@ export function SessionView({ session, onExit }) {
           {checked && awaitRate && (
             <>
               <Feedback ex={ex} result={result} fact={fact} onSource={setSource} compact />
-              <RateBar onRate={rate} title="Верно! Насколько уверенно вспомнили?" fact={fact} hintCap={hintUsed || result?.partial} recognition={['mcq', 'multi'].includes(ex.type) || ex.choice} />
+              <RateBar onRate={rate} title={result?.correct ? 'Верно! Насколько уверенно вспомнили?' : 'Частично верно. Насколько уверенно вспомнили?'} fact={fact} hintCap={hintUsed || result?.partial} recognition={['mcq', 'multi'].includes(ex.type) || ex.choice} />
             </>
           )}
 
@@ -222,8 +223,9 @@ function Feedback({ ex, result, fact, onSource, gain, compact }) {
       <div class="grow">
         <h3>{ok ? pick(['Отлично!', 'Верно!', 'Точно!', 'Так держать!']) : partial ? 'Частично верно' : ex.type === 'flash' ? 'Вернём этот факт скоро' : result?.timeout ? 'Время вышло' : 'Неверно'}</h3>
         {result?.note && <div class="small">{result.note}</div>}
-        {showAnswer && !compact && <div class="answer small">Правильный ответ: <ExpectedView expected={expectedText(ex)} result={result} /></div>}
-        {!ok && !compact && ex.type !== 'flash' && <div class="tiny muted">Засчитано как «Не вспомнил» — факт вернётся в этой же сессии и в ближайшем повторении.</div>}
+        {showAnswer && (!compact || partial) && <div class="answer small">{partial ? 'Полный ответ' : 'Правильный ответ'}: <ExpectedView expected={expectedText(ex)} result={result} /></div>}
+        {partial && !compact && <div class="tiny muted">Засчитано частично: половина опыта, повторение как «С трудом» — факт вернётся раньше обычного.</div>}
+        {!ok && !partial && !compact && ex.type !== 'flash' && <div class="tiny muted">Засчитано как «Не вспомнил» — факт вернётся в этой же сессии и в ближайшем повторении.</div>}
         <div class="row" style={{ marginTop: 4, gap: 14 }}>
           {fact && <button class="src-ref" onClick={() => onSource(fact)}><Icon name="file" /> Источник</button>}
           {gain?.xp > 0 && <span class="stat small xp-pop" style={{ color: 'var(--xp)' }}><Icon name="bolt" fill size={18} />+{gain.xp} XP</span>}
@@ -237,7 +239,7 @@ function Feedback({ ex, result, fact, onSource, gain, compact }) {
 function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
 
 function Summary({ session, summary, onExit, startLevel, onSource, source }) {
-  const acc = session.answers ? session.correct / session.answers : 0;
+  const acc = sessionAcc(session);
   const mins = Math.max(1, Math.round((Date.now() - session.startedAt) / 60000));
   const lvl = levelFromXp(state.profile.xp);
   const examMode = session.mode === 'exam' || session.mode === 'chapter-exam';

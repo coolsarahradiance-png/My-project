@@ -23,7 +23,7 @@ export function defaultProfile() {
     lessons: {},
     exams: {},
     counters: { free: 0, latin: 0, complex: 0, longReviews: 0, perfectLessons: 0, sessions: 0, answers: 0, correct: 0, challenges: 0, weakFixed: 0 },
-    settings: { dailyGoal: 50, newPerDay: 40, sessionLen: 20, examSize: 30, intensiveTime: 15, sound: false, reduceMotion: false },
+    settings: { dailyGoal: 50, newPerDay: 40, sessionLen: 20, examSize: 30, intensiveTime: 15, sound: false, bricksOver: 4, reduceMotion: false },
     createdAt: Date.now(),
   };
 }

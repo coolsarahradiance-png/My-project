@@ -74,6 +74,9 @@ export function ProfileView() {
         <Setting label="Длина сессии повторения" hint="Сколько фактов брать в режимы «Повторение», «Запоминание», «Слабые места».">
           <div class="row">{[10, 20, 30, 50].map((n) => <button key={n} class={'chip' + (S.sessionLen === n ? ' on' : '')} onClick={() => updateSettings({ sessionLen: n })}>{n}</button>)}</div>
         </Setting>
+        <Setting label="Длинные ответы — из кирпичиков" hint="Ответ длиннее выбранного числа слов собирается из слов-кирпичиков (среди них есть лишние). Короче — вводится с клавиатуры.">
+          <div class="row">{[[3, 'от 4 слов'], [4, 'от 5 слов'], [6, 'от 7 слов'], [0, 'выключить']].map(([n, t]) => <button key={n} class={'chip' + (S.bricksOver === n ? ' on' : '')} onClick={() => updateSettings({ bricksOver: n })}>{t}</button>)}</div>
+        </Setting>
         <Setting label="Время на задание в «Интенсиве»">
           <div class="row">{[10, 15, 25].map((n) => <button key={n} class={'chip' + (S.intensiveTime === n ? ' on' : '')} onClick={() => updateSettings({ intensiveTime: n })}>{n} с</button>)}</div>
         </Setting>

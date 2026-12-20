@@ -8,7 +8,7 @@ import { EX_META, factAnswerText } from '../lib/exercises.js';
 import { isLatin } from '../lib/extract/latin.js';
 import { Flags } from './common.jsx';
 
-const TYPE_ICON = { mcq: 'list', multi: 'list', match: 'puzzle', flash: 'brain', type: 'keyboard', cloze: 'edit', order: 'steps', enum: 'list', complex: 'layers', ident: 'pin', intro: 'bulb' };
+const TYPE_ICON = { mcq: 'list', multi: 'list', match: 'puzzle', flash: 'brain', type: 'keyboard', cloze: 'edit', order: 'steps', enum: 'list', complex: 'layers', ident: 'pin', intro: 'bulb', bricks: 'puzzle' };
 
 export function ExTag({ ex }) {
   return (
@@ -34,8 +34,8 @@ function Ctx({ ex }) {
   if (!f) return null;
   return (
     <div class="ctx">
-      <Icon name="pin" size={15} /> {f.topic}
-      <Flags fact={f} />
+      <Icon name="pin" size={15} />
+      <span class="ctx-t">{f.topic} <Flags fact={f} /></span>
     </div>
   );
 }
@@ -85,9 +85,7 @@ export function McqView({ ex, value, setValue, checked, result, examMode }) {
   useKeys(!checked, (k) => { const i = +k - 1; if (i >= 0 && i < ex.options.length) setValue(i); });
   return (
     <div>
-      <h2 class="ex-title">{ex.prompt}</h2>
-      <Ctx ex={ex} />
-      <Main ex={ex} />
+      {ex.prompt !== '' && <><h2 class="ex-title">{ex.prompt}</h2><Ctx ex={ex} /><Main ex={ex} /></>}
       <div class="opts">
         {ex.options.map((o, i) => {
           let cls = 'opt';
@@ -114,9 +112,7 @@ export function MultiView({ ex, value, setValue, checked }) {
   const want = new Set(ex.correctSet);
   return (
     <div>
-      <h2 class="ex-title">{ex.prompt}</h2>
-      <Ctx ex={ex} />
-      <Main ex={ex} />
+      {ex.prompt !== '' && <><h2 class="ex-title">{ex.prompt}</h2><Ctx ex={ex} /><Main ex={ex} /></>}
       <div class="opts">
         {ex.options.map((o, i) => {
           let cls = 'opt';
@@ -331,10 +327,10 @@ export function EnumView({ ex, value, setValue, checked, result }) {
       <textarea ref={ref} class="answer-input" rows={Math.min(8, ex.items.length + 1)} value={value} disabled={checked} placeholder="Каждый элемент — с новой строки" onInput={(e) => setValue(e.target.value)} />
       {checked && result && (
         <div class="card flat" style={{ marginTop: 12 }}>
-          <div class="small" style={{ fontWeight: 800, marginBottom: 6 }}>Названо {result.matched.filter(Boolean).length} из {ex.items.length}</div>
+          <div class="small" style={{ fontWeight: 800, marginBottom: 6 }}>Названо {(result.matched || []).filter(Boolean).length} из {ex.items.length}</div>
           {ex.items.map((it, i) => (
             <div key={i} class="row" style={{ alignItems: 'flex-start', gap: 8, margin: '4px 0' }}>
-              <Icon name={result.matched[i] ? 'check' : 'x'} size={18} style={{ color: result.matched[i] ? 'var(--ok)' : 'var(--bad)', flex: 'none', marginTop: 3 }} />
+              <Icon name={result.matched?.[i] ? 'check' : 'x'} size={18} style={{ color: result.matched?.[i] ? 'var(--ok)' : 'var(--bad)', flex: 'none', marginTop: 3 }} />
               <span>{it}</span>
             </div>
           ))}
@@ -347,7 +343,7 @@ export function EnumView({ ex, value, setValue, checked, result }) {
 // ---------- Комплексный вопрос ----------
 export function ComplexView({ ex, value, setValue, checked, result }) {
   value = value || [];
-  const set = (i, v) => { const a = ex.fields.map((_, k) => value[k] || ''); a[i] = v; setValue(a); };
+  const set = (i, v) => { const a = ex.fields.map((fl, k) => value[k] || (fl.bank ? [] : '')); a[i] = v; setValue(a); };
   return (
     <div>
       <h2 class="ex-title">{ex.prompt}</h2>
@@ -359,7 +355,9 @@ export function ComplexView({ ex, value, setValue, checked, result }) {
           return (
             <div class="field" key={i}>
               <label>{fl.label}</label>
-              {fl.long ? (
+              {fl.bank ? (
+                <Bricks bank={fl.bank} value={Array.isArray(value[i]) ? value[i] : []} onChange={(v) => set(i, v)} checked={checked} result={r} small />
+              ) : fl.long ? (
                 <textarea rows={2} value={value[i] || ''} disabled={checked} onInput={(e) => set(i, e.target.value)} />
               ) : (
                 <input type="text" class={fl.strictLatin ? 'lat' : ''} value={value[i] || ''} disabled={checked} autocomplete="off" spellcheck={false} onInput={(e) => set(i, e.target.value)} />
@@ -390,12 +388,53 @@ function useKeys(active, fn) {
   }, [active, fn]);
 }
 
+// ---------- Сборка ответа из кирпичиков ----------
+export function Bricks({ bank, value, onChange, checked, result, small, keys }) {
+  const used = new Set(value);
+  const add = (k) => !checked && !used.has(k) && onChange([...value, k]);
+  const remove = (pos) => !checked && onChange(value.filter((_, i) => i !== pos));
+  useKeys(keys && !checked, (key) => { if (key === 'Backspace' && value.length) onChange(value.slice(0, -1)); });
+  return (
+    <div class={'bricks' + (small ? ' small' : '')}>
+      <div class={'bricks-answer' + (checked ? ' checked' : '')}>
+        {!value.length && <span class="bricks-ph">{checked ? 'Ответ не собран' : 'Нажимайте на слова, чтобы собрать ответ'}</span>}
+        {value.map((k, i) => (
+          <button key={k} type="button" class={'brick ' + (checked ? result?.status?.[i] || '' : '')} onClick={() => remove(i)} disabled={checked}>{bank[k]}</button>
+        ))}
+      </div>
+      <div class="bricks-bank">
+        {bank.map((t, k) => (
+          <button key={k} type="button" class={'brick' + (used.has(k) ? ' used' : '')} onClick={() => add(k)} disabled={checked || used.has(k)} aria-hidden={used.has(k)}>{t}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function BricksView({ ex, value, setValue, checked, result }) {
+  value = Array.isArray(value) ? value : [];
+  const cloze = ex.before != null;
+  return (
+    <div>
+      <h2 class="ex-title">{cloze ? 'Соберите пропущенное' : ex.prompt}</h2>
+      <Ctx ex={ex} />
+      {cloze ? (
+        <div class="cloze">{ex.before}<span class="blank">{value.length ? value.map((k) => ex.bank[k]).join(' ') : '\u00a0'}</span>{ex.after}</div>
+      ) : (
+        <Main ex={ex} />
+      )}
+      <Bricks bank={ex.bank} value={value} onChange={setValue} checked={checked} result={result} keys />
+      {!checked && <div class="tiny muted" style={{ marginTop: 8 }}>Среди слов есть лишние. Нажмите на слово в ответе, чтобы убрать его. Части ответа через запятую можно ставить в любом порядке.</div>}
+    </div>
+  );
+}
+
 export function expectedText(ex) {
   switch (ex.type) {
     case 'mcq': return ex.options[ex.correct];
     case 'multi': return ex.correctSet.map((i) => ex.options[i]).join('; ');
     case 'type': case 'ident': return ex.options ? ex.options[ex.correct] : ex.answer;
-    case 'cloze': return ex.answer;
+    case 'cloze': case 'bricks': return ex.answer;
     case 'order': return ex.items.join(' → ');
     case 'enum': return ex.items.join('; ');
     default: return '';

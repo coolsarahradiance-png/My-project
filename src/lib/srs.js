@@ -171,8 +171,9 @@ export function masteryScore(card, now = Date.now()) {
 }
 
 // Итоговая оценка из самооценки и фактической правильности.
+// Неполный ответ засчитывается как «С трудом» (не как забытый факт).
 export function finalGrade({ correct, partial, self, hint, recognition }) {
-  if (!correct) return 1;
+  if (!correct && !partial) return 1;
   let g = self || 3;
   if (partial || hint) g = Math.min(g, 2);
   if (recognition) g = Math.min(g, 3);

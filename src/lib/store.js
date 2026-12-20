@@ -3,7 +3,8 @@ import { openStorage } from './db.js';
 import { openCloud } from './platform.js';
 import { extractFacts } from './extract/index.js';
 import { buildCourse, findConflicts } from './course.js';
-import { buildIndex } from './exercises.js';
+import { buildIndex, exConfig } from './exercises.js';
+import { sessionAcc } from './session.js';
 import { defaultProfile, checkAchievements, touchStreak, today, dailyChallenge } from './game.js';
 import { factStats } from './course.js';
 import { hash } from './util.js';
@@ -135,6 +136,7 @@ async function loadFrom(src, read) {
   state.mem = (await read('mem')) || {};
   state.profile = { ...defaultProfile(), ...((await read('profile')) || {}) };
   state.profile.settings = { ...defaultProfile().settings, ...(state.profile.settings || {}) };
+  exConfig.bricksOver = state.profile.settings.bricksOver;
   state.profile.counters = { ...defaultProfile().counters, ...(state.profile.counters || {}) };
   return meta;
 }
@@ -320,18 +322,18 @@ export function finishSession(session) {
   if (session.mode === 'learn' && session.lessonId) {
     const perfect = session.mistakes === 0 && session.answers > 0;
     const prev = p.lessons[session.lessonId];
-    p.lessons[session.lessonId] = { ts: Date.now(), acc: session.answers ? session.correct / session.answers : 0, times: (prev?.times || 0) + 1 };
+    p.lessons[session.lessonId] = { ts: Date.now(), acc: sessionAcc(session), times: (prev?.times || 0) + 1 };
     bonus.push({ label: 'урок завершён', xp: 10 });
     if (perfect) { bonus.push({ label: 'без ошибок', xp: 5 }); p.counters.perfectLessons++; day.ch.perfect = (day.ch.perfect || 0) + 1; }
   }
   if (session.mode === 'chapter-exam' && session.chapterId) {
-    const acc = session.answers ? session.correct / session.answers : 0;
+    const acc = sessionAcc(session);
     const prev = p.exams[session.chapterId];
     p.exams[session.chapterId] = { best: Math.max(prev?.best || 0, acc), last: acc, ts: Date.now(), tries: (prev?.tries || 0) + 1 };
     if (acc >= 0.8 && !(prev?.best >= 0.8)) bonus.push({ label: 'экзамен главы сдан', xp: 50 });
   }
   if (session.mode === 'exam' && session.answers >= 10) {
-    const acc = session.correct / session.answers;
+    const acc = sessionAcc(session);
     if (acc >= 0.9) bonus.push({ label: 'экзамен ≥ 90%', xp: 20 });
   }
   const goalWas = day.goalHit;
@@ -382,6 +384,7 @@ export async function resetProgress() {
 
 export function updateSettings(patch) {
   state.profile.settings = { ...state.profile.settings, ...patch };
+  exConfig.bricksOver = state.profile.settings.bricksOver;
   markDirty('profile');
   emit();
 }
