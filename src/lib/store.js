@@ -141,6 +141,10 @@ async function loadFrom(src, read) {
 
 export async function init() {
   storage = await openStorage();
+  // Немедленно сохранить при сворачивании/закрытии (важно для мобильного приложения).
+  const flushNow = () => { if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; flushLocal(); } };
+  window.addEventListener('pagehide', flushNow);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushNow(); });
   state.storageKind = storage.kind;
   let localMeta = false;
   try {

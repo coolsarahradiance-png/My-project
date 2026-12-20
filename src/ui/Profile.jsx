@@ -18,11 +18,18 @@ export function ProfileView() {
 
   const doExport = () => {
     const json = exportBackup();
+    const name = `anatomy-quest-${new Date().toISOString().slice(0, 10)}.json`;
+    // В Android-приложении сохраняем через системный диалог (WebView не скачивает blob-ссылки).
+    if (window.AndroidBridge && window.AndroidBridge.saveFile) {
+      try { window.AndroidBridge.saveFile(name, json); } catch { /* покажем текст ниже */ }
+      setBackup(json);
+      return;
+    }
     try {
       const blob = new Blob([json], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = `anatomy-quest-${new Date().toISOString().slice(0, 10)}.json`;
+      a.download = name;
       document.body.appendChild(a);
       a.click();
       a.remove();

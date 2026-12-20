@@ -45,7 +45,7 @@ export function MaterialsView({ go }) {
   const docs = Object.values(s.docs).sort((a, b) => b.addedAt - a.addedAt);
   return (
     <div>
-      <div class="page-head"><h1>Материалы</h1><span class="muted small">Хранилище: {s.storageKind === 'indexeddb' ? 'браузер (IndexedDB)' : s.storageKind}{s.cloud === 'on' ? ' + облако Claude' : ''}</span></div>
+      <div class="page-head"><h1>Материалы</h1><span class="muted small">Хранилище: {s.storageKind === 'indexeddb' ? 'на этом устройстве' : s.storageKind}{s.cloud === 'on' ? ' + облако Claude' : ''}</span></div>
       <div
         class={'dropzone' + (over ? ' over' : '')}
         onClick={() => input.current.click()}
