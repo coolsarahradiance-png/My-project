@@ -362,6 +362,14 @@
       var r = G.heartHerb(); G.save(); render();
       G.modal('<h2>Сбор от тоски</h2><p>' + esc(r.text) + '</p><p class="muted">Ушло ' + G.kop(r.price) + '. Зов отпустил.</p>', [{ label: 'Домой', fn: function () { G.save(); job.after(); } }]);
     } });
+    /* вытравить плод */
+    if (F) G.abortWhat().forEach(function (a) { b.push({ label: 'Вытравить плод: ' + a.label + ' — ' + G.kop(a.price), fn: buy(a.price, function () {
+      G.modal('<h2>Вытравить плод</h2><p>Ведунья посмотрела на тебя долго и тяжело. «Сделать — сделаю. Да назад не воротишь. И не всякий раз проходит гладко». Подумай.</p><p class="muted">' + (a.k === 'beast' ? 'Звериную ношу ведунья вытравит без вреда, но и платы за выводок не будет.' : 'Беременность кончится. Несколько дней будешь слаба; в 10 случаях из 100 — тяжело: −1 год жизни и утроба дольше отдыхает. В церкви за это наложат епитимью.') + '</p>',
+        [{ label: 'Вытравляй', fn: function () {
+          var r = G.witchAbort(a.k); G.save(); render();
+          G.modal('<h2>Кончено</h2><p>' + esc(r.text) + '</p><p>' + esc(r.after) + '</p><p class="muted">Ушло ' + G.kop(r.price) + '.' + (r.heavy ? ' Прошло тяжело: −1 год жизни, понести снова не раньше чем через ' + G.days(24) + '.' : ' Несколько дней будешь слаба.') + '</p>', [{ label: 'Домой', fn: done }]);
+        } }, { label: 'Передумала', cls: 'ghost', fn: done }]);
+    }) }); });
     /* звериная утроба: выводок — ведунье */
     if (F && F.beast && F.beast.born) b.push({ label: 'Отнести ведунье: ' + G.BEAST[F.beast.type].unit(F.beast.n) + ' — она заплатит ' + G.kop(G.beastPay()), fn: function () {
       var r = G.beastGive(); G.save(); render();

@@ -493,9 +493,50 @@
     'Сваты на Покров прошли мимо твоего двора — к соседям. «Хозяйство-то доброе, — услышала ты за плетнём, — да с приплодом нагулянным. Кто ж возьмёт». Ты ушла в избу и не выходила до вечера.',
     'Сватья пришла, посидела, поглядела на люльку — и засобиралась: «Жених-то, видишь, родни своей боится. Говорят, не всякий чужое дитя растить станет». Ушла, даже квасу не допив.'
   ];
+  /* ведунья вытравляет плод */
+  G.ABORT_PRICE = 150;
+  G.ABORT_SAY = [
+    'Ведунья долго молчала, глядя в огонь, а потом достала с полки тёмный горшок. «Не первая ты и не последняя, — сказала она. — Пей до дна и не плачь при мне». Отвар был горький, как полынь, и пах болотом. К ночи тебя скрутило, а к утру всё кончилось.',
+    'Ведунья не стала ни стыдить, ни расспрашивать: заперла дверь на засов, завесила окно и усадила тебя на лавку. Шептала долго, а потом дала отвар из спорыньи и пижмы. «Грех на мне — не на тебе, — сказала она. — Мне не впервой его носить».',
+    '«Знаю, зачем пришла, — сказала ведунья, едва ты переступила порог. — По глазам вижу». Она истопила баню, напоила тебя травами и сидела рядом всю ночь, держа за руку. Утром отпустила домой, наказав три дня ничего не поднимать.'
+  ];
+  G.ABORT_AFTER = [
+    'Домой ты шла медленно, держась за плетни. Никому ничего не сказала. Вечером легла пораньше и долго лежала, глядя в стену.',
+    'Пару дней ты ходила бледная, работала через силу. Свекровь косилась, но молчала: может, догадалась, может, нет.'
+  ];
+  G.ABORT_HEAVY = [
+    'Кровь не унималась три дня. Ведунья приходила ночами, поила травами и шептала над тобой, и на четвёртый день отпустило. «Едва вытянула, — сказала она. — Год жизни ушёл. И утроба отдыхать будет дольше».',
+    'Тебя бил озноб, и жар не спадал неделю. Ведунья сказала, что так бывает, и что это ещё повезло. Ты выжила, но что-то в тебе надломилось: ты сама чувствуешь, что стала старше.'
+  ];
+  G.ABORT_CHURCH = [
+    'На исповеди ты не смогла промолчать. Батюшка побледнел, долго молчал, а потом сказал глухо: «Душегубство это, дочь моя». Он наложил епитимью: год без причастия, поклоны каждый день и свеча за упокой. Ты поставила свечу — без имени.',
+    'Батюшка, видно, всё понял по твоему лицу. После службы он подошёл и тихо сказал: «Не мне тебя судить. Но покаяться надо». Наложил епитимью — поклоны и свечу. Ты стояла перед иконой и не могла поднять глаз.'
+  ];
+  G.abortWhat = function () {
+    var F = G.S.family, out = [];
+    if (!F) return out;
+    if (F.preg && (F.preg.known || G.pregDay() >= F.preg.reveal)) out.push({ k: 'main', label: 'дитя' + (F.preg.count > 1 ? ' (' + F.preg.count + ')' : ''), price: G.ABORT_PRICE });
+    Object.keys(F.wombs || {}).forEach(function (t) { out.push({ k: 'womb:' + t, label: 'гнездо «' + G.MUT[t].name.toLowerCase() + '»', price: G.ABORT_PRICE }); });
+    if (F.beast && !F.beast.born) out.push({ k: 'beast', label: G.BEAST[F.beast.type].what, price: 100 });
+    return out;
+  };
+  G.witchAbort = function (k) {
+    var S = G.S, F = S.family, item = G.abortWhat().filter(function (x) { return x.k === k; })[0], heavy = k !== 'beast' && R() < 0.1;
+    S.coins -= item.price; G.lifeAdd('witch'); G.lifeAdd('witchCoins', item.price); G.lifeAdd('aborts');
+    if (k === 'main') { F.preg = null; F.ail = null; F.strain = 0; F.lastBirth = S.abs - 20; F.nextC = null; F.nextFixed = false; }
+    else if (k === 'beast') F.beast = null;
+    else { var t = k.slice(5); delete F.wombs[t]; F.wombLock = F.wombLock || {}; F.wombLock[t] = S.abs + 10; }
+    F.post = Math.max(F.post || 0, heavy ? 8 : 3);
+    if (k === 'main') F.lockUntil = S.abs + (heavy ? 24 : 10);
+    if (heavy) { F.lifeCut = (F.lifeCut || 0) + 1; G.lifeAdd('lifeCut', 1); }
+    if (k !== 'beast') F.abortSin = (F.abortSin || 0) + 1;
+    F.log.push({ y: S.year, t: 'Ведунья вытравила ' + item.label + (heavy ? ' — тяжело, −1 год жизни' : '') });
+    return { price: item.price, heavy: heavy, beast: k === 'beast', text: G.pick(G.ABORT_SAY), after: G.pick(heavy ? G.ABORT_HEAVY : G.ABORT_AFTER) };
+  };
   G.bastards = function () { var F = G.S.family; return F ? F.kids.filter(function (k) { return k.mother === F.heroId && !k.dead && (k.cond || []).indexOf('bastard') >= 0 && G.kidAge(k) < 16; }).length : 0; };
   G.churchShame = function () {
     var F = G.S.family; if (!F) return '';
+    if (F.abortSin) { F.abortSin = 0; G.S.coins = Math.max(0, G.S.coins - 5); G.lifeAdd('penance'); F.log.push({ y: G.S.year, t: 'Епитимья за вытравленный плод' }); return G.pick(G.ABORT_CHURCH); }
     var ks = F.kids.filter(function (k) { return k.mother === F.heroId && !k.dead && !k.shamed && (k.cond || []).indexOf('bastard') >= 0; });
     if (!ks.length) return '';
     ks.forEach(function (k) { k.shamed = 1; });
@@ -688,7 +729,7 @@
     F.lockUntil = undefined; F.nextC = null; F.nextFixed = false; F.nextCp = undefined; F.bless = null;
     F.sexWish = null; F.multiWish = null; F.shortNurse = false; F.weakUntil = 0; F.mwBan = 0; F.losses = 0; F.grown = 0;
     F.maxKids = null; F.noGap = false; F.fert = kid.fert || null; F.witchAlb = kid.fert ? 1 : null;
-    F.fertExt = 0; F.lifeCut = 0; F.mut = null; F.mut2 = null; F.mutMore = []; F.taintB = null; F.cursed = false; F.splitWomb = false; F.wombs = {}; F.wombLock = {}; F.doomAt = null; F.lastWitch = null; F.beast = null; F.beastAfter = 0; F.heartCall = false; F.taint5 = null; F.mutAche = 0; F.taint = 0; F.mutPts = {}; F.mutLine = kid.mutLine || null;
+    F.fertExt = 0; F.lifeCut = 0; F.mut = null; F.mut2 = null; F.mutMore = []; F.taintB = null; F.cursed = false; F.splitWomb = false; F.wombs = {}; F.wombLock = {}; F.doomAt = null; F.lastWitch = null; F.abortSin = 0; F.beast = null; F.beastAfter = 0; F.heartCall = false; F.taint5 = null; F.mutAche = 0; F.taint = 0; F.mutPts = {}; F.mutLine = kid.mutLine || null;
     F.multi = kid.multi || null; F.multiRod = kid.multi || null; F.womb = kid.womb || null; F.wombRod = kid.womb || null; F.lover = null;
     F.life = { pregs: own.length, births: own.length, twins: 0, triplets: 0, hard: 0, mw: 0, mwCoins: 0, potion: 0, sexAm: 0, multiAm: 0, haste: 0, svc: 0, church: 0, palomnik: 0, prayCoins: 0, lossSeen: 0 };
     F.single = !wasMarried; F.wedAbs = wasMarried ? (kid.married ? kid.married.at : S.abs) : undefined;
