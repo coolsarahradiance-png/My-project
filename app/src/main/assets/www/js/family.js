@@ -35,7 +35,7 @@
   G.MAX_KIDS = 15;   /* больше Бог не даст */
   G.MANY_KIDS = 12;
   /* сверх пятнадцати — только колдовством */
-  G.maxKids = function () { var F = G.S.family; return (F && F.maxKids) || G.MAX_KIDS; };  /* после двенадцати понести и доносить заметно труднее */
+  G.maxKids = function () { var F = G.S.family; if (G.mutNoLimit && G.mutNoLimit()) return 9999; return (F && F.maxKids) || G.MAX_KIDS; };  /* после двенадцати понести и доносить заметно труднее */
 
   /* сколько детей носит (1–3), срок родов (двойню и тройню рожают раньше) */
   G.pregCount = function () { var p = G.S.family.preg; return p ? (p.count || 1) : 0; };
@@ -204,7 +204,7 @@
     return F.on && G.married() && !F.preg && G.nOwn() < G.maxKids() && G.conceiveChance(G.heroAge()) > 0;
   };
   /* после двенадцати детей понести втрое труднее */
-  G.dayChance = function () { var F = G.S.family; return G.conceiveChance(G.heroAge()) * G.blessMult() * (G.nOwn() >= G.MANY_KIDS && !F.maxKids ? 0.3 : 1) * (F.fert || 1); };
+  G.dayChance = function () { var F = G.S.family; return G.conceiveChance(G.heroAge()) * G.blessMult() * (G.nOwn() >= G.MANY_KIDS && !F.maxKids && !G.mutNoLimit() ? 0.3 : 1) * (F.fert || 1); };
   /* Заранее выбрать день зачатия: каждый день с вероятностью p, начиная с конца паузы.
      Если шанс изменился (молитва, возраст), день выбирается заново — по статистике это то же, что бросать кубик каждый день. */
   G.rollNext = function () {
@@ -474,25 +474,27 @@
       }
       if (F.preg && pd >= G.pregTerm()) {
         var cnt = Math.min(G.pregCount(), G.maxKids() - G.nOwn()), hard = Math.random() < [0.15, 0.15, 0.4, 0.6, 0.85, 0.9, 0.95][cnt];
+        if (G.mutEasy()) hard = false;
         var kitten = G.mutKitten(cnt); if (kitten) cnt--;
         var ks = newKids(F, Math.max(1, cnt)), kid = ks[0];
         var mnote = G.mutBirth(ks, events);
-        if (kitten) { mnote.unshift('А ' + (cnt + 1) + '-м из тебя вышел… котёнок — рыжий, слепой, мокрый, с крохотным хвостом. Повитуха выронила полотенце. Котёнок живёт теперь на печи, и прочие кошки к нему не подходят.'); G.lifeAdd('kittens'); F.log.push({ y: S.year, t: 'Вместе с детьми родился котёнок' }); }
+        if (kitten) { mnote.unshift('А ' + (cnt + 1) + '-м из тебя вышел… котёнок — рыжий, слепой, мокрый, с крохотным хвостом. ' + (G.mutAlone() ? 'Ты вылизала его, как прочих, и положила к ним под бок.' : 'Повитуха выронила полотенце.') + ' Котёнок живёт теперь на печи, и прочие кошки к нему не подходят.'); G.lifeAdd('kittens'); F.log.push({ y: S.year, t: 'Вместе с детьми родился котёнок' }); }
         G.lifeAdd('births'); if (ks.length === 2) G.lifeAdd('twins'); if (ks.length === 3) G.lifeAdd('triplets'); if (ks.length === 4) G.lifeAdd('quads'); if (hard) G.lifeAdd('hard');
         F.preg = null; F.ail = null; F.strain = 0; F.lastBirth = S.abs; F.post = S.tools.banya ? (hard ? 5 : 3) : (hard ? 9 : 5); F.lockUntil = S.abs + G.nurseGap(); F.nextC = null;
         G.unlock('deti');
+        var allN = ks.length > 1 ? ks.filter(function (k) { return k.notes && k.notes.length; }).map(function (k) { return k.name + ': ' + k.notes.join(' '); }) : (kid.notes || []).slice();
         if (ks.length > 1) {
           /* после двойни и тройни мать сезон нездорова, а повитуха столько же не помогает с зачатием */
-          var wk = ks.length >= 4 ? 24 : 12;
+          var wk = G.mutEasy() ? 3 : ks.length >= 4 ? 24 : 12;
           F.post = wk; F.weakUntil = S.abs + wk; F.mwBan = S.abs + wk; F.lockUntil = Math.max(F.lockUntil, S.abs + wk);
           G.unlock('dvoynya');
-          F.log.push({ y: S.year, t: 'Родил' + (ks.length >= 5 ? 'ось ' : 'ась ') + ({ 2: 'двойня', 3: 'тройня', 4: 'четверня', 5: 'пятеро', 6: 'шестеро' }[ks.length]) + ': ' + ks.map(function (k) { return k.name; }).join(', ') });
+          F.log.push({ y: S.year, t: 'Родил' + (ks.length >= 5 ? 'ось ' : 'ась ') + ({ 2: 'двойня', 3: 'тройня', 4: 'четверня', 5: 'пятеро', 6: 'шестеро' }[ks.length] || ks.length + ' детей') + ': ' + ks.map(function (k) { return k.name; }).join(', ') });
           var ml = G.sayText('birthMulti');
           var mnotes = [];
           ks.forEach(function (k) { if (k.notes.length) mnotes.push(k.name + ': ' + k.notes.join(' ')); delete k.notes; });
           var q4 = ks.length === 4;
           var q5 = ks.length >= 5;
-          events.push({ title: { 2: 'Родилась двойня!', 3: 'Родилась тройня!', 4: 'Родилась четверня!', 5: 'Родилось пятеро!', 6: 'Родилось шестеро!' }[ks.length], text: [
+          events.push({ title: ({ 2: 'Родилась двойня!', 3: 'Родилась тройня!', 4: 'Родилась четверня!', 5: 'Родилось пятеро!', 6: 'Родилось шестеро!', 7: 'Родилось семеро!', 8: 'Родилось восьмеро!', 9: 'Родилось девятеро!', 10: 'Родилось десятеро!' }[ks.length] || 'Родилось ' + ks.length + '!'), text: [
             q5 ? 'Как кошка котят — сразу ' + (ks.length === 5 ? 'пятерых' : 'шестерых') + ': ' + kidsList(ks) + '. Повитуха считала дважды и не поверила. Глядеть на твой помёт — так и говорят, «помёт» — идут со всей округи.' : (q4 ? 'Ведуньино слово сбылось: ' : 'Бог дал сразу ' + (ks.length === 3 ? 'троих' : 'двоих') + ': ') + kidsList(ks) + (q4 ? ' — четверо разом, маленькие, с рукавичку каждый. Такого в округе не помнят: глядеть идут из трёх деревень, а старухи крестятся.' : '. Вся деревня ходит смотреть.'),
             (hard ? 'Роды были очень тяжёлыми. ' : 'Роды были долгими, но все живы. ') + (q4 || q5 ? 'Два сезона' : 'Целый сезон') + ' — ' + G.days(wk) + ' — тебе будет нездоровиться: любая работа даётся хуже, а тяжёлая — особенно.',
             q4 || q5 ? 'Повитуха сказала: «Столько выносить — утробу надорвать. Полгода ко мне с зачатием не ходи. А малых корми чаще да держи в тепле: слабенькие они»' : 'Повитуха сказала: «До конца сезона ко мне с зачатием не ходи — не возьмусь. Тебе сначала оправиться надо».']
@@ -508,6 +510,12 @@
             .concat(kid.notes).concat(mnote).concat(bl ? [bl] : []) });
           G.pauseEv.push(events[events.length - 1]);
           delete kid.notes;
+        }
+        /* с 4-й стадии перемены хозяйка рожает одна — там, куда тянет кровь */
+        if (G.mutAlone()) {
+          var E = events[events.length - 1];
+          E.text = [G.mutNest(), (ks.length > 1 ? 'Детей — ' + ks.length + ': ' : 'Дитя — ') + kidsList(ks) + (kitten ? ', и ещё котёнок' : '') + '.'].concat(allN).concat(mnote);
+          if (G.mutEasy()) E.text.push('Роды были лёгкими — уже назавтра ты была на ногах.');
         }
         G.mutAfterBirth(ks, events);
       }
@@ -528,7 +536,7 @@
         var lc = G.lossChance(age);
         if (age >= 33 && G.nOwn() < 8) lc *= Math.max(0.3, 1 - (8 - G.nOwn()) * 0.12);
         if (cnt > 1) lc += 0.06 * (cnt - 1);
-        if (G.nOwn() >= G.MANY_KIDS && !F.maxKids) lc = Math.min(0.9, lc + 0.15);
+        if (G.nOwn() >= G.MANY_KIDS && !F.maxKids && !G.mutNoLimit()) lc = Math.min(0.9, lc + 0.15);
         if (F.womb) lc = Math.min(lc, 0.05);
         if (Math.random() < lc) F.preg.loss = Math.random() < 0.8 ? rint(3, 11) : rint(12, 20);
       }
@@ -564,6 +572,7 @@
     if (F.pendingHeir) return;
     G.affairDay(events);
     G.mutDay(events);
+    G.mutDoomDay(events);
     /* рубаха больше не нужна в приданое: что уже лежало в сундуках — назад в амбар */
     if (!F.noShirt) { F.noShirt = 1; F.kids.forEach(function (k) { var n = k.dowry && k.dowry.rubaha; if (n && !k.married && !k.dead) { var h = 0; for (var r in k.dowry) h += k.dowry[r]; var q = h ? k.dq / h : 0.6; G.add('rubaha', n, q); k.dq -= q * n; delete k.dowry.rubaha; } }); }
     if (F.dowryFirst !== false) G.dowryAuto();

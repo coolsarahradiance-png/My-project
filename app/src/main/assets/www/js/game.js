@@ -288,6 +288,8 @@
     }
     if (F.sexWish) st += ' Оберег на ' + (F.sexWish === 'm' ? 'сына' : 'дочь') + ' при тебе.';
     if (F.multiWish) st += ' Оберег на ' + G.multiWord(F.multiWish) + ' при тебе.';
+    if (G.broodLeft()) st += ' Ты насиживаешь детей — ещё ' + G.days(G.broodLeft()) + ' никакой работы, только отдых.';
+    if (G.mutNoLimit()) st += ' Перемена сняла предел детей.';
     if (F.mutLine && !(F.mut && F.mut.stage)) st += ' В крови у тебя перемена: ' + G.MUT[F.mutLine].name.toLowerCase() + ' — к ведунье зачастишь, начнёшь меняться раньше других.';
     if (F.mut && F.mut.stage) { var MM = G.MUT[F.mut.type]; st += ' Перемена от ведуньи — ' + MM.name.toLowerCase() + ', стадия ' + F.mut.stage + ' из 5 («' + MM.stages[F.mut.stage - 1] + '»): ' + MM.card[F.mut.stage - 1] + ' ' + G.mutSelf(); }
     if (F.fertExt) st += ' Ведунья продлила тебе чадородие на ' + G.ageWord(F.fertExt) + ' — ценой ' + G.ageWord(F.lifeCut) + ' жизни.';
@@ -318,7 +320,8 @@
       html += '<article class="job helper' + (k.married ? ' off' : '') + '"><div class="job-ic">' + I(a < 1 ? 'baby' : f ? 'girl' : 'boy') + '</div><div class="job-main"><h3>' + esc(k.name) + (mine ? '' : ', ' + esc(G.rel(k))) + (k.married ? '' : ', ' + G.ageWord(a)) + (k.cond && k.cond.length ? ' <small class="cw">' + esc(G.condWords(k)) + '</small>' : '') + '</h3><p>' + kidLine(k) + (can ? standLine(k) : '') + dow + '</p></div>' +
         '<div class="job-act">' + (can ? '<button class="btn" data-helper="' + k.id + '"' + (k.busy > 0 ? ' disabled' : '') + '>Дать дело</button>' + standBtn(k.id, k) : '') +
         (dow ? '<button class="btn ghost" data-dowry="' + k.id + '">Сундук</button>' : '') +
-        (G.groomOk(k) ? '<button class="btn ghost" data-wed="' + k.id + '">Женить</button>' : '') + '</div></article>';
+        (G.groomOk(k) ? '<button class="btn ghost" data-wed="' + k.id + '">Женить</button>' : '') +
+        (G.isMutKid(k) ? '<button class="btn ghost" data-leave="' + k.id + '">Подкинуть</button>' : '') + '</div></article>';
     });
     var gn = gone.length;
     gone = gone.slice(-12);
@@ -415,6 +418,17 @@
     var mw = G.mutWarn();
     G.modal('<h2>Ведунья</h2><p>' + G.pick(WITCH_SAY) + '</p>' + (mw ? '<p><b class="warn">' + esc(mw) + '</b></p>' : '') + '<p class="muted">Всё, что ведунья делает про детей (чадородие, многоплодие, крепкая утроба, четверня, годы ребёнку), может обернуться бедой: белые дети, а у того, на ком колдовали, — помутнение разума (примерно у каждого пятого). У тебя ' + G.kop(S.coins) + '.</p>', b);
   }
+  /* подкинуть дитя, рождённое в перемене */
+  function leaveModal(id) {
+    var k = G.findKid(id);
+    if (!k || !G.isMutKid(k)) return;
+    var S = G.S, f = k.sex === 'f';
+    G.modal('<h2>Куда ' + esc(G.accName(k.name, k.sex)) + '?</h2><p>' + esc(k.name) + ' — дитя перемены' + (k.cond && k.cond.length ? ' (' + esc(G.condWords(k)) + ')' : '') + ', ' + G.ageWord(G.kidAge(k)) + '. Люди косятся, а в доме и так тесно. Можно отдать — насовсем: назад не вернёшь и видеться не будешь.</p>',
+      Object.keys(G.LEAVE).map(function (how) { var L = G.LEAVE[how]; return { label: L.label, cls: 'ghost', disabled: S.coins < L.price, fn: function () {
+        var t = G.leaveKid(k, how); G.save(); render();
+        G.modal('<h2>' + esc(k.name) + '</h2><p>' + esc(t) + '</p><p class="muted">В летописи и на древе ' + esc(k.name) + ' останется — ' + esc(G.leftWord(k)) + '.</p>', [{ label: 'Хорошо' }]);
+      } }; }).concat([{ label: 'Оставить при себе', fn: function () { helperReset(); } }]));
+  }
   /* все хвори — для справки */
   function sickListModal() {
     var row = function (n, t) { return '<tr><td>' + esc(n) + '</td><td>' + esc(t) + '</td></tr>'; };
@@ -424,8 +438,8 @@
       if (C.field) e.push('поле и стлище −' + Math.round(C.field * 100) + '%');
       if (C.phys) e.push('тяжёлая работа −' + Math.round(C.phys * 100) + '%');
       if (C.fine) e.push('тонкая работа ' + (C.fine > 0 ? '−' : '+') + Math.round(Math.abs(C.fine) * 100) + '%');
-      if (C.match) e.push('сватают реже');
-      if (C.die) e.push('умирают чаще');
+      if (C.match) e.push(C.match > 0 ? 'сватают реже' : 'сватают охотнее');
+      if (C.die) e.push(C.die > 1 ? 'умирают чаще' : 'хворь берёт реже');
       if (C.baby) e.push('младенцы чаще умирают');
       return e.join(', ');
     };
@@ -435,7 +449,7 @@
     html += '<h3 class="lh">Душевные — только после ведуньи</h3><table class="life">' + G.PSYCH.map(function (id) { var C = G.COND[id]; return row(cap1(C.name), eff(C) + (C.fits ? ', бывают дни без работы' : '') + (C.slow ? ', умение растёт медленнее; только после прибавки лет' : '')); }).join('') + '</table>';
     html += '<h3 class="lh">Перемены от ведуньи</h3><p>Кто ходит к ведунье часто (с четвёртой услуги), может начать меняться сам. Какая перемена — зависит от того, за чем ходила: чадородие — птица, многоплодие и четверня — кошка, крепкая утроба и сон — мавка, наука рукам — паучиха, годы и продлённое чадородие — змеиха. Пять стадий, не больше одной в год; на пятой повитуха не идёт, а на ярмарку самой нельзя.</p><table class="life">' +
       Object.keys(G.MUT).map(function (id) { var M = G.MUT[id]; return row(M.name, M.stages.map(function (n, i) { return (i + 1) + '. ' + n + ' — ' + M.card[i]; }).join(' ')); }).join('') +
-      row(cap1(G.COND.pereponki.name), 'тонкая работа −6%, сватают реже. Родятся у мавки.') + row(cap1(G.COND.cheshuya.name), 'сватают реже. Родятся у змеихи.') + '</table>';
+      row(cap1(G.COND.pereponki.name), 'тонкая работа −6%, сватают реже. Родятся у мавки.') + row(cap1(G.COND.cheshuya.name), 'сватают реже. Родятся у змеихи.') + row(cap1(G.COND.navye.name), 'всякая работа −8%, хворь берёт реже. Одно дитя у мавки с 4-й стадии.') + row(cap1(G.COND.chern.name), 'сватают охотнее. Навье дитя мавки — либо белое, либо черноволосое.') + '</table>';
     html += '<h3 class="lh">Временные у домочадцев</h3><p>Простуда, лихорадка, понос, чесотка, корь и свинка (у детей до 14 лет) — несколько дней лежат и не работают; зимой чаще.</p>';
     html += '<h3 class="lh">Хозяйкины</h3><table class="life">' + Object.keys(G.HSICK).map(function (id) { var H = G.HSICK[id]; return row(H.name, G.days(H.days[0]) + '–' + H.days[1] + '. ' + H.text); }).join('') +
       row('Глаза уже не те', 'с 50 лет: тонкая работа хуже') + row('Кости ломит', 'с 58 лет: тяжёлая работа хуже') + '</table>';
@@ -1360,7 +1374,7 @@
     var S = G.S, groups = {}, order = [];
     JOBS.forEach(function (j) {
       if (!groups[j.group]) { groups[j.group] = { on: [], off: [] }; order.push(j.group); }
-      var why = j.avail(S);
+      var why = heroBlock(j) || j.avail(S);
       (why ? groups[j.group].off : groups[j.group].on).push({ j: j, why: why });
     });
     var F = S.family, banner = S.over ? '<div class="banner"><p><b>Род пресёкся.</b> Изба опустела.</p><button class="btn" data-over="1">Итог</button></div>'
@@ -1705,7 +1719,7 @@
     }
     if (d.job || d.quick) {
       var job = JOBS.filter(function (j) { return j.id === (d.job || d.quick); })[0];
-      if (job && !job.avail(S)) job.run(job, !!d.quick);
+      if (job && !job.avail(S) && !heroBlock(job)) job.run(job, !!d.quick);
       return;
     }
     if (d.extra) { var jx = JOBS.filter(function (j) { return j.id === d.extra; })[0]; jx.extra().fn(); return; }
@@ -1736,6 +1750,7 @@
     if (d.life) { lifeModal(); return; }
     if (d.tree) { treeModal(); return; }
     if (d.wed) { wedModal(d.wed); return; }
+    if (d.leave) { leaveModal(d.leave); return; }
     if (d.dowry) { dowryModal(d.dowry); return; }
     if (d.dfirst) {
       var DF = G.S.family; DF.dowryFirst = DF.dowryFirst === false;
@@ -1940,6 +1955,7 @@
         L.svc ? tr('Нашёптываний на двойню-тройню', L.svc) : '',
         F.mut && F.mut.stage ? tr('Перемена от ведуньи', G.MUT[F.mut.type].name, 'стадия ' + F.mut.stage + ' из 5') : '',
         L.kittens ? tr('Котят родила', L.kittens) : '',
+        L.leftKids ? tr('Детей перемены отдала', L.leftKids) : '',
         L.lifeCut ? tr('Отдано ведунье лет жизни', L.lifeCut, 'за продлённое чадородие') : '',
         L.affairs ? tr('Измен мужу', L.affairs, L.affairsWomb ? 'по зову утробы: ' + L.affairsWomb : '') : '',
         L.affairsSeen ? tr('Муж догадывался', L.affairsSeen) : '',
@@ -2175,10 +2191,15 @@
     }
     return null;
   }
+  /* змеиха насиживает: сама хозяйка в этот сезон работать не может (дети и помощники — могут) */
+  function heroBlock(j) {
+    var b = G.broodLeft && G.broodLeft();
+    return b && j.id !== 'rest' ? 'Ты насиживаешь детей — ещё ' + G.days(b) + ' от них не отойдёшь.' : null;
+  }
   /* ---------- оценка дел ---------- */
   function apScore(id, P, who) {
     var S = G.S, f = S.field, st = G.stage(), j = jobById(id);
-    if (!j || j.avail(S)) return null;
+    if (!j || j.avail(S) || (!who && heroBlock(j))) return null;
     var r = null;
     switch (id) {
       case 'sow': r = { s: 1000 }; break;
@@ -2331,7 +2352,7 @@
     var P = apPlan(), best = { id: 'rest', s: 1 };
     JOBS.forEach(function (j) { var r = apScore(j.id, P, null); if (r && r.s > best.s) best = r; });
     var fs = apFairScore(P);
-    if (fs > best.s && !G.S.tools.loshad && !G.mutFairBlock()) best = { id: 'fair', s: fs };
+    if (fs > best.s && !G.S.tools.loshad && !G.mutFairBlock() && !heroBlock(jobById('fair'))) best = { id: 'fair', s: fs };
     return best;
   }
   function apDo(c) {

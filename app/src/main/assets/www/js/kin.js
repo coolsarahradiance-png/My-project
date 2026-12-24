@@ -148,7 +148,7 @@
   G.isDesc = function (p) { var r = p && G.kinIJ(p.id, G.S.family.heroId); return !!(r && r.j === 0 && r.i >= 1); };
   /* близкий человек: о его рождении и смерти — событие (а не только запись в летописи) */
   G.isClose = function (p) {
-    if (!p) return false;
+    if (!p || p.left) return false;
     if (!p.away && !p.married) return true;
     var r = G.kinIJ(p.id, G.S.family.heroId);
     return !!(r && (r.j === 0 || (r.j === 1 && r.i <= 2)));
@@ -203,6 +203,12 @@
     cheshuya: { name: 'чешуя', who: ['с чешуёй', 'с чешуёй'], match: 0.2, born: true,
       card: 'На спине и плечах — пятна мелкой медной чешуи. Под рубахой не видно, а в бане бабы шарахаются.',
       birth: 'на спинке пятна мелкой медной чешуи. Бабы шепчутся про Полоза' },
+    navye: { name: 'навье дитя', who: ['навья', 'навий'], all: 0.08, die: 0.7, born: true,
+      card: 'С рождения холодно: сердце бьётся редко, кожа студёная, во сне подолгу не дышит. Живёт как между жизнью и смертью — хворь почти не берёт, а сил меньше, чем у других.',
+      birth: 'дитя родилось холодным — живёт между жизнью и смертью' },
+    chern: { name: 'черноволосость', who: ['черноволосая', 'черноволосый'], match: -0.15, born: true,
+      card: 'Черноволосы, чернобровы, глаза — как омут. Красоты невиданной: сваты ходят охотнее.',
+      birth: 'черноволосое, чернобровое дитя — красоты невиданной' },
     epil: { name: 'падучая', who: ['с падучей', 'с падучей'], all: 0.08, match: 0.25, die: 1.6, born: true,
       card: 'Бьётся в падучей: бывает, упадёт и забьётся, потом лежит без сил. Одного к реке и к огню не пускают.',
       birth: 'На третий день у дитяти были судороги, потом ещё. Повитуха нахмурилась: «Падучая. Береги от воды и огня — с такими беда случается».' },
@@ -461,7 +467,7 @@
     }
 
     F.kids.slice().forEach(function (k) {
-      if (k.dead) return;
+      if (k.dead || k.left) return;
       var a = G.kidAge(k), f = k.sex === 'f', home = !k.away && !k.married;
       /* временная хворь домочадцев */
       if (k.sick) { k.sick.left--; if (k.sick.left <= 0) k.sick = null; }
@@ -553,7 +559,7 @@
      Если ни дочерей, ни внучек нет — дом может принять сестра или племянница, что живёт в доме. */
   G.heirs = function () {
     var F = G.S.family;
-    var list = F.kids.filter(function (k) { return k.sex === 'f' && !k.dead && G.isDesc(k); });
+    var list = F.kids.filter(function (k) { return k.sex === 'f' && !k.dead && !k.left && G.isDesc(k); });
     if (!list.length) list = F.kids.filter(function (k) {
       if (k.sex !== 'f' || k.dead || k.away || k.married || k.par === undefined) return false;
       var r = G.kinIJ(k.id, F.heroId); return r && r.j === 1 && r.i <= 2;
@@ -890,12 +896,13 @@
     var mo = p.mother !== undefined ? G.P(p.mother) : null, fa = p.par !== undefined && p.par !== p.mother ? G.P(p.par) : null;
     if (fa && fa.sex === 'm') t += 'Отец — ' + G.esc(fa.name) + (mo ? ', мать — ' + G.esc(mo.name || 'хозяйка') : '') + '. ';
     if (p.lover) t += 'Настоящий отец — ' + G.esc(p.lover.name) + ' (' + G.esc(p.lover.who) + ')' + (p.lover.kin ? ', родная кровь' : '') + '; ' + (p.known ? 'муж знает' : 'муж о том не ведает') + '. ';
+    if (p.left) t += cap(G.leftWord(p)) + '. ';
     if (p.mutLine) t += cap(G.mutLineWord(p)) + ' — станет хозяйкой, начнёт меняться раньше и в эту сторону. ';
     if (p.multi || p.womb) t += 'На ' + (f ? 'ней' : 'нём') + ' заговор ведуньи: ' + [p.multi ? 'многоплодие' : '', p.womb ? 'крепкая утроба' : ''].filter(Boolean).join(' и ') + ' — передастся детям. ';
     if (p.inb && !p.lover) t += 'Родители — ' + (p.inb >= 1 / 16 ? 'двоюродные' : 'дальняя родня') + ' брат и сестра. ';
     if (p.wife !== undefined && p.wife !== null && p.par === undefined) t += 'Пришла в дом невесткой ' + G.esc(p.from || '') + (p.kinNote ? ' (' + G.esc(p.kinNote) + ')' : '') + '. ';
     if (p.married) t += 'Вышла замуж в ' + p.married.year + '-м году, живёт своей семьёй. ';
-    if (p.away && !p.married) t += (p.spouse !== undefined || (p.wife !== undefined && p.wife !== null) ? 'Живёт своим двором. ' : 'Живёт не в доме — в семье родителей. ');
+    if (p.away && !p.married && !p.left) t += (p.spouse !== undefined || (p.wife !== undefined && p.wife !== null) ? 'Живёт своим двором. ' : 'Живёт не в доме — в семье родителей. ');
     var kids = G.childrenOf(p.id);
     if (p.hero && p.id !== F.heroId) kids = F.kids.concat(F.heroes).filter(function (c) { return c.par === p.id; });
     if (kids.length) t += 'Детей: ' + kids.length + (kids.filter(function (c) { return c.dead; }).length ? ', из них умерло ' + kids.filter(function (c) { return c.dead; }).length : '') + '. ';
