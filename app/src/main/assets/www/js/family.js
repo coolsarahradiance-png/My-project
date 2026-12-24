@@ -170,7 +170,8 @@
       k.lover = { name: L.name, who: L.who, kin: L.kin };
       k.wedAt = G.wedKey();
       G.lifeAdd('affairKids');
-      if (Math.random() < G.AFFAIR_REVEAL) k.revealAt = G.S.abs + rint(10, 30 * YD);
+      if (F.single) { k.cond = k.cond || []; if (k.cond.indexOf('bastard') < 0) k.cond.push('bastard'); k.known = 1; G.lifeAdd('bastards'); }
+      else if (Math.random() < G.AFFAIR_REVEAL) k.revealAt = G.S.abs + rint(10, 30 * YD);
     }
     return k;
   }
@@ -603,12 +604,13 @@
     /* Покров — сватовство */
     var hol = G.holiday();
     if (hol && hol.id === 'pokrov' && F.single && G.heroAge() >= G.BRIDE_AGE) {
-      if (Math.random() < 0.75) {
+      var nb = G.bastards ? G.bastards() : 0;
+      if (Math.random() < 0.75 * Math.pow(0.7, nb)) {
         F.single = false; F.wedAbs = S.abs; F.husId = null; F.husGenes = G.randGenes();
         F.log.push({ y: S.year, t: 'Свадьба: в дом вошёл зять-примак' });
         events.push({ title: 'Свадьба', text: ['Невеста с домом и хозяйством — завидная. После Покрова сваты пришли из соседней деревни: жених согласен идти к тебе в дом примаком.',
           'Сыграли свадьбу. Теперь в доме снова есть мужик — и снова могут быть дети.'] });
-      } else events.push({ title: 'Сватовство отложили', text: ['Сваты приходили, да не сговорились: жених не захотел идти в примаки. Через год придут другие.'] });
+      } else events.push(nb ? { title: 'Сваты обошли двор', text: [G.pick(G.BASTARD_POKROV)] } : { title: 'Сватовство отложили', text: ['Сваты приходили, да не сговорились: жених не захотел идти в примаки. Через год придут другие.'] });
     }
     if (hol && hol.id === 'pokrov') {
       G.kidHome().forEach(function (k) {

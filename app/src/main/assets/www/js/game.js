@@ -1073,8 +1073,9 @@
       run: function (job) {
         var ch = G.mutChase('church');
         if (ch) { G.save(); render(); G.modal('<h2>Выгнали из церкви</h2><p>' + esc(ch) + '</p><p class="muted">Ни службы, ни свечи, ни благословения — день пропал.' + (G.mutFinal() ? ' Пока ты такая, в церковь тебя не пустят.' : '') + '</p>', [{ label: 'Домой', fn: function () { afterWork(job.cost); } }]); return; }
+        var shame = G.churchShame();
         G.pray('church');
-        G.modal('<h2>В церкви</h2><p>Ты отстояла службу, поставила свечи Богородице и Параскеве Пятнице и попросила о детях. Батюшка благословил.</p><p class="muted">Полгода зачать вдвое легче. Свеча — 3 копейки.</p>',
+        G.modal('<h2>В церкви</h2>' + (shame ? '<p>' + esc(shame) + '</p><p class="muted">Епитимья: свеча — 5 копеек.</p>' : '') + '<p>Ты отстояла службу, поставила свечи Богородице и Параскеве Пятнице и попросила о детях. Батюшка благословил.</p><p class="muted">Полгода зачать вдвое легче. Свеча — 3 копейки.</p>',
           [{ label: 'Дальше', fn: function () { afterWork(job.cost); } }]);
       } },
     { id: 'midwife', group: 'Дорога', title: 'Сходить к повитухе', icon: 'baby', cost: 1,
@@ -1099,14 +1100,15 @@
         midwifeModal(talk, '', job);
       } },
     { id: 'affair', group: 'Дорога', title: 'Сходить налево', icon: 'leaf', cost: 1,
-      desc: function () { var F = G.S.family; return 'Тайком от мужа. Если в ближайший сезон понесёшь — то от него, а растить будешь как мужнино дитя. Муж может догадаться (за всю жизнь ребёнка — 7 из 100) и тогда, бывает, уходит из дома.' + (F && F.lover ? ' Сейчас — ' + F.lover.name + ', ещё ' + G.days(Math.max(0, F.lover.until - G.S.abs)) + '.' : ''); },
+      desc: function () { var F = G.S.family; if (F && F.single) return 'Ты не замужем — а сердцу не прикажешь. Встречаться тайком с милым: если в ближайший сезон понесёшь — родится дитя вне брака, «незаконнорождённое». Пересуды, епитимья в церкви, сваты станут обходить двор (каждое такое дитя — на треть реже), и детей этих сватают неохотнее.' + (F.lover ? ' Сейчас — ' + F.lover.name + ', ещё ' + G.days(Math.max(0, F.lover.until - G.S.abs)) + '.' : ''); return 'Тайком от мужа. Если в ближайший сезон понесёшь — то от него, а растить будешь как мужнино дитя. Муж может догадаться (за всю жизнь ребёнка — 7 из 100) и тогда, бывает, уходит из дома.' + (F && F.lover ? ' Сейчас — ' + F.lover.name + ', ещё ' + G.days(Math.max(0, F.lover.until - G.S.abs)) + '.' : ''); },
       avail: function () { return G.canAffair(); },
       run: function (job) {
         var cs = G.loverCands();
         G.modal('<h2>С кем?</h2><ul class="out">' + cs.map(function (c) { return '<li>' + esc(G.loverLine(c)) + '</li>'; }).join('') + '</ul><p class="muted">Только взрослые — от восемнадцати лет.</p>',
           cs.map(function (c, i) { return { label: c.name + (c.kin ? ' (' + c.who.split(',')[0] + ')' : ''), cls: i ? 'ghost' : '', fn: function () {
             G.affair(c, false); G.save(); render();
-            G.modal('<h2>Грех</h2><p>Вернулась затемно, муж уже спал. Никто не видел — а если и видел, то промолчит.</p><p class="muted">Сезон (' + G.days(G.AFFAIR_DAYS) + ') — если понесёшь, то от ' + esc(G.genName(c.name, 'm')) + '.' + (c.kin ? ' Родная кровь: дитя чаще родится с врождённой хворью.' : '') + '</p>', [{ label: 'Домой', fn: function () { afterWork(job.cost); } }]);
+            var sg = G.S.family.single;
+            G.modal('<h2>Грех</h2><p>' + (sg ? esc(G.pick(G.SINGLE_NIGHT)) : 'Вернулась затемно, муж уже спал. Никто не видел — а если и видел, то промолчит.') + '</p><p class="muted">Сезон (' + G.days(G.AFFAIR_DAYS) + ') — если понесёшь, то от ' + esc(G.genName(c.name, 'm')) + '.' + (sg ? ' Мужа нет — дитя будет незаконнорождённым, всё село узнает.' : '') + (c.kin ? ' Родная кровь: дитя чаще родится с врождённой хворью.' : '') + '</p>', [{ label: 'Домой', fn: function () { afterWork(job.cost); } }]);
           } }; }).concat([{ label: 'Передумала', cls: 'ghost', fn: function () { helperReset(); } }]));
       } },
     { id: 'witch', group: 'Дорога', title: 'Сходить к ведунье', icon: 'leaf', cost: 1,
