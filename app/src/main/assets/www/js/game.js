@@ -295,12 +295,14 @@
     if (G.broodLeft()) st += ' Ты насиживаешь детей — ещё ' + G.days(G.broodLeft()) + ' никакой работы, только отдых.';
     if (G.mutNoLimit()) st += ' Перемена сняла предел детей.';
     if (F.mutLine && !(F.mut && F.mut.stage)) st += ' В крови у тебя перемена: ' + G.MUT[F.mutLine].name.toLowerCase() + ' — к ведунье зачастишь, начнёшь меняться раньше других.';
+    if (F.bodyLv) st += ' Тело после ' + G.bodyGen(G.BODY_LV[F.bodyLv - 1].n) + ' (уровень ' + F.bodyLv + ' из 20)' + (G.BODY_LV[F.bodyLv - 1].pen ? ': работа хуже на ' + Math.round(G.BODY_LV[F.bodyLv - 1].pen * 100) + '%' : '') + '.';
     if (F.mut && F.mut.stage) { var MM = G.MUT[F.mut.type]; st += ' Перемена от ведуньи — ' + MM.name.toLowerCase() + ', стадия ' + F.mut.stage + ' из 5 («' + MM.stages[F.mut.stage - 1] + '»): ' + MM.card[F.mut.stage - 1];
       if (G.mutHyb()) { var M2 = G.MUT[F.mut2.type]; st += ' Вторая перемена — ' + M2.name.toLowerCase() + ', стадия ' + F.mut2.stage + ' из 5 («' + M2.stages[F.mut2.stage - 1] + '»): ' + M2.card[F.mut2.stage - 1] + (F.mut2.stage >= 5 ? ' Ты — гибрид: ' + G.lc(G.mutName()) + '.' : ' Ломит всё время: работа на 5% хуже.'); }
       (F.mutMore || []).forEach(function (m, i) { if (!m.stage) return; var MX = G.MUT[m.type]; st += ' ' + ['Третья', 'Четвёртая', 'Пятая'][i] + ' перемена — ' + MX.name.toLowerCase() + ', стадия ' + m.stage + ' из 5 («' + MX.stages[m.stage - 1] + '»)' + (i === 0 ? ', прошла легко.' : i === 1 ? ': всякая работа на ' + 2 * m.stage + '% лучше.' : ': тяга к ведунье.'); });
       if (G.mutCount() >= 3) st += ' Ты — ' + G.lc(G.mutName()) + '.';
       if (G.needLeft()) st += ' Тяга: ' + G.days(G.needLeft()) + ' сверх срока без ведуньи — работа хуже на ' + Math.round(Math.min(0.35, 0.03 * G.needLeft()) * 100) + '%.';
       if (G.doomLeft()) st += ' Осталось жить: ' + G.days(G.doomLeft()) + '.';
+      if (G.hideLeft()) st += ' Перемены скрыты ведуньей ещё ' + G.days(G.hideLeft()) + '.';
       if (F.beast) st += F.beast.born ? ' Ждёт ведунью выводок: ' + G.BEAST[F.beast.type].unit(F.beast.n) + ' — она заплатит ' + G.kop(G.beastPay()) + '.' : ' Утроба звериная: носишь ' + G.BEAST[F.beast.type].what + ', ещё ' + G.days(G.beastLeft()) + '.';
       if (G.beastAfterLeft()) st += ' После звериных родов: ' + G.BEAST[F.beastAfterT].awhy + ', ещё ' + G.days(G.beastAfterLeft()) + '.';
       if (F.splitWomb) { var wb = Object.keys(F.wombs || {}); st += ' Утроба раздельная' + (wb.length ? ': носят гнёзда — ' + wb.map(function (t) { return G.MUT[t].name.toLowerCase(); }).join(', ') : '') + '.'; }
@@ -362,6 +364,10 @@
       var r = G.heartHerb(); G.save(); render();
       G.modal('<h2>Сбор от тоски</h2><p>' + esc(r.text) + '</p><p class="muted">Ушло ' + G.kop(r.price) + '. Зов отпустил.</p>', [{ label: 'Домой', fn: function () { G.save(); job.after(); } }]);
     } });
+    if (F && F.mut && F.mut.stage) b.push({ label: 'Скрыть ' + (G.mutLayers().length > 1 ? 'гибридность' : 'перемену') + ' на сезон — ' + G.kop(G.HIDE_PRICE) + (G.hideLeft() ? ' (ещё ' + G.days(G.hideLeft()) + ')' : ''), disabled: !!G.hideLeft(), fn: buy(G.HIDE_PRICE, function () {
+      var t = G.mutHide(); G.save(); render();
+      G.modal('<h2>Скрыта</h2><p>' + esc(t) + '</p><p class="muted">Сезон (12 дней) люди видят в тебе простую бабу: повитуха и церковь не гонят, на ярмарку можно самой. Если носишь сразу от двух гнёзд и больше — повитуха и батюшка почуют неладное, но не прогонят. Ушло ' + G.kop(G.HIDE_PRICE) + '.</p>', [{ label: 'Домой', fn: done }]);
+    }) });
     /* вытравить плод */
     if (F) G.abortWhat().forEach(function (a) { b.push({ label: 'Вытравить плод: ' + a.label + ' — ' + G.kop(a.price), fn: buy(a.price, function () {
       G.modal('<h2>Вытравить плод</h2><p>Ведунья посмотрела на тебя долго и тяжело. «Сделать — сделаю. Да назад не воротишь. И не всякий раз проходит гладко». Подумай.</p><p class="muted">' + (a.k === 'beast' ? 'Звериную ношу ведунья вытравит без вреда, но и платы за выводок не будет.' : 'Беременность кончится. Несколько дней будешь слаба; в 10 случаях из 100 — тяжело: −1 год жизни и утроба дольше отдыхает. В церкви за это наложат епитимью.') + '</p>',
@@ -1081,9 +1087,9 @@
       run: function (job) {
         var ch = G.mutChase('church');
         if (ch) { G.save(); render(); G.modal('<h2>Выгнали из церкви</h2><p>' + esc(ch) + '</p><p class="muted">Ни службы, ни свечи, ни благословения — день пропал.' + (G.mutFinal() ? ' Пока ты такая, в церковь тебя не пустят.' : '') + '</p>', [{ label: 'Домой', fn: function () { afterWork(job.cost); } }]); return; }
-        var shame = G.churchShame();
+        var shame = G.churchShame(), hn = G.hideNote('church');
         G.pray('church');
-        G.modal('<h2>В церкви</h2>' + (shame ? '<p>' + esc(shame) + '</p><p class="muted">Епитимья: свеча — 5 копеек.</p>' : '') + '<p>Ты отстояла службу, поставила свечи Богородице и Параскеве Пятнице и попросила о детях. Батюшка благословил.</p><p class="muted">Полгода зачать вдвое легче. Свеча — 3 копейки.</p>',
+        G.modal('<h2>В церкви</h2>' + (hn ? '<p>' + esc(hn) + '</p>' : '') + (shame ? '<p>' + esc(shame) + '</p><p class="muted">Епитимья: свеча — 5 копеек.</p>' : '') + '<p>Ты отстояла службу, поставила свечи Богородице и Параскеве Пятнице и попросила о детях. Батюшка благословил.</p><p class="muted">Полгода зачать вдвое легче. Свеча — 3 копейки.</p>',
           [{ label: 'Дальше', fn: function () { afterWork(job.cost); } }]);
       } },
     { id: 'midwife', group: 'Дорога', title: 'Сходить к повитухе', icon: 'baby', cost: 1,
@@ -1103,7 +1109,7 @@
         var ch = G.mutChase('midwife');
         if (ch) { G.save(); render(); G.modal('<h2>Прогнали</h2><p>' + esc(ch) + '</p><p class="muted">Повитуха тебя не приняла — день пропал, копейки целы.' + (G.mutFinal() ? ' Пока ты такая, она не примет никогда.' : '') + '</p>', [{ label: 'Домой', fn: function () { afterWork(job.cost); } }]); return; }
         G.S.coins -= 3; G.unlock('povitukha'); G.lifeAdd('mw'); G.lifeAdd('mwCoins', 3);
-        var talk = G.midwifeTalk();
+        var talk = G.midwifeTalk(), hnm = G.hideNote('midwife'); if (hnm) talk.unshift(hnm);
         G.save(); render();
         midwifeModal(talk, '', job);
       } },

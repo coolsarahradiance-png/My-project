@@ -729,7 +729,7 @@
     F.lockUntil = undefined; F.nextC = null; F.nextFixed = false; F.nextCp = undefined; F.bless = null;
     F.sexWish = null; F.multiWish = null; F.shortNurse = false; F.weakUntil = 0; F.mwBan = 0; F.losses = 0; F.grown = 0;
     F.maxKids = null; F.noGap = false; F.fert = kid.fert || null; F.witchAlb = kid.fert ? 1 : null;
-    F.fertExt = 0; F.lifeCut = 0; F.mut = null; F.mut2 = null; F.mutMore = []; F.taintB = null; F.cursed = false; F.splitWomb = false; F.wombs = {}; F.wombLock = {}; F.doomAt = null; F.lastWitch = null; F.abortSin = 0; F.beast = null; F.beastAfter = 0; F.heartCall = false; F.taint5 = null; F.mutAche = 0; F.taint = 0; F.mutPts = {}; F.mutLine = kid.mutLine || null;
+    F.fertExt = 0; F.lifeCut = 0; F.mut = null; F.mut2 = null; F.mutMore = []; F.taintB = null; F.cursed = false; F.splitWomb = false; F.wombs = {}; F.wombLock = {}; F.doomAt = null; F.lastWitch = null; F.abortSin = 0; F.hideUntil = 0; F.bodyLv = 0; F.beast = null; F.beastAfter = 0; F.heartCall = false; F.taint5 = null; F.mutAche = 0; F.taint = 0; F.mutPts = {}; F.mutLine = kid.mutLine || null;
     F.multi = kid.multi || null; F.multiRod = kid.multi || null; F.womb = kid.womb || null; F.wombRod = kid.womb || null; F.lover = null;
     F.life = { pregs: own.length, births: own.length, twins: 0, triplets: 0, hard: 0, mw: 0, mwCoins: 0, potion: 0, sexAm: 0, multiAm: 0, haste: 0, svc: 0, church: 0, palomnik: 0, prayCoins: 0, lossSeen: 0 };
     F.single = !wasMarried; F.wedAbs = wasMarried ? (kid.married ? kid.married.at : S.abs) : undefined;
