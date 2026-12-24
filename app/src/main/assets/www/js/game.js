@@ -386,16 +386,25 @@
           } }; }).concat([{ label: 'Передумала', cls: 'ghost', fn: done }]));
       }) });
     }
-    /* проклятье: большая гибридизация по просьбе; ведунья сама платит */
-    if (F && F.mut2 && F.mut2.stage) {
-      var cb = G.curseBlock();
-      b.push({ label: 'Попросить проклятья (большая перемена) — она заплатит ' + G.kop(G.cursePay()) + (cb ? ' (' + cb + ')' : ''), disabled: !!cb, fn: function () {
-        var no = G.mutLayers().length + 1;
-        G.modal('<h2>Проклятье</h2><p>Ведунья перестала усмехаться. «Сама просишь? Знаешь, что будет? ' + (no === 3 ? 'Третье пойдёт легко — тело твоё уже привыкло.' : no === 4 ? 'Четвёртое даст тебе силы и годы — так бывает, редко, да бывает.' : 'Пятое — последнее. Привяжет тебя ко мне, а как дойдёт до конца — пять лет тебе, и ни днём больше.') + '»</p><p class="muted">Новая перемена начнётся сразу, с 1-й стадии; дальше — как обычно, не чаще стадии в год. Ведунья заплатит ' + G.kop(G.cursePay()) + '. Проклятье откроет и раздельную утробу.</p>',
-          [{ label: 'Проклинай', fn: function () {
-            var r = G.mutCurse(); G.save(); render();
-            G.modal('<h2>Проклята</h2><p>' + esc(r.text) + '</p><p>' + esc(r.say) + '</p><p>' + esc(G.CURSE_PAY) + '</p><p class="muted">' + (r.no === 3 ? 'Третья' : r.no === 4 ? 'Четвёртая' : 'Пятая') + ' перемена — ' + esc(G.MUT[r.type].name.toLowerCase()) + ', 1-я стадия. Теперь ты — ' + esc(G.lc(G.mutName())) + '. Получено ' + G.kop(r.pay) + '.' + (r.no === 3 ? ' Пройдёт легко, жизни не отнимет.' : r.no === 4 ? ' Каждая стадия — сила в работе и год жизни назад.' : ' Без ведуньи дольше 12 дней — ломка. На 5-й стадии — пять лет до конца.') + '</p>', [{ label: 'Домой', fn: done }]);
-          } }, { label: 'Не надо', cls: 'ghost', fn: done }]);
+    /* проклятье по просьбе — с первой перемены; выбрать, на что проклясть, можно за доплату */
+    if (F) {
+      var cb = G.curseBlock(), cno = G.curseNo();
+      var ORD = ['первую', 'вторую', 'третью', 'четвёртую', 'пятую'];
+      b.push({ label: 'Попросить проклятья (' + (ORD[cno - 1] || 'ещё одну') + ' перемену) — она заплатит ' + G.kop(G.cursePay()) + (cb ? ' (' + cb + ')' : ''), disabled: !!cb, fn: function () {
+        var pay = G.cursePay(), net = pay - G.CURSE_PICK;
+        var go = function (pick) { return function () {
+          if (pick && net < 0 && S.coins < -net) { G.modal('<h2>Ведунья</h2><p>«Выбирать — за деньги. А у тебя их нет». Нужно доплатить ' + G.kop(-net) + '.</p>', [{ label: 'Уйти', fn: done }]); return; }
+          var r = G.mutCurse(pick); G.save(); render();
+          var nm = G.mutLayers().length > 1 ? 'Теперь ты — ' + esc(G.lc(G.mutName())) + '. ' : '';
+          var how = r.no === 1 ? 'Дальше пойдёт как обычно: не чаще стадии в год.' : r.no === 2 ? 'Вторая идёт через боль.' : r.no === 3 ? 'Пройдёт легко, жизни не отнимет.' : r.no === 4 ? 'Даст силы и годы: +2% к работе и год жизни за каждую стадию.' : 'Привяжет к ведунье: без неё дольше 12 дней — ломка. Дойдёт до 5-й стадии — через пять лет смерть.';
+          G.modal('<h2>Проклята</h2><p>' + esc(r.choose) + '</p><p>' + esc(r.ritual) + '</p><p>' + esc(r.say) + '</p><p>' + esc(r.pay) + '</p>' + r.extra.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('') +
+            '<p class="muted">' + ['Первая', 'Вторая', 'Третья', 'Четвёртая', 'Пятая'][r.no - 1] + ' перемена — ' + esc(G.MUT[r.type].name.toLowerCase()) + ', 1-я стадия. ' + nm + (r.net >= 0 ? 'Получено ' + G.kop(r.net) : 'Доплачено ' + G.kop(-r.net)) + (r.pick ? ' (выбор — за доплату ' + G.kop(G.CURSE_PICK) + ')' : '') + '. ' + how + ' Проклятье открывает и раздельную утробу.</p>',
+            [{ label: 'Домой', fn: done }]);
+        }; };
+        var opts = [{ label: 'Пусть выберет сама — заплатит ' + G.kop(pay), fn: go(null) }];
+        G.mutFree().forEach(function (t) { opts.push({ label: 'Проклясть на «' + G.MUT[t].name.toLowerCase() + '» — ' + (net >= 0 ? 'заплатит ' + G.kop(net) : 'доплатишь ' + G.kop(-net)), disabled: net < 0 && S.coins < -net, fn: go(t) }); });
+        opts.push({ label: 'Не надо', cls: 'ghost', fn: done });
+        G.modal('<h2>Проклятье</h2><p>' + esc(G.CURSE_WARN[cno - 1]) + '</p><p class="muted">Новая перемена начнётся сразу с 1-й стадии, дальше не чаще стадии в год. Если выберет ведунья, она заплатит ' + G.kop(pay) + '. Если выбираешь сама, она удержит ' + G.kop(G.CURSE_PICK) + ' за выбор.</p>', opts);
       } });
     }
     if (F && F.cursed && !F.splitWomb) b.push({ label: 'Попросить раздельную утробу — даром', fn: function () {
