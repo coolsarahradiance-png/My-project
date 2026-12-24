@@ -291,7 +291,10 @@
     if (G.broodLeft()) st += ' Ты насиживаешь детей — ещё ' + G.days(G.broodLeft()) + ' никакой работы, только отдых.';
     if (G.mutNoLimit()) st += ' Перемена сняла предел детей.';
     if (F.mutLine && !(F.mut && F.mut.stage)) st += ' В крови у тебя перемена: ' + G.MUT[F.mutLine].name.toLowerCase() + ' — к ведунье зачастишь, начнёшь меняться раньше других.';
-    if (F.mut && F.mut.stage) { var MM = G.MUT[F.mut.type]; st += ' Перемена от ведуньи — ' + MM.name.toLowerCase() + ', стадия ' + F.mut.stage + ' из 5 («' + MM.stages[F.mut.stage - 1] + '»): ' + MM.card[F.mut.stage - 1] + ' ' + G.mutSelf(); }
+    if (F.mut && F.mut.stage) { var MM = G.MUT[F.mut.type]; st += ' Перемена от ведуньи — ' + MM.name.toLowerCase() + ', стадия ' + F.mut.stage + ' из 5 («' + MM.stages[F.mut.stage - 1] + '»): ' + MM.card[F.mut.stage - 1];
+      if (G.mutHyb()) { var M2 = G.MUT[F.mut2.type]; st += ' Вторая перемена — ' + M2.name.toLowerCase() + ', стадия ' + F.mut2.stage + ' из 5 («' + M2.stages[F.mut2.stage - 1] + '»): ' + M2.card[F.mut2.stage - 1] + (F.mut2.stage >= 5 ? ' Ты — гибрид: ' + G.mutName().toLowerCase() + '.' : ' Ломит всё время: работа на 5% хуже.'); }
+      if (G.mutAcheLeft()) st += ' Ломка второй перемены — ещё ' + G.days(G.mutAcheLeft()) + ', всякая работа на 25% хуже.';
+      st += ' ' + G.mutSelf(); }
     if (F.fertExt) st += ' Ведунья продлила тебе чадородие на ' + G.ageWord(F.fertExt) + ' — ценой ' + G.ageWord(F.lifeCut) + ' жизни.';
     if (F.multi || F.womb) st += ' На тебе заговор ведуньи: ' + [F.multi ? 'многоплодие' : '', F.womb ? 'крепкая утроба' : ''].filter(Boolean).join(' и ') + '.';
     if (F.lover && !F.preg && G.S.abs <= F.lover.until) st += ' Этот сезон понесёшь — от ' + G.genName(F.lover.name, 'm') + '.';
@@ -360,18 +363,18 @@
         function (r) { return 'Заговор лёг на ' + r.n + ' детей и перейдёт к их детям. Скажется он на той, что станет хозяйкой: она будет носить крепко — и будет так же неспокойна.'; })(G.witchWombRod());
     }) });
     if (F && F.mut && F.mut.stage) {
-      var MU = G.mutOf(), stg = F.mut.stage, CU = G.MUT_CURE;
-      b.push({ label: 'Отвести перемену на стадию назад — ' + G.kop(CU.back(stg)), fn: buy(CU.back(stg), function () {
+      var H2 = F.mut2 && F.mut2.stage ? F.mut2 : null, MU = H2 ? G.MUT[H2.type] : G.mutOf(), stg = H2 ? H2.stage : F.mut.stage, CU = G.MUT_CURE, stAll = F.mut.stage + (H2 ? H2.stage : 0);
+      b.push({ label: (H2 ? 'Отвести вторую перемену на стадию назад — ' : 'Отвести перемену на стадию назад — ') + G.kop(CU.back(stg)), fn: buy(CU.back(stg), function () {
         var r = G.mutBack(); G.save(); render();
-        G.modal('<h2>Назад</h2><p>Ведунья окурила тебя полынью и вытянула из-под кожи что-то холодное, тонкое, как волос. «Отпустило маленько. Да не насовсем».</p><p class="muted">' + (r.stage ? 'Теперь ' + MU.name.toLowerCase() + ', стадия ' + r.stage + ' из 5. ' : 'Перемена затихла — но может вернуться, если опять зачастишь. ') + 'Дальше пойдёт не раньше чем через год. Ушло ' + G.kop(r.price) + '.</p>', [{ label: 'Домой', fn: done }]);
+        G.modal('<h2>Назад</h2><p>Ведунья окурила тебя полынью и вытянула из-под кожи что-то холодное, тонкое, как волос. «Отпустило маленько. Да не насовсем».</p><p class="muted">' + (r.stage ? 'Теперь ' + (H2 ? 'вторая перемена — ' : '') + MU.name.toLowerCase() + ', стадия ' + r.stage + ' из 5. ' : H2 ? 'Вторая перемена ушла, осталась одна — ' + G.MUT[F.mut.type].name.toLowerCase() + '. ' : 'Перемена затихла — но может вернуться, если опять зачастишь. ') + 'Дальше пойдёт не раньше чем через год. Ушло ' + G.kop(r.price) + '.</p>', [{ label: 'Домой', fn: done }]);
       }) });
-      b.push({ label: 'Снять перемену совсем — ' + G.kop(CU.all(stg)), fn: buy(CU.all(stg), function () {
+      b.push({ label: (H2 ? 'Снять обе перемены совсем — ' : 'Снять перемену совсем — ') + G.kop(CU.all(stAll)), fn: buy(CU.all(stAll), function () {
         var r = G.mutCureAll(); G.save(); render();
         G.modal('<h2>Снято</h2><p>Три ночи ведунья парила тебя в бане на болотной воде и шептала в спину, а на третью ночь вынула из тебя ' + ({ 'Птица': 'серое перо, длинное, как коса', 'Кошка': 'рыжий клок шерсти с кошачьим когтем', 'Мавка': 'горсть речной тины с лягушачьей икрой', 'Паучиха': 'клубок белой липкой нити', 'Змеиха': 'медную чешую да сухую змеиную шкурку' })[r.was] + '. Ведунья бросила это в печь.</p><p>«Ты теперь чистая. А зачастишь опять — всё сначала начнётся».</p><p class="muted">Перемены больше нет, порча сошла. Ушло ' + G.kop(r.price) + '.</p>', [{ label: 'Домой', fn: done }]);
       }) });
-      b.push({ label: 'Обернуть перемену в другую — ' + G.kop(CU.change), fn: buy(CU.change, function () {
+      b.push({ label: (H2 ? 'Обернуть вторую перемену в другую — ' : 'Обернуть перемену в другую — ') + G.kop(CU.change), fn: buy(CU.change, function () {
         G.modal('<h2>Во что обернуть?</h2><p>«Стадию не убавлю, а повернуть — поверну. Только это тоже колдовство — порчи прибавится».</p>',
-          Object.keys(G.MUT).filter(function (t) { return t !== F.mut.type; }).map(function (t) { return { label: G.MUT[t].name, fn: function () {
+          Object.keys(G.MUT).filter(function (t) { return t !== F.mut.type && !(H2 && t === H2.type); }).map(function (t) { return { label: G.MUT[t].name, fn: function () {
             var r = G.mutChange(t); G.save(); render();
             G.modal('<h2>' + esc(G.MUT[t].name) + '</h2><p>Ведунья перевернула над тобой решето, и всё, что было в тебе от ' + esc(r.was.toLowerCase()) + ', пересыпалось в другое.</p><p class="muted">Теперь ' + esc(G.MUT[t].name.toLowerCase()) + ', стадия ' + stg + ' из 5: ' + esc(G.MUT[t].card[stg - 1]) + ' Ушло ' + G.kop(r.price) + '.</p>', [{ label: 'Домой', fn: done }]);
           } }; }).concat([{ label: 'Передумала', cls: 'ghost', fn: done }]));
@@ -1968,7 +1971,8 @@
         L.multiAm ? tr('Оберегов на двойню или тройню', L.multiAm) : '',
         L.haste ? tr('Заговоров на скорое чадородие', L.haste) : '',
         L.svc ? tr('Нашёптываний на двойню-тройню', L.svc) : '',
-        F.mut && F.mut.stage ? tr('Перемена от ведуньи', G.MUT[F.mut.type].name, 'стадия ' + F.mut.stage + ' из 5') : '',
+        F.mut && F.mut.stage ? tr('Перемена от ведуньи', G.mutName(), 'стадия ' + F.mut.stage + ' из 5' + (G.mutHyb() ? ' + ' + F.mut2.stage + ' из 5' : '')) : '',
+        L.hybPain ? tr('Ломок второй перемены', L.hybPain) : '',
         L.kittens ? tr('Котят родила', L.kittens) : '',
         L.noGapBirths ? tr('Родов без перерыва', L.noGapBirths) : '',
         L.leftKids ? tr('Детей перемены отдала', L.leftKids) : '',
