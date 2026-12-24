@@ -85,6 +85,10 @@
     if (ev.length || STAND_LOG.length) showEvents(ev);
     else checkFinish();
   }
+  /* зов сердца: героиня сама идёт к ведунье — и без покупки не уйдёт */
+  function heartWitch(after, intro) {
+    G.modal('<h2>Зов сердца</h2>' + (intro || '') + '<p class="muted">Ноги несут тебя к ведунье. Без покупки обратно не отпустит.</p>', [{ label: 'Идти', fn: function () { witchModal({ cost: 0, forced: true, after: after }); } }]);
+  }
   function showEvents(ev) {
     if (!AP.on) { G.deathNews.length = 0; G.kinNews.length = 0; if (G.pauseEv) G.pauseEv.length = 0; }
     var html = standHtml() + ev.map(function (e) {
@@ -93,7 +97,7 @@
     var S = G.S;
     if (S.season === 0 && S.day === 1) html += '<p>Пора готовить семена: лён сеют с конца апреля, когда прогреется пашня.</p>';
     if (S.season === 3) html += '<p class="muted">Зимой в поле работы нет — время прясть и ткать.</p>';
-    G.modal(html, [{ label: 'Дальше', fn: checkFinish }]);
+    G.modal(html, [{ label: 'Дальше', fn: function () { if (!AP.on && S.family && S.family.heartCall) heartWitch(checkFinish); else checkFinish(); } }]);
   }
 
   /* ---------- Мини-игра или «без игры» ---------- */
@@ -297,6 +301,8 @@
       if (G.mutCount() >= 3) st += ' Ты — ' + G.lc(G.mutName()) + '.';
       if (G.needLeft()) st += ' Тяга: ' + G.days(G.needLeft()) + ' сверх срока без ведуньи — работа хуже на ' + Math.round(Math.min(0.35, 0.03 * G.needLeft()) * 100) + '%.';
       if (G.doomLeft()) st += ' Осталось жить: ' + G.days(G.doomLeft()) + '.';
+      if (F.beast) st += F.beast.born ? ' Ждёт ведунью выводок: ' + G.BEAST[F.beast.type].unit(F.beast.n) + ' — она заплатит ' + G.kop(G.beastPay()) + '.' : ' Утроба звериная: носишь ' + G.BEAST[F.beast.type].what + ', ещё ' + G.days(G.beastLeft()) + '.';
+      if (G.beastAfterLeft()) st += ' После звериных родов: ' + G.BEAST[F.beastAfterT].awhy + ', ещё ' + G.days(G.beastAfterLeft()) + '.';
       if (F.splitWomb) { var wb = Object.keys(F.wombs || {}); st += ' Утроба раздельная' + (wb.length ? ': носят гнёзда — ' + wb.map(function (t) { return G.MUT[t].name.toLowerCase(); }).join(', ') : '') + '.'; }
       if (G.mutAcheLeft()) st += ' Ломка второй перемены — ещё ' + G.days(G.mutAcheLeft()) + ', всякая работа на 25% хуже.';
       st += ' ' + G.mutSelf(); }
@@ -343,8 +349,35 @@
     if (F) { var wasNeed = G.needLeft(); F.lastWitch = S.abs; if (wasNeed) G.toast && G.toast('Тяга отпустила — ты у ведуньи.'); }
     var kidsLeft = own.filter(function (k) { return !k.fert; }).length;
     var young = F ? G.kidHome().filter(function (k) { return G.kidAge(k) < 30 && (k.wife === undefined || k.wife === null); }) : [];
-    var b = [], done = function () { afterWork(job.cost); };
+    var c0 = S.coins, l0 = F ? F.log.length : 0;
+    var b = [], done = job.forced ? function () {
+      if (S.coins === c0 && F.log.length === l0) {
+        G.modal('<h2>Тело не слушается</h2><p>' + esc(G.pick(G.HEART_STUCK)) + '</p><p>' + esc(G.pick(G.HEART_REACT)) + '</p><p class="muted">Пришла по зову сердца — без покупки не уйти.</p>', [{ label: 'Вернуться к ведунье', fn: function () { witchModal(job); } }]);
+        return;
+      }
+      F.heartCall = false; F.lastWitch = S.abs; G.save(); job.after();
+    } : function () { afterWork(job.cost); };
     var buy = function (price, fn) { return function () { if (S.coins < price) { G.modal('<h2>Ведунья</h2><p>«Денег нет — и разговора нет». Нужно ' + G.kop(price) + '.</p>', [{ label: 'Уйти', fn: done }]); return; } fn(); }; };
+    if (job.forced) b.push({ label: 'Купить травяной сбор от тоски — ' + G.kop(Math.min(30, S.coins)) + (S.coins < 30 ? ' (всё, что есть)' : ''), fn: function () {
+      var r = G.heartHerb(); G.save(); render();
+      G.modal('<h2>Сбор от тоски</h2><p>' + esc(r.text) + '</p><p class="muted">Ушло ' + G.kop(r.price) + '. Зов отпустил.</p>', [{ label: 'Домой', fn: function () { G.save(); job.after(); } }]);
+    } });
+    /* звериная утроба: выводок — ведунье */
+    if (F && F.beast && F.beast.born) b.push({ label: 'Отнести ведунье: ' + G.BEAST[F.beast.type].unit(F.beast.n) + ' — она заплатит ' + G.kop(G.beastPay()), fn: function () {
+      var r = G.beastGive(); G.save(); render();
+      G.modal('<h2>Отнесла</h2><p>' + esc(r.text) + '</p><p class="muted">Получено ' + G.kop(r.pay) + '.</p>', [{ label: 'Домой', fn: done }]);
+    } });
+    if (F && F.mut) {
+      var ab = G.beastBlock(), ap = G.accelPrice();
+      b.push({ label: 'Подогнать перемену на стадию вперёд — ' + G.kop(ap) + (ab ? ' (' + ab + ')' : ''), disabled: !!ab, fn: buy(ap, function () {
+        var L = G.mutLayers(), lt = L[L.length - 1].type, B = G.BEAST[lt];
+        G.modal('<h2>Подогнать перемену</h2><p>' + esc(G.pick(G.ACCEL_WARN)) + '</p><p class="muted">' + G.MUT[lt].name + ': сразу следующая стадия. Утроба понесёт ' + B.what + ' — ' + G.days(B.days) + ', пока носишь — работа хуже, обычное дитя не зачнётся. Повитуха и церковь прогонят. Родится не дитя: ' + B.unit(B.n()).replace(/^\d+ /, '') + ' — в родословную не войдут; ведунья выкупит.</p>',
+          [{ label: 'Подгоняй', fn: function () {
+            var r = G.mutAccel(); G.save(); render();
+            G.modal('<h2>Подогнала</h2><p>' + esc(r.text) + '</p><p>' + esc(r.conc) + '</p>' + r.extra.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join('') + '<p class="muted">' + esc(G.MUT[r.type].name) + ', стадия ' + r.stage + ' из 5: ' + esc(r.card) + ' Носишь ' + r.what + ' — ' + G.days(r.days) + '. Ушло ' + G.kop(r.price) + '.</p>', [{ label: 'Домой', fn: done }]);
+          } }, { label: 'Не надо', cls: 'ghost', fn: done }]);
+      }) });
+    }
     if (F && G.married()) b.push({ label: 'Чадородие сверх меры — ' + G.kop(W.many()), fn: buy(W.many(), function () {
       var r = G.witchMany(); G.save(); render();
       G.modal('<h2>Чадородие</h2><p>Ведунья поила тебя горьким отваром, жгла над тобой пучок травы и шептала в темноте. «Теперь хоть двадцать, хоть больше — сколько утроба выдержит».</p>' +
@@ -464,8 +497,8 @@
       apStart(3 * 48, true);
     }) });
     b.push({ label: 'Уйти', cls: 'ghost', fn: done });
-    var mw = G.mutWarn();
-    G.modal('<h2>Ведунья</h2><p>' + G.pick(WITCH_SAY) + '</p>' + (mw ? '<p><b class="warn">' + esc(mw) + '</b></p>' : '') + '<p class="muted">Всё, что ведунья делает про детей (чадородие, многоплодие, крепкая утроба, четверня, годы ребёнку), может обернуться бедой: белые дети, а у того, на ком колдовали, — помутнение разума (примерно у каждого пятого). У тебя ' + G.kop(S.coins) + '.</p>', b);
+    var mw = G.mutWarn(), bw = F && F.beast && !F.beast.born ? G.pick(G.BEAST_WD[F.beast.type]) : '';
+    G.modal('<h2>Ведунья</h2><p>' + (job.forced ? 'Ведунья ждала тебя на пороге: «Пришла? Знала, что придёшь. Заходи — купишь что-нибудь, тогда и отпущу».' : G.pick(WITCH_SAY)) + '</p>' + (bw ? '<p>' + esc(bw) + '</p>' : '') + (mw ? '<p><b class="warn">' + esc(mw) + '</b></p>' : '') + '<p class="muted">Всё, что ведунья делает про детей (чадородие, многоплодие, крепкая утроба, четверня, годы ребёнку), может обернуться бедой: белые дети, а у того, на ком колдовали, — помутнение разума (примерно у каждого пятого). У тебя ' + G.kop(S.coins) + '.</p>', b);
   }
   /* подкинуть дитя, рождённое в перемене */
   function leaveModal(id) {
@@ -2450,6 +2483,13 @@
     if (G.deathNews.length) {
       if (AP.sleep) AP.news = AP.news.concat(G.deathNews.splice(0));
       else { G.save(); render(); return apStop('смерть в семье'); }
+    }
+    if (S.family && S.family.heartCall) {
+      var hp = G.pauseEv.splice(0);
+      G.save(); render(); AP.on = false; apBar();
+      heartWitch(function () { G.closeModal(); AP.on = true; apBar(); AP.t = setTimeout(apStep, AP.delay); },
+        '<p class="muted">' + (AP.sleep ? 'Сквозь колдовской сон' : 'Автоигра приостановлена') + ' — ' + esc(when) + '.</p>' + hp.map(function (e) { return '<p><b>' + esc(e.title) + '.</b> ' + e.text.map(esc).join(' ') + '</p>'; }).join(''));
+      return;
     }
     /* автоигра и «сон» прерываются на роды, перемены и смерть своих детей — и можно продолжить */
     if (G.pauseEv.length && !AP.noPause && !(AP.until && S.abs >= AP.until)) {
