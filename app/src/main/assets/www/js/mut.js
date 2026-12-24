@@ -463,7 +463,7 @@
     var left = G.ownKids().filter(function (k) { return !k.dead && S.abs - k.born < 20; }).length;
     var txt = 'За одну ночь угасли ' + gone.map(function (k) { return k.name; }).join(', ') + ' — тихо, один за другим, как гаснут лучины. Ты знала, что так будет.';
     events.push({ title: 'Паучьи дети', death: true, text: [txt, left ? 'Выжили и окрепли ' + left + ' — эти будут жить.' : '', 'Ты сама обмотала каждого белой нитью, и так их и похоронили — в коконах, под берёзой у погоста.'].filter(Boolean) });
-    G.deathNews.push(txt);
+    G.kinNews.push(txt);
     G.pauseEv.push(events[events.length - 1]);
   };
   G.broodLeft = function () { var F = G.S.family; return F && F.brood && G.S.abs < F.brood ? F.brood - G.S.abs : 0; };

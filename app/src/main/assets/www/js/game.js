@@ -2389,18 +2389,19 @@
       if (AP.sleep) AP.news = AP.news.concat(G.deathNews.splice(0));
       else { G.save(); render(); return apStop('смерть в семье'); }
     }
-    /* «сон» прерывается на роды, перемены и смерть своих детей — и можно спать дальше */
-    if (AP.sleep && G.pauseEv.length && !(AP.until && S.abs >= AP.until)) {
+    /* автоигра и «сон» прерываются на роды, перемены и смерть своих детей — и можно продолжить */
+    if (G.pauseEv.length && !AP.noPause && !(AP.until && S.abs >= AP.until)) {
       var pe = G.pauseEv.splice(0);
       G.save(); render(); apBar();
       AP.on = false;
       var left = AP.until ? AP.until - S.abs : 0;
-      G.modal('<p class="muted">Сквозь сон — ' + esc(when) + (left ? ', до пробуждения ещё ' + G.days(left) : '') + '</p>' + pe.map(function (e) { return '<h2>' + esc(e.title) + '</h2>' + e.text.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join(''); }).join(''),
-        [{ label: 'Спать дальше', fn: function () { AP.on = true; apBar(); AP.t = setTimeout(apStep, AP.delay); } },
-         { label: 'Проснуться', cls: 'ghost', fn: function () { AP.on = true; apStop('проснулась'); } }]);
+      G.modal('<p class="muted">' + (AP.sleep ? 'Сквозь сон — ' + esc(when) + (left ? ', до пробуждения ещё ' + G.days(left) : '') : 'Автоигра приостановлена — ' + esc(when) + (left ? ', до конца ещё ' + G.days(left) : '')) + '</p>' + pe.map(function (e) { return '<h2>' + esc(e.title) + '</h2>' + e.text.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join(''); }).join(''),
+        [{ label: AP.sleep ? 'Спать дальше' : 'Играть дальше', fn: function () { AP.on = true; apBar(); AP.t = setTimeout(apStep, AP.delay); } },
+         { label: AP.sleep ? 'Спать без пробуждений' : 'Дальше без остановок', cls: 'ghost', fn: function () { AP.on = true; AP.noPause = true; apBar(); AP.t = setTimeout(apStep, AP.delay); } },
+         { label: AP.sleep ? 'Проснуться' : 'Остановить', cls: 'ghost', fn: function () { AP.on = true; apStop(AP.sleep ? 'проснулась' : 'остановлено'); } }]);
       return;
     }
-    if (!AP.sleep) G.pauseEv.length = 0;
+    G.pauseEv.length = 0;
     if (AP.log.length > 400) AP.log.shift();
     G.save(); render(); apBar();
     if (AP.until && S.abs >= AP.until) return apStop('срок вышел');
@@ -2424,7 +2425,7 @@
   function apStart(days, sleep) {
     var S = G.S;
     G.closeModal();
-    AP.on = true; AP.log = []; AP.until = days ? S.abs + days : 0; AP.sleep = !!sleep; AP.news = []; G.pauseEv.length = 0;
+    AP.on = true; AP.log = []; AP.until = days ? S.abs + days : 0; AP.sleep = !!sleep; AP.noPause = false; AP.news = []; G.pauseEv.length = 0;
     if (sleep) AP.delay = 0;
     AP.start = { abs: S.abs, coins: S.coins, spun: S.stats.spun, woven: S.stats.woven, sold: S.stats.sold, orders: S.stats.orders, chapter: S.chapter, kids: S.family ? G.nOwn() : 0,
       strips: S.field.strips, tools: Object.keys(S.tools).filter(function (k) { return S.tools[k]; }).length };
