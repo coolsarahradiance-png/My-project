@@ -181,6 +181,8 @@
     F.sexWish = null;
     return out;
   }
+  G._newKids = function (F, n) { return newKids(F, n); };
+  G._kidsList = function (ks) { return kidsList(ks); };
   function kidsList(ks) {
     var w = ks.map(function (k) { return (k.sex === 'f' ? 'дочь ' : 'сын ') + k.name; });
     return w.length > 1 ? w.slice(0, -1).join(', ') + ' и ' + w[w.length - 1] : w[0];
@@ -572,6 +574,7 @@
     });
 
     /* хозяйка в летах: с шестидесяти год от года всё ближе к концу */
+    if (F.doomAt && S.abs >= F.doomAt) { G.doomDies(events); return; }
     if (Math.random() < 1 - Math.pow(1 - G.heroDeath(), 1 / YD)) { G.heroDies(events); return; }
 
     /* родня: внуки, невестки, хвори, свадьбы сыновей, смерти в чужих семьях */

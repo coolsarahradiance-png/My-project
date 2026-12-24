@@ -215,6 +215,9 @@
     zmeiglaz: { name: 'змеиный взгляд', who: ['змееглазая', 'змееглазый'], match: 0.2, winter: 0.1, born: true,
       card: 'Зрачки щёлочкой, взгляд тяжёлый, не мигает; кончик языка раздвоен. Зимой сонлива и мёрзнет — работа хуже. Скотина под её взглядом замирает. Мать — змеиха.',
       birth: 'глазки открылись — а зрачки вертикальные, как у змейки, и не моргает. Высунул язычок — раздвоенный на кончике' },
+    smesok: { name: 'дитя-смесок', who: ['смесок', 'смесок'], all: -0.04, match: 0.3, die: 1.15, born: true,
+      card: 'Дитя гибрида: в нём перемешано всё, что было в матери, — то перо, то коготь, то чешуйка, то лишний глазок. Ловкое, всё понемногу умеет, но людям чужое: сватают редко, а хворь берёт чаще.',
+      birth: 'дитя-смесок: на нём всего понемногу от матери' },
     navye: { name: 'навье дитя', who: ['навья', 'навий'], all: 0.08, die: 0.7, born: true,
       card: 'С рождения холодно: сердце бьётся редко, кожа студёная, во сне подолгу не дышит. Живёт как между жизнью и смертью — хворь почти не берёт, а сил меньше, чем у других.',
       birth: 'дитя родилось холодным — живёт между жизнью и смертью' },
@@ -628,7 +631,7 @@
     F.lockUntil = undefined; F.nextC = null; F.nextFixed = false; F.nextCp = undefined; F.bless = null;
     F.sexWish = null; F.multiWish = null; F.shortNurse = false; F.weakUntil = 0; F.mwBan = 0; F.losses = 0; F.grown = 0;
     F.maxKids = null; F.noGap = false; F.fert = kid.fert || null; F.witchAlb = kid.fert ? 1 : null;
-    F.fertExt = 0; F.lifeCut = 0; F.mut = null; F.mut2 = null; F.taint5 = null; F.mutAche = 0; F.taint = 0; F.mutPts = {}; F.mutLine = kid.mutLine || null;
+    F.fertExt = 0; F.lifeCut = 0; F.mut = null; F.mut2 = null; F.mutMore = []; F.taintB = null; F.cursed = false; F.splitWomb = false; F.wombs = {}; F.wombLock = {}; F.doomAt = null; F.lastWitch = null; F.taint5 = null; F.mutAche = 0; F.taint = 0; F.mutPts = {}; F.mutLine = kid.mutLine || null;
     F.multi = kid.multi || null; F.multiRod = kid.multi || null; F.womb = kid.womb || null; F.wombRod = kid.womb || null; F.lover = null;
     F.life = { pregs: own.length, births: own.length, twins: 0, triplets: 0, hard: 0, mw: 0, mwCoins: 0, potion: 0, sexAm: 0, multiAm: 0, haste: 0, svc: 0, church: 0, palomnik: 0, prayCoins: 0, lossSeen: 0 };
     F.single = !wasMarried; F.wedAbs = wasMarried ? (kid.married ? kid.married.at : S.abs) : undefined;

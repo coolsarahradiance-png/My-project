@@ -271,7 +271,7 @@
   };
   G.mutWho = function () {
     var F = G.S.family;
-    return G.mutHyb() ? G.hybName(F.mut.type, F.mut2.type).toLowerCase() : G.MUT[F.mut.type].who;
+    return G.mutHyb() ? G.lc(G.hybName(F.mut.type, F.mut2.type)) : G.MUT[F.mut.type].who;
   };
   /* вторая перемена идёт через боль: на каждой стадии — ломка, хворь и годы жизни */
   G.HYB_PAIN = [
@@ -449,6 +449,7 @@
   G.mutDay = function (events) {
     var S = G.S, F = S.family;
     if (!F) return;
+    G.kidMutDay(events); G.wombDay(events);
     var t = F.taint || 0;
     if (!F.mut) {
       /* с переменой в крови меняются раньше — с двух услуг, и всегда в свою линию */
@@ -461,14 +462,14 @@
       if (F.mutLine && G.MUT[F.mutLine]) best = F.mutLine;
       F.mut = { type: best, stage: 0, at: -999 };
     }
-    if (F.mut.stage >= 5 && G.hybDay(events)) return;
+    if (F.mut.stage >= 5) { var hb = G.hybDay(events), bb = G.bigDay(events); if (hb || bb) return; }
     var m = F.mut, M = G.MUT[m.type];
     /* больше одной стадии в год — нельзя */
     if (m.stage < 5 && S.abs - m.at >= YD && R() < Math.min(0.06, 0.006 * Math.max(1, t - G.MUT_START + 2))) {
       m.stage++; m.at = S.abs;
       if (m.stage === 1) G.ownKids().forEach(function (k) { if (!k.dead && !k.mutLine) G.mutGiveLine(k); });
       G.lifeAdd('mutStage');
-      F.log.push({ y: S.year, t: 'Перемена: ' + M.name.toLowerCase() + ', ' + m.stage + '-я стадия — ' + M.stages[m.stage - 1].toLowerCase() });
+      F.log.push({ y: S.year, t: 'Перемена: ' + G.lc(M.name) + ', ' + m.stage + '-я стадия — ' + M.stages[m.stage - 1].toLowerCase() });
       var lines = M.say[m.stage - 1].slice();
       var a = lines.splice(Math.floor(R() * lines.length), 1)[0], b = lines[Math.floor(R() * lines.length)];
       events.push({ title: (m.stage === 5 ? 'Ты — ' : 'Перемена: ') + (m.stage === 5 ? M.who : M.stages[m.stage - 1].toLowerCase()), text: [a, b, M.card[m.stage - 1]] });
@@ -503,8 +504,8 @@
       F.mutAche = S.abs + ache; F.lifeCut = (F.lifeCut || 0) + cut;
       G.lifeAdd('mutStage'); G.lifeAdd('hybPain'); G.lifeAdd('lifeCut', cut);
       var name = G.hybName(F.mut.type, m.type);
-      F.log.push({ y: S.year, t: 'Вторая перемена: ' + M.name.toLowerCase() + ', ' + m.stage + '-я стадия — ' + M.stages[m.stage - 1].toLowerCase() + '; ломка ' + G.days(ache) + ', −' + G.ageWord(cut) + ' жизни' });
-      events.push({ title: m.stage === 5 ? 'Ты — ' + name.toLowerCase() : 'Через боль: ' + M.stages[m.stage - 1].toLowerCase(), text: [G.hybSay(m.type, m.stage - 1), G.pick(G.HYB_PAIN[m.stage - 1]), G.hybReact(m.stage - 1), (m.stage === 5 ? 'Теперь ты гибрид: ' + name.toLowerCase() + '. ' + M.card[m.stage - 1] : 'Поверх того, что ты ' + G.MUT[F.mut.type].who + ', — ' + M.card[m.stage - 1].charAt(0).toLowerCase() + M.card[m.stage - 1].slice(1)), 'Ломка продлится ' + G.days(ache) + ': всякая работа пойдёт куда хуже. Ведунья говорит, что это отняло у тебя ' + G.ageWord(cut) + ' жизни' + (heavy ? ' — ломка была тяжёлой' : '') + '.'] });
+      F.log.push({ y: S.year, t: 'Вторая перемена: ' + G.lc(M.name) + ', ' + m.stage + '-я стадия — ' + M.stages[m.stage - 1].toLowerCase() + '; ломка ' + G.days(ache) + ', −' + G.ageWord(cut) + ' жизни' });
+      events.push({ title: m.stage === 5 ? 'Ты — ' + G.lc(name) : 'Через боль: ' + M.stages[m.stage - 1].toLowerCase(), text: [G.hybSay(m.type, m.stage - 1), G.pick(G.HYB_PAIN[m.stage - 1]), G.hybReact(m.stage - 1), (m.stage === 5 ? 'Теперь ты гибрид: ' + G.lc(name) + '. ' + M.card[m.stage - 1] : 'Поверх того, что ты ' + G.MUT[F.mut.type].who + ', — ' + M.card[m.stage - 1].charAt(0).toLowerCase() + M.card[m.stage - 1].slice(1)), 'Ломка продлится ' + G.days(ache) + ': всякая работа пойдёт куда хуже. Ведунья говорит, что это отняло у тебя ' + G.ageWord(cut) + ' жизни' + (heavy ? ' — ломка была тяжёлой' : '') + '.'] });
       G.pauseEv.push(events[events.length - 1]);
       return true;
     }
@@ -546,7 +547,7 @@
     if (F.mut2) { was = G.MUT[F.mut2.type].name; F.mut2.type = type; F.mut2.at = G.S.abs; } else { F.mut.type = type; F.mut.at = G.S.abs; }
     F.taint = (F.taint || 0) + 1;
     G.lifeAdd('witchCoins', price); G.lifeAdd('mutCure');
-    F.log.push({ y: G.S.year, t: 'Ведунья обернула перемену: была ' + was.toLowerCase() + ', стала ' + G.MUT[type].name.toLowerCase() + ' (' + G.kop(price) + ')' });
+    F.log.push({ y: G.S.year, t: 'Ведунья обернула перемену: была ' + was.toLowerCase() + ', стала ' + G.lc(G.MUT[type].name) + ' (' + G.kop(price) + ')' });
     return { price: price, was: was };
   };
 
@@ -562,7 +563,7 @@
     k.mutLine = G.mutRollLine(F.mut.type, t2); k.mutSame = k.mutLine === F.mut.type || k.mutLine === t2 ? 1 : 0;
   };
   G.mutLineWord = function (k) {
-    return k && k.mutLine && G.MUT[k.mutLine] ? 'в крови перемена: ' + G.MUT[k.mutLine].name.toLowerCase() + (k.mutSame ? ' — как у матери' : '') : '';
+    return k && k.mutLine && G.MUT[k.mutLine] ? 'в крови перемена: ' + G.lc(G.MUT[k.mutLine].name) + (k.mutSame ? ' — как у матери' : '') : '';
   };
 
   /* что прерывает «сон» на три года: перемены, роды, смерть своих детей */
@@ -658,10 +659,13 @@
     /* паучиха: из десятерых выживут один-четыре, остальные угаснут в первый сезон */
     if (G.mutHas('spider', 4) && alone && ks.length > 4) {
       var live = 1 + Math.floor(R() * 4), order = ks.slice().sort(function () { return R() - 0.5; });
-      F.spiderDoom = { at: S.abs + 1 + Math.floor(R() * 11), ids: order.slice(live).map(function (k) { return k.id; }) };
+      var ids = order.slice(live).map(function (k) { return k.id; });
+      if (F.spiderDoom) F.spiderDoom.ids = F.spiderDoom.ids.concat(ids);
+      else F.spiderDoom = { at: S.abs + 1 + Math.floor(R() * 11), ids: ids };
       ks.forEach(function (k) { if (R() < 0.3) notes.push(shellNote(k, true)); });
       notes.push('Десятеро — а ты знаешь, что все не выживут: паучьих детей родится много, а доживает до первого снега горстка.');
     }
+    G.mutSmesok(ks, notes);
     ks.forEach(function (k) {
       /* дети перемены: с 3-й стадии — 3 из 10, на последней — половина */
       var pk = m.stage >= 5 || (F.mut2 && F.mut2.stage >= 3) ? 0.5 : 0.3;
@@ -699,7 +703,7 @@
   /* ---------- подкинуть дитя ---------- */
   G.isMutKid = function (k) {
     if (!k || k.dead || k.married || k.left || (k.wife !== undefined && k.wife !== null) || k.away) return false;
-    return !!(k.mutBorn || k.shell || ['pereponki', 'cheshuya', 'navye', 'pernat', 'koshach', 'mnogoglaz', 'zmeiglaz'].some(function (c) { return G.hasCond(k, c); }));
+    return !!(k.mutBorn || k.shell || ['pereponki', 'cheshuya', 'navye', 'pernat', 'koshach', 'mnogoglaz', 'zmeiglaz', 'smesok'].some(function (c) { return G.hasCond(k, c); }));
   };
   G.LEAVE = {
     church: { label: 'Подкинуть к церкви', price: 0, log: 'подкинула к церкви',
@@ -739,4 +743,328 @@
     if (by === 'nobody') return 'Самой тебе на ярмарку нельзя — ты ' + G.mutWho() + ', — а послать некого: нужен сын или дочь от четырнадцати лет.';
     return null;
   };
+
+  /* ================= БОЛЬШИЕ ГИБРИДЫ: третья, четвёртая и пятая перемены =================
+     Третья проходит легко и жизни не берёт; четвёртая даёт силы и возвращает годы;
+     пятая привязывает к ведунье («тяга»), а дойдя до конца — через пять лет хозяйка умирает. */
+  G.lc = function (t) { return String(t).toLowerCase().replace(/сирин/g, 'Сирин'); };
+  G.mutLayers = function () {
+    var F = G.S.family; if (!F || !F.mut) return [];
+    return [F.mut].concat(F.mut2 ? [F.mut2] : []).concat(F.mutMore || []);
+  };
+  G.mutHas = function (type, st) {
+    var F = G.S.family; if (!F || !F.mut) return false;
+    var only = G._onlyType || (F.splitWomb ? F.mut.type : null);
+    return G.mutLayers().some(function (m) { return m.type === type && m.stage >= st && (!only || m.type === only); });
+  };
+  G.mutHyb = function () { var F = G.S.family; return !!(F && F.mut && F.mut2 && F.mut2.stage >= 1); };
+  G.mutLive = function () { return G.mutLayers().filter(function (m) { return m.stage >= 1; }); };
+  G.mutName = function () {
+    var L = G.mutLive(); if (!L.length) return '';
+    if (L.length === 1) return G.MUT[L[0].type].name;
+    var s = L.map(function (m) { return G.MUT[m.type].who; }).join('-');
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  };
+  G.mutWho = function () { var L = G.mutLive(); return L.length > 1 ? G.lc(G.mutName()) : G.MUT[G.S.family.mut.type].who; };
+  G.mutFree = function () { var have = G.mutLayers().map(function (m) { return m.type; }); return G.MUT_ORDER.filter(function (t) { return have.indexOf(t) < 0; }); };
+  G.mutCount = function () { return G.mutLive().length; };
+
+  G.BIG_SAY = [
+    [ /* третья — легко */
+      ['Третье пришло тихо, без ломки: ты просто проснулась однажды и поняла, что в тебе стало тесно — и не больно. {new} вошла в тебя, как вода в песок.', 'Ведунья, глянув, присвистнула: «Третье, а ты и не охнула. Привыкло в тебе тело к переменам, милая, — теперь их хоть горстью сыпь».', 'Ни жара, ни ломоты — только сон странный: будто ты стоишь у реки, а из воды на тебя смотрит {new} и кивает, как своей.'],
+      ['Новое прорастало легко, как трава после дождя: утром ты нашла его на себе и только улыбнулась.', 'Свекровь ждала, что ты сляжешь, как в прошлый раз, и даже лавку приготовила. А ты встала, умылась и пошла к прялке.', 'Тело уже не спорит: что ни приходит — всему находит место. Ты чувствуешь в себе троих, и им не тесно.'],
+      ['Третье в тебе растёт, как дитя в утробе: тихо, тепло, понемногу. Ты гладишь его ладонью — и оно отвечает.', 'Дети уже не пугаются: «Опять мамка новое отрастила», — говорят они и бегут показывать соседским.', 'Ни дня ты не пролежала. Ведунья говорит: «Тело твоё теперь — как глина у гончара. Мни как хочешь».'],
+      ['Утроба переменилась и на этот раз — без судорог, без крови, будто сама собой. Ты лишь почувствовала, что внутри стало просторнее.', 'Новое вышло наружу за одну ночь, легко, как бабочка из кокона. Утром ты оглядела себя и сказала: «Ну, здравствуй».', 'Соседки перешёптываются: «Третье на ней — и хоть бы чихнула. Не человек — сосуд».'],
+      ['Третья перемена закончилась так же тихо, как началась. Ты — {all}, и тебе не больно, не страшно, а покойно, как никогда.', 'Ты посмотрела в кадку и увидела там сразу троих — и все трое были ты. Улыбнулась — и все трое улыбнулись в ответ.', 'Ведунья сказала: «Три — число доброе. Остановись на трёх, милая». Ты кивнула — и знала, что не остановишься.']
+    ],
+    [ /* четвёртая — силы и годы */
+      ['Четвёртое вошло в тебя, как сила в весеннюю землю: ты проснулась бодрой, как в шестнадцать, и полдня работала, не разгибаясь, и не устала.', 'Ведунья, поглядев, не поверила: «Четвёртое — и молодеешь? Такого я не видала. Видно, перемены в тебе друг дружку кормят».', 'Седые волосы — те, что были, — потемнели за ночь. Свекровь ахнула и полезла за иконой.'],
+      ['Морщины у глаз разгладились. Спина не ноет. Руки сами просят работы.', 'Муж смотрит на тебя, как в первый год, и не знает — радоваться или креститься.', 'Ты чувствуешь, как годы отходят от тебя, словно вода от берега в отлив.'],
+      ['Четверо в тебе живут дружно и делятся силой: то, что одно не может, делает другое. Работа горит в руках.', 'Бабка-шептунья сказала, пощупав твою руку: «Кровь у тебя молодая, как у девки. Сколько ж ты жить собралась?»', 'Ты не болеешь, не устаёшь, не стареешь. Только по ночам иногда слышишь в себе четыре голоса, и все говорят разом.'],
+      ['Утроба переменилась — и стала сильнее, будто четыре утробы в одной. Ведунья положила ладонь тебе на живот и долго молчала.', 'Ты подняла куль с зерном, который муж поднимал вдвоём с соседом, — и понесла, не запыхавшись.', 'Годы, что взяла у тебя вторая перемена, возвращаются: ты чувствуешь это каждым утром.'],
+      ['Четвёртая перемена кончилась, и ты — {all}. Сильнее, моложе, крепче, чем была. Будто перемены, сложившись, сделали тебя заново.', 'Ведунья смотрела на тебя долго и наконец сказала: «Остановись. Пятое тебя не отпустит. Пятое — это уже не ты его носишь, а оно тебя».', 'Ты стоишь у реки — и река, небо, лес, нить, камень — всё в тебе отзывается. Ты почти целая. Почти.']
+    ],
+    [ /* пятая — тяга, а в конце — пять лет */
+      ['Пятое пришло — и с ним пришла тяга. Не прошло и недели, как тебя потянуло на болото, к ведунье, так, что ноги сами несли.', 'Ты проснулась ночью в холодном поту: тебе нужно к ней. Не за услугой — просто нужно. Как пьянице к кабаку.', 'Ведунья встретила тебя у порога и усмехнулась: «Пришла? Теперь ходить будешь. Пятое без меня не живёт».'],
+      ['Если долго не бываешь у ведуньи — руки трясутся, во рту горько, перед глазами плывёт. Сходишь — отпускает.', 'Муж запер тебя в избе, чтоб не ходила на болото. К ночи ты выла и билась о дверь, пока он не отпер.', 'Ты считаешь дни от одного похода к ведунье до другого, как считают дни поста.'],
+      ['Пятое в тебе растёт и тянет из тебя: силы, сон, память. Ты забываешь имена детей, а дорогу к ведунье помнишь даже во сне.', 'Ведунья берёт тебя за руку и шепчет: «Моя ты теперь. Вся. Хочешь — пожалею, хочешь — нет». Ты хочешь, чтоб пожалела.', 'Свекровь говорит соседкам: «Не ведунья у неё, а хозяйка. Мы ей — так, постояльцы».'],
+      ['Утроба переменилась в пятый раз — и ведунья, щупая её, улыбнулась нехорошо: «Теперь в тебе пять гнёзд. Будешь носить за всех».', 'Тяга стала невыносимой: два-три дня без болота — и ты лежишь пластом, не в силах поднять руки.', 'Ты видишь во сне всех пятерых, что живут в тебе, и все они ждут чего-то. Ведунья говорит: «Конца ждут. Он скоро».'],
+      ['Пятая перемена кончилась. Ты — {all}, всё сразу, всё, что бывает. Ведунья поклонилась тебе в пояс — впервые — и сказала: «Пять лет тебе. Больше никому не давали».', 'Ты почувствовала, как внутри пошли часы — не сердце, а что-то другое, медленное и неумолимое. Пять лет. Ты знаешь это так же точно, как своё имя.', 'Ничего уже не болит. Ничего не тянет. Всё в тебе — на месте, и всё — в последний раз.']
+    ]
+  ];
+  G.BIG_SELF = [
+    ['Трое во мне — и тихо. Кто бы знал, что так можно.', 'Пришло легко. Может, и дальше будет легко?', 'Тело моё — как изба: всем место найдётся.'],
+    ['Молодею. Каждое утро — как в девках.', 'Сил — на четверых. Так и работаю.', 'Ведунья говорит — остановись. А как остановиться, коли так хорошо?'],
+    ['К ней. Мне надо к ней. Сегодня же.', 'Руки трясутся. Схожу на болото — отпустит.', 'Пятеро во мне — и все чего-то ждут.']
+  ];
+  G.DOOM_SELF = ['Пять лет. Успеть бы детей поднять.', 'Часы во мне идут. Слышу их по ночам.', 'Не страшно. Только жалко — детей, мужа, лён на стлище.'];
+  G.BIG_REACT = [
+    ['Соседи уже не крестятся — устали. «Ещё одно на ней выросло», — говорят они, как о погоде.', 'Батюшка сказал, что за тебя молиться бесполезно: «Не одна в ней нечисть — артель».', 'Дети из соседних сёл приходят посмотреть на тебя издали, как на ярмарочное чудо.'],
+    ['Бабы шепчутся, что ты молодеешь, и в этом им страшнее всего: «Старость — Божья, а это — чьё?»', 'Мужики завидуют твоему мужу: жена молодая, сильная, работящая. А потом вспоминают, кто она, и сплёвывают.', 'Старухи ходят к тебе тайком: «Научи, как молодеть». Ты гонишь их: «Не надо вам такого».'],
+    ['Деревня обходит твой двор, а ведунья ходит к тебе сама — как к ровне. Это пугает людей больше всего.', 'Муж поседел за год. Он не уходит, не бросает, но смотрит на тебя, как смотрят на свечу, что догорает.', 'Дети знают, сколько тебе осталось. Младшие не понимают, старшие стараются быть рядом каждый день.']
+  ];
+  G.NEED_SAY = [
+    'Третий день без болота. Руки ходят ходуном, кудель падает из пальцев, и всё внутри скулит: к ней, к ней.',
+    'Ты пыталась прясть — и не смогла: пальцы не слушаются, перед глазами туман, а в ушах — голос ведуньи: «Приходи».',
+    'Ночью тебя скрутило: все пятеро в тебе разом заворочались, требуя своего. До утра ты пролежала на полу.',
+    'Дети носят тебе воду, а ты не можешь пить: горло сжимает, и одна мысль — болото, болото.',
+    'Муж сказал: «Сходи ты к ней уже. Глядеть на тебя сил нет».'
+  ];
+  G.DOOM_DIE = [
+    'Ровно пять лет прошло — день в день. Ты встала утром, поцеловала детей, вышла на крыльцо — и тихо осела на ступени. Лицо было покойное, будто ты наконец уснула.',
+    'Пять лет минуло, и часы внутри остановились. Ты умерла во сне, и все пятеро, что жили в тебе, ушли вместе с тобой: тело наутро было простое, человеческое, будто и не было ничего.',
+    'Ведунья пришла на похороны — впервые за всю жизнь вошла в село днём, — постояла у гроба и сказала: «Взяла своё. Всё, что было обещано». И ушла на болото.'
+  ];
+  G.CURSE_SAY = [
+    'Ведунья долго смотрела на тебя, а потом засмеялась — тихо, страшно. «Сама просишь? Ну, держи». Она плюнула тебе в ладонь, сжала твои пальцы своими и прошептала что-то, от чего у тебя потемнело в глазах.',
+    'Ведунья взяла чёрную нитку, обмотала тебе запястье и подожгла. Нитка горела, не обжигая, а когда догорела — на коже остался след, как от ожога, только холодный. «Проклята ты теперь. Сама захотела».',
+    'Ведунья положила тебе на темя ладонь — ледяную, тяжёлую — и держала, пока ты не перестала дрожать. «Проклинаю, как просила. Новое пойдёт в тебя сразу — не ждать тебе, не маяться».'
+  ];
+  G.CURSE_PAY = 'Ведунья открыла сундук и отсыпала тебе денег — полную пригоршню. «Это тебе за то, что сама пришла. Таких, как ты, мало. Мне от тебя больше прибытку, чем от сотни иных».';
+  G.WOMB_SAY = [
+    'Ведунья положила тебе на живот пять разных камешков — речной, болотный, с пашни, с погоста и с перекрёстка — и по одному вдавила их в кожу. Камни ушли внутрь, не оставив следа. «Теперь у каждой твоей перемены — своё гнездо. Понесёшь за каждую — разом».',
+    'Ведунья шептала над тобой всю ночь, а наутро ты почувствовала, что внутри у тебя не одна утроба, а несколько — и каждая ждёт своего.'
+  ];
+  G.WOMB_BIRTH = ['Это рожало другое гнездо в тебе — то, что от {gen}.', 'Пока в одном гнезде ещё носишь, другое уже отпускает своих.', 'Ты родила — и знала, что это ещё не всё: в тебе носят и другие.'];
+  G.WOMB_CONC = ['Ты почувствовала: понесло ещё одно гнездо в тебе — то, что от {gen}. Будто внутри затеплили вторую лучину.', 'Ещё одно гнездо в тебе отяжелело — {gen}. Носишь теперь не одно.', 'Ведунья, проходя мимо, кивнула на твой живот: «Ещё одно понесло — {gen}. Скоро у тебя все гнёзда будут полные».'];
+  G.BIG_NEST = [
+    'В тебе рожали трое, а то и больше, и каждый — по-своему: ты то пела, то мурлыкала, то шипела, то плела, и сама не знала, кем рожаешь.',
+    'Роды гибрида не похожи ни на какие: тело то становилось лёгким, как пух, то тяжёлым, как камень, а дети выходили каждый в своё — кто в скорлупе, кто в нити, кто в воде.',
+    'Никто бы не смог принять такие роды — и никто не принимал. Ты была одна, и тебя было много.'
+  ];
+  /* реплики детей перемены про их особенности */
+  G.KID_MUT_SAY = {
+    pernat: ['{name} чешет голову обеими руками: «Мамка, у меня перья лезут, колется!» Ты вынимаешь новые стерженьки, как занозы.', '{name} поёт у колодца — звонко, высоко, — и бабы бросают вёдра послушать. «Ангельский голосок», — говорит одна. «Птичий», — поправляет другая.', '{name} сидит на крыше и глядит на журавлей. Слезать не хочет: «Оттуда видно дальше».', 'Мальчишки дразнят «курицей» и дёргают за перья. {name} не плачет — только смотрит в небо и молчит.'],
+    koshach: ['{name} спит на печи, свернувшись клубком, и хвостик укрывает нос. Будить жалко.', '{name} ловит мышей в подполе голыми руками и гордо приносит тебе: «Мамка, гляди!»', '{name} видит в темноте и ночью водит младших по избе, как днём: «Сюда, тут лавка, тут ступенька».', 'Соседский пёс рычит, а {name} шипит в ответ — и пёс, поджав хвост, уходит под крыльцо.'],
+    mnogoglaz: ['{name} вдевает нитку в иголку с первого раза, даже в сумерках: «Я ж всё вижу, мамка, всеми глазками».', '{name} прячется от солнца в сенях и плачет: «Глазки режет». Ты повязываешь платок пониже, на самые брови.', '{name} сидит в стороне: в прятки играть не зовут — всё равно всех найдёт разом.', '{name} моргает всеми глазками разом, когда смеётся, и младшие хохочут до икоты.'],
+    zmeiglaz: ['{name} смотрит на кошку не мигая — и кошка замирает, прижав уши, пока не отпустит взгляд.', 'Зимой {name} засыпает прямо за столом, с ложкой в руке: «Холодно, мамка, дай поспать».', '{name} дразнит младших раздвоенным язычком, а те визжат и прячутся за печь.', '{name} греется на тёплых камнях у завалинки весь день и говорит, что так «вкуснее жить».'],
+    pereponki: ['{name} ныряет в омут глубже всех мальчишек и сидит под водой так долго, что ты бежишь к реке с замиранием сердца.', '{name} не может удержать веретено: перепонки мешают. «Мамка, я лучше рыбы наловлю», — и приносит полное ведро.', '{name} плачет: соседские дети дразнят «лягушонком». Ты показываешь свои руки — и слёзы высыхают.', '{name} купается в реке даже в октябре, и вода не холодит.'],
+    cheshuya: ['{name} прячет чешуйки под рубахой и не ходит в баню с другими детьми.', '{name} показывает младшим медные чешуйки на плече: «Глядите, как монетки». Младшие пытаются отковырнуть.', 'Летом чешуя на солнце блестит медью, и {name} гордо ходит без рубахи по двору.', '{name} в бане сидит одно-одинёшенько: бабы отодвигаются, увидев чешую, и шепчутся про Полоза.'],
+    poly: ['{name} прядёт шестью пальцами так ловко, что взрослые бабы приходят смотреть.', '{name} считает до одиннадцати на руках и смеётся: «А у вас только до десяти!»', '{name} плетёт кружево — тонкое, частое: шестой палец держит нить, пока пять других вяжут.', 'Мальчишки дразнят «шестипалым», а {name} показывает им кулак — в нём шесть пальцев — и они разбегаются.'],
+    navye: ['{name} спит, не дыша, — так тихо, что ты каждую ночь подходишь и подносишь к губам пёрышко.', 'Кожа студёная даже в жару: младшие отодвигаются, когда {name} ложится рядом.', '{name} не болеет — ни простуды, ни горячки, — но и смеётся редко, тихо, будто издалека.', '{name} сидит у реки часами и говорит, что слышит, как зовут оттуда. Ты уводишь домой за руку.'],
+    chern: ['{name} — первая красота на посиделках: чернобровое, черноглазое, и все вокруг вьются.', 'Свахи спрашивают: «А та, черноглазая, — чья?» — это про {name}.', '{name} смотрит в воду — и вода темнеет, так говорят соседки, а им виднее.', '«Мавкина красота, — шепчутся бабы. — Не к добру». {name} только улыбается.'],
+    smesok: ['{name} — всего понемногу: то перо из волос вынешь, то чешуйку с плеча, то коготок обрежешь. Каждое утро — новое.', '{name} спрашивает: «Мамка, а я кто?» Ты долго думаешь и отвечаешь: «Ты — моё».', '{name} умеет всё понемногу: и в темноте видит, и плавает, и прядёт быстро. Младшие ходят хвостом.', 'Чужие дети боятся подходить, а {name} и не ждёт: играет с кошками, ужами и пауками — со всеми разом.']
+  };
+  G.KID_MUT_TITLE = { pernat: 'пух в волосах', koshach: 'с хвостиком', mnogoglaz: 'многоглазое', zmeiglaz: 'змеиный взгляд', pereponki: 'с перепонками', cheshuya: 'с чешуёй', poly: 'шестипалое', navye: 'навье дитя', chern: 'мавкина красота', smesok: 'дитя-смесок' };
+
+  function fill(t, extra) {
+    var F = G.S.family, L = G.mutLive(), last = L[L.length - 1];
+    return t.replace(/\{all\}/g, G.lc(G.mutName())).replace(/\{new\}/g, last ? G.MUT[last.type].who.charAt(0).toUpperCase() + G.MUT[last.type].who.slice(1) : '').replace(/\{gen\}/g, extra ? G.MUT_GEN[extra] : '');
+  }
+  G.bigLayerNo = function (m) { var F = G.S.family; return 3 + (F.mutMore || []).indexOf(m); };
+  G.needLeft = function () {
+    var F = G.S.family, five = (F.mutMore || [])[2];
+    if (!five || five.stage < 1) return 0;
+    var d = G.S.abs - (F.lastWitch || 0) - 12;
+    return d > 0 ? d : 0;
+  };
+  G.doomLeft = function () { var F = G.S.family; return F && F.doomAt ? Math.max(0, F.doomAt - G.S.abs) : 0; };
+  G.bigDay = function (events) {
+    var S = G.S, F = S.family, t = F.taint || 0;
+    if (!F.mut2 || F.mut2.stage < 5) return false;
+    F.mutMore = F.mutMore || [];
+    var L = F.mutMore, last = L[L.length - 1];
+    if (F.taintB === undefined || F.taintB === null) F.taintB = t;
+    if ((!last || last.stage >= 5) && L.length < 3) {
+      var over = t - F.taintB;
+      if (over < 2 || R() >= 0.01 * (over - 1)) last = null;
+      else {
+        var free = G.mutFree(), pts = F.mutPts || {}, best = null;
+        free.forEach(function (k) { if (!best || (pts[k] || 0) > (pts[best] || 0)) best = k; });
+        if (!pts[best]) best = G.pick(free);
+        last = { type: best, stage: 0, at: S.abs - YD }; L.push(last);
+        if (L.length === 3) F.lastWitch = S.abs;
+      }
+    }
+    /* тяга пятой перемены: без ведуньи больше 12 дней — ломает */
+    var need = G.needLeft();
+    if (need && (need === 1 || R() < 0.06)) events.push({ title: 'Тяга к ведунье', text: [G.pick(G.NEED_SAY), 'Пока не сходишь к ведунье, всякая работа даётся хуже — и чем дольше, тем хуже.'] });
+    if (!last || last.stage >= 5) return false;
+    var no = G.bigLayerNo(last), M = G.MUT[last.type];
+    if (S.abs - last.at >= YD && R() < Math.min(0.06, 0.006 * Math.max(1, t - F.taintB))) {
+      last.stage++; last.at = S.abs;
+      G.lifeAdd('mutStage'); G.lifeAdd('bigStage');
+      var tx = [fill(G.pick(G.BIG_SAY[no - 3][last.stage - 1])), G.pick(G.HYB_SAY[last.type][last.stage - 1]).replace(/\{wasG\}/g, G.MUT_GEN[F.mut.type]).replace(/\{was\}/g, G.MUT[F.mut.type].who), G.pick(G.BIG_REACT[no - 3]), (last.stage === 5 ? 'Теперь ты — ' + G.lc(G.mutName()) + '. ' : 'Поверх прежних перемен — ') + M.card[last.stage - 1].charAt(0).toLowerCase() + M.card[last.stage - 1].slice(1)];
+      if (no === 3) tx.push('Эта перемена далась легко: ни ломки, ни отнятых лет.');
+      if (no === 4) { F.lifeCut = (F.lifeCut || 0) - 1; G.lifeAdd('lifeGiven'); tx.push('Четвёртая перемена даёт силы: всякая работа идёт на ' + (2 * last.stage) + '% лучше, и она вернула тебе год жизни.'); }
+      if (no === 5) { F.lastWitch = Math.max(F.lastWitch || 0, S.abs - 6); tx.push('Пятая перемена держит тебя на привязи: без ведуньи дольше двенадцати дней — ломка.'); }
+      if (no === 5 && last.stage === 5) { F.doomAt = S.abs + 5 * YD; tx.push('Через пять лет — день в день — ты умрёшь. Этого не отвести и не отмолить.'); }
+      F.log.push({ y: S.year, t: (no === 3 ? 'Третья' : no === 4 ? 'Четвёртая' : 'Пятая') + ' перемена: ' + G.lc(M.name) + ', ' + last.stage + '-я стадия' + (no === 5 && last.stage === 5 ? '; осталось пять лет' : '') });
+      events.push({ title: last.stage === 5 ? 'Ты — ' + G.lc(G.mutName()) : (no === 3 ? 'Легко: ' : no === 4 ? 'В силу: ' : 'На привязи: ') + M.stages[last.stage - 1].toLowerCase(), text: tx });
+      G.pauseEv.push(events[events.length - 1]);
+      return true;
+    }
+    if (last.stage >= 1 && R() < 0.01) { events.push({ title: G.mutName() + ': ' + M.stages[last.stage - 1].toLowerCase(), text: [R() < 0.5 ? G.pick(G.BIG_REACT[no - 3]) : fill(G.pick(G.BIG_SAY[no - 3][Math.floor(R() * last.stage)]))] }); return true; }
+    return false;
+  };
+  /* смерть через пять лет после полной пятой перемены */
+  G.doomDies = function (events) {
+    var F = G.S.family; F.doomAt = null; F.wombs = {};
+    G.heroDies(events);
+    var E = events[events.length - 1];
+    E.title = 'Пять лет истекли';
+    E.text.splice(0, 1, G.pick(G.DOOM_DIE.slice(0, 2)), G.DOOM_DIE[2]);
+  };
+
+  /* реплики детей перемены */
+  G.kidMutDay = function (events) {
+    G.ownKids().forEach(function (k) {
+      if (k.dead || k.left || k.away || G.kidAge(k) < 3) return;
+      var cs = (k.cond || []).filter(function (c) { return G.KID_MUT_SAY[c]; });
+      if (!cs.length || R() >= 0.004) return;
+      var c = G.pick(cs);
+      events.push({ title: k.name + ': ' + G.KID_MUT_TITLE[c], text: [G.pick(G.KID_MUT_SAY[c]).replace(/\{name\}/g, k.name)] });
+    });
+  };
+
+  /* проклятье: большая гибридизация по просьбе — ведунья сама платит */
+  G.curseBlock = function () {
+    var F = G.S.family, L = G.mutLayers();
+    if (L.length < 2 || !F.mut2) return 'нужен полный гибрид из двух';
+    if (L.length >= 5) return 'все пять уже в тебе';
+    if (L[L.length - 1].stage < 5) return 'сперва дойди до конца нынешней перемены';
+    return null;
+  };
+  G.cursePay = function () { return 1000 + 500 * (G.mutLayers().length - 2); };
+  G.mutCurse = function () {
+    var S = G.S, F = S.family, pay = G.cursePay(), free = G.mutFree(), pts = F.mutPts || {}, best = null;
+    free.forEach(function (k) { if (!best || (pts[k] || 0) > (pts[best] || 0)) best = k; });
+    if (!pts[best]) best = G.pick(free);
+    F.mutMore = F.mutMore || [];
+    var m = { type: best, stage: 1, at: S.abs };
+    F.mutMore.push(m); F.cursed = true; F.taintB = F.taint; F.taint = (F.taint || 0) + 2;
+    var no = G.bigLayerNo(m);
+    if (no === 4) F.lifeCut = (F.lifeCut || 0) - 1;
+    if (no === 5) F.lastWitch = S.abs;
+    S.coins += pay; G.lifeAdd('witch'); G.lifeAdd('cursed'); G.lifeAdd('cursePay', pay); G.lifeAdd('mutStage');
+    F.log.push({ y: S.year, t: 'Ведунья прокляла по твоей просьбе: ' + (no === 3 ? 'третья' : no === 4 ? 'четвёртая' : 'пятая') + ' перемена — ' + G.lc(G.MUT[best].name) + '; заплатила ' + G.kop(pay) });
+    return { pay: pay, type: best, no: no, text: G.pick(G.CURSE_SAY), say: fill(G.pick(G.BIG_SAY[no - 3][0])) };
+  };
+  G.mutSplit = function () { var F = G.S.family; F.splitWomb = true; F.wombs = F.wombs || {}; G.lifeAdd('witch'); F.log.push({ y: G.S.year, t: 'Ведунья разделила утробу: у каждой перемены — своё гнездо' }); return G.pick(G.WOMB_SAY); };
+
+  /* раздельная утроба: у каждой перемены, кроме первой, — своё гнездо и своя беременность */
+  G.wombDay = function (events) {
+    var S = G.S, F = S.family;
+    if (!F.splitWomb || !F.mut) return;
+    F.wombs = F.wombs || {}; F.wombLock = F.wombLock || {};
+    G.mutLive().slice(1).forEach(function (m) {
+      var t = m.type, w = F.wombs[t];
+      if (!w) {
+        if (!F.on || !G.married() || G.conceiveChance(G.heroAge()) <= 0 || S.abs < (F.wombLock[t] || 0) || R() >= G.dayChance()) return;
+        var cnt = t === 'spider' && m.stage >= 4 ? 10 : t === 'cat' && m.stage >= 4 ? 4 + Math.floor(R() * 3) : R() < 0.15 ? 2 : 1;
+        F.wombs[t] = { start: S.abs, count: cnt };
+        G.lifeAdd('pregs'); G.lifeAdd('wombPregs');
+        events.push({ title: 'Понесло другое гнездо', text: [fill(G.pick(G.WOMB_CONC), t)] });
+        return;
+      }
+      if (S.abs - w.start < G.pregTerm()) return;
+      var keep = F.preg; F.preg = null; G._onlyType = t;
+      var ks = G._newKids(F, w.count), notes = G.mutBirth(ks, events);
+      G._onlyType = null; F.preg = keep;
+      delete F.wombs[t]; F.wombLock[t] = S.abs + (F.noGap ? 1 : G.nurseGap());
+      G.lifeAdd('births'); G.lifeAdd('wombBirths');
+      F.log.push({ y: S.year, t: 'Родило гнездо «' + G.lc(G.MUT[t].name) + '»: ' + ks.map(function (k) { return k.name; }).join(', ') });
+      events.push({ title: 'Родило гнездо — ' + G.lc(G.MUT[t].name), text: [fill(G.pick(G.WOMB_BIRTH), t), G.pick(G.MUT_NEST[t]), (ks.length > 1 ? 'Детей — ' + ks.length + ': ' : 'Дитя — ') + G._kidsList(ks) + '.'].concat(notes) });
+      G.pauseEv.push(events[events.length - 1]);
+      G.mutAfterBirth(ks, events);
+    });
+  };
+
+  /* ведунья, карточка, лечение — с учётом всех слоёв */
+  G.mutWarn = function () {
+    var F = G.S.family, t = (F && F.taint) || 0, M = G.mutOf(), n = G.mutCount();
+    if (G.doomLeft()) return 'Ведунья не усмехается больше. «Сколько тебе осталось, сама знаешь, ' + G.mutWho() + '. ' + G.ageWord(Math.ceil(G.doomLeft() / YD)) + '. Приходи — легче будет».';
+    if (n >= 3) return 'Ведунья смотрит на тебя, как на ровню: «' + G.mutWho() + '… ' + (n >= 5 ? 'Все пять в тебе. Больше некуда' : n === 4 ? 'Четверо в тебе. Пятое — не бери, милая: пятое тебя возьмёт' : 'Трое в тебе. Дальше — легче, а потом — слаще, а потом — конец') + '».';
+    if (M && F.mut2) return 'Ведунья смотрит на тебя долго и без усмешки: «' + (F.mut2.stage >= 5 ? 'Двое в тебе, ' + G.mutWho() + '. Хочешь больше — проси проклятья. Сама заплачу' : 'Второе в тебя полезло, милая. Больно будет — сама знаешь, за что') + '».';
+    if (M && G.mutFinal()) return 'Ведунья глядит на тебя и усмехается: «Совсем ты моя стала, ' + M.who + '. Назад дороги нет. А будешь ходить и дальше — второе в тебя полезет, и уж это — через боль».';
+    if (M) return 'Ведунья глядит на тебя и усмехается: «Меняешься, милая. Ещё походишь — станешь ' + M.who + ' совсем».';
+    if (t >= G.MUT_START - 1) return 'Ведунья качает головой: «Часто ходишь, милая. Болото к себе тянет — смотри, как бы не переменилась».';
+    return '';
+  };
+  var selfOld = G.mutSelf;
+  G.mutSelf = function () {
+    var F = G.S.family, L = F && F.mutMore || [], last = L[L.length - 1];
+    if (G.doomLeft()) { var d = G.DOOM_SELF.concat(G.BIG_SELF[2]); return '«' + d[Math.floor(G.S.abs / 4) % d.length] + '»'; }
+    if (last && last.stage >= 1 && Math.floor(G.S.abs / 4) % 2 === 0) { var b = G.BIG_SELF[G.bigLayerNo(last) - 3]; return '«' + b[Math.floor(G.S.abs / 8) % b.length] + '»'; }
+    return selfOld();
+  };
+  G.mutTop = function () { var L = G.mutLive(); return L[L.length - 1]; };
+  G.mutBack = function () {
+    var F = G.S.family, m = G.mutTop(), price = G.MUT_CURE.back(m.stage);
+    G.S.coins -= price; m.stage--; m.at = G.S.abs;
+    if (m.stage <= 0 && m !== F.mut) {
+      if (m === F.mut2) { F.mut2 = null; F.taint5 = F.taint; } else { F.mutMore.splice(F.mutMore.indexOf(m), 1); F.taintB = F.taint; }
+      if (F.wombs) delete F.wombs[m.type];
+    }
+    if (!(F.mutMore || []).some(function (x, i) { return i === 2 && x.stage >= 5; })) F.doomAt = null;
+    F.taint = Math.max(G.MUT_START - 1, (F.taint || 0) - 2);
+    G.lifeAdd('witchCoins', price); G.lifeAdd('mutCure');
+    F.log.push({ y: G.S.year, t: 'Ведунья отвела перемену назад (' + G.kop(price) + ')' });
+    return { price: price, stage: m.stage, type: m.type };
+  };
+  G.mutStagesAll = function () { return G.mutLayers().reduce(function (a, m) { return a + m.stage; }, 0); };
+  G.mutCureAll = function () {
+    var F = G.S.family, price = G.MUT_CURE.all(G.mutStagesAll()), was = G.MUT[F.mut.type].name;
+    G.S.coins -= price; F.mut = null; F.mut2 = null; F.mutMore = []; F.taint5 = null; F.taintB = null; F.mutAche = 0; F.taint = 0; F.mutPts = {};
+    F.doomAt = null; F.wombs = {}; F.splitWomb = false; F.lastWitch = null;
+    G.lifeAdd('witchCoins', price); G.lifeAdd('mutCure');
+    F.log.push({ y: G.S.year, t: 'Ведунья сняла все перемены (' + G.kop(price) + ')' });
+    return { price: price, was: was };
+  };
+  G.mutChange = function (type) {
+    var F = G.S.family, price = G.MUT_CURE.change, m = G.mutTop(), was = G.MUT[m.type].name;
+    G.S.coins -= price;
+    if (F.wombs && F.wombs[m.type]) { F.wombs[type] = F.wombs[m.type]; delete F.wombs[m.type]; }
+    m.type = type; m.at = G.S.abs;
+    F.taint = (F.taint || 0) + 1;
+    G.lifeAdd('witchCoins', price); G.lifeAdd('mutCure');
+    F.log.push({ y: G.S.year, t: 'Ведунья обернула перемену: была ' + was.toLowerCase() + ', стала ' + G.lc(G.MUT[type].name) + ' (' + G.kop(price) + ')' });
+    return { price: price, was: was };
+  };
+  G.mutGiveLine = function (k) {
+    var F = G.S.family;
+    if (!F.mut || !F.mut.stage) return;
+    var hers = G.mutLive().map(function (m) { return m.type; }), rest = G.MUT_ORDER.filter(function (t) { return hers.indexOf(t) < 0; });
+    k.mutLine = R() < 0.3 || !rest.length ? G.pick(hers) : G.pick(rest);
+    k.mutSame = hers.indexOf(k.mutLine) >= 0 ? 1 : 0;
+  };
+  G.mutPen = function (job) {
+    var F = G.S.family;
+    if (!F || !F.mut || !F.mut.stage) return null;
+    var pen = 0, why = [];
+    G.mutLive().forEach(function (m, i) {
+      var p = G.MUT[m.type].pen(m.stage, job);
+      if (p) { pen += p.pen; if (p.why) why.push(p.why); }
+      if (i === 3) { pen -= 0.02 * m.stage; why.push('сила четвёртой перемены'); }
+    });
+    if (F.mut2 && F.mut2.stage) {
+      var ache = G.mutAcheLeft() ? 0.25 : F.mut2.stage < 5 ? 0.05 : 0;
+      pen += ache; if (ache) why.push(G.mutAcheLeft() ? 'ломка второй перемены' : 'ломота');
+    }
+    var need = G.needLeft();
+    if (need) { pen += Math.min(0.35, 0.03 * need); why.push('тяга к ведунье'); }
+    return pen || why.length ? { pen: pen, why: why.join(', ') } : null;
+  };
+  G.mutNest = function () {
+    var F = G.S.family, L = G.mutLive().filter(function (m) { return m.stage >= 4; });
+    if (F.splitWomb) return G.pick(G.MUT_NEST[F.mut.type]);
+    if (L.length >= 3) return G.pick(G.MUT_NEST[G.pick(L).type]) + ' ' + G.pick(G.BIG_NEST);
+    if (L.length === 2) return G.pick(G.MUT_NEST[G.pick(L).type]) + ' ' + G.pick(G.HYB_NEST);
+    return G.pick(G.MUT_NEST[F.mut.type]);
+  };
+  /* дети гибрида: часть — «смески», на них всего понемногу от матери */
+  G.KID_TRAIT = { bird: 'pernat', cat: 'koshach', mavka: 'pereponki', spider: 'mnogoglaz', snake: 'zmeiglaz' };
+  G.mutSmesok = function (ks, notes) {
+    var F = G.S.family, L = G.mutLive().filter(function (m) { return m.stage >= 3; });
+    if (G._onlyType || F.splitWomb || L.length < 2) return;
+    var ch = L.length >= 3 ? 0.4 : 0.25;
+    ks.forEach(function (k) {
+      if (R() >= ch || k._die) return;
+      var two = L.slice().sort(function () { return R() - 0.5; }).slice(0, Math.min(L.length, L.length >= 4 ? 3 : 2));
+      if (!G.hasCond(k, 'smesok')) k.cond.push('smesok');
+      two.forEach(function (m) { var c = G.KID_TRAIT[m.type]; if (!G.hasCond(k, c)) k.cond.push(c); });
+      notes.push(k.name + ': ' + G.COND.smesok.birth + ' — ' + two.map(function (m) { return G.COND[G.KID_TRAIT[m.type]].name; }).join(', ') + '.');
+    });
+  };
+
 })();
