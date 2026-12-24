@@ -998,12 +998,16 @@
       extra: function () {
         return { label: 'Богомолье', fn: function () {
           if (G.S.coins < 15) { G.modal('<h2>Богомолье</h2><p>На дорогу, свечи и молебен нужно 15 копеек.</p>'); return; }
+          var ch = G.mutChase('church');
+          if (ch) { G.save(); render(); G.modal('<h2>Не пустили</h2><p>Три дня ты шла до святого источника — и у ворот обители всё повторилось. ' + esc(ch) + '</p><p class="muted">Три дня пропали, копейки целы.</p>', [{ label: 'Домой', fn: function () { afterWork(3); } }]); return; }
           G.pray('palomnik');
           G.modal('<h2>Богомолье</h2><p>Три дня пешком до святого источника. Ты отстояла молебен у чудотворной иконы, умылась святой водой и набрала её с собой в бутылочку.</p><p class="muted">Целый год зачать втрое легче. Ушло 15 копеек и 3 дня.</p>',
             [{ label: 'Дальше', fn: function () { afterWork(3); } }]);
         } };
       },
       run: function (job) {
+        var ch = G.mutChase('church');
+        if (ch) { G.save(); render(); G.modal('<h2>Выгнали из церкви</h2><p>' + esc(ch) + '</p><p class="muted">Ни службы, ни свечи, ни благословения — день пропал.' + (G.mutFinal() ? ' Пока ты такая, в церковь тебя не пустят.' : '') + '</p>', [{ label: 'Домой', fn: function () { afterWork(job.cost); } }]); return; }
         G.pray('church');
         G.modal('<h2>В церкви</h2><p>Ты отстояла службу, поставила свечи Богородице и Параскеве Пятнице и попросила о детях. Батюшка благословил.</p><p class="muted">Полгода зачать вдвое легче. Свеча — 3 копейки.</p>',
           [{ label: 'Дальше', fn: function () { afterWork(job.cost); } }]);
@@ -1018,11 +1022,12 @@
           (G.banLeft() ? ' После многоплодных родов повитуха не берётся помогать с зачатием ещё ' + G.days(G.banLeft()) + '.' : '');
       },
       avail: function (S) {
-        if (G.mutMidwife()) return G.mutMidwife();
         if (!G.married()) return 'К повитухе ходят замужние. Сначала — приданое и свадьба.';
         return S.coins < 3 ? 'Нужно 3 копейки повитухе за совет.' : null;
       },
       run: function (job) {
+        var ch = G.mutChase('midwife');
+        if (ch) { G.save(); render(); G.modal('<h2>Прогнали</h2><p>' + esc(ch) + '</p><p class="muted">Повитуха тебя не приняла — день пропал, копейки целы.' + (G.mutFinal() ? ' Пока ты такая, она не примет никогда.' : '') + '</p>', [{ label: 'Домой', fn: function () { afterWork(job.cost); } }]); return; }
         G.S.coins -= 3; G.unlock('povitukha'); G.lifeAdd('mw'); G.lifeAdd('mwCoins', 3);
         var talk = G.midwifeTalk();
         G.save(); render();
@@ -1973,6 +1978,8 @@
         L.svc ? tr('Нашёптываний на двойню-тройню', L.svc) : '',
         F.mut && F.mut.stage ? tr('Перемена от ведуньи', G.mutName(), 'стадия ' + F.mut.stage + ' из 5' + (G.mutHyb() ? ' + ' + F.mut2.stage + ' из 5' : '')) : '',
         L.hybPain ? tr('Ломок второй перемены', L.hybPain) : '',
+        L.chasedMw ? tr('Прогоняла повитуха', L.chasedMw) : '',
+        L.chasedChurch ? tr('Выгоняли из церкви', L.chasedChurch) : '',
         L.kittens ? tr('Котят родила', L.kittens) : '',
         L.noGapBirths ? tr('Родов без перерыва', L.noGapBirths) : '',
         L.leftKids ? tr('Детей перемены отдала', L.leftKids) : '',
