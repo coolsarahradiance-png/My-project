@@ -288,6 +288,7 @@
     }
     if (F.sexWish) st += ' Оберег на ' + (F.sexWish === 'm' ? 'сына' : 'дочь') + ' при тебе.';
     if (F.multiWish) st += ' Оберег на ' + G.multiWord(F.multiWish) + ' при тебе.';
+    if (F.fertExt) st += ' Ведунья продлила тебе чадородие на ' + G.ageWord(F.fertExt) + ' — ценой ' + G.ageWord(F.lifeCut) + ' жизни.';
     if (F.multi || F.womb) st += ' На тебе заговор ведуньи: ' + [F.multi ? 'многоплодие' : '', F.womb ? 'крепкая утроба' : ''].filter(Boolean).join(' и ') + '.';
     if (F.lover && !F.preg && G.S.abs <= F.lover.until) st += ' Этот сезон понесёшь — от ' + G.genName(F.lover.name, 'm') + '.';
     if (F.preg && F.preg.known && F.preg.kept) st += ' Пьёшь сохранное зелье — дитя удержится.';
@@ -352,6 +353,12 @@
     if (F && wk) b.push({ label: 'Крепкая утроба роду (' + wk + ') — ' + G.kop(W.wombRod()), fn: buy(W.wombRod(), function () {
       spell('Крепкая утроба роду', 'Ведунья обнесла горячий камень вокруг каждого твоего ребёнка. «Пусть всякая дочь твоего рода носит крепко».',
         function (r) { return 'Заговор лёг на ' + r.n + ' детей и перейдёт к их детям. Скажется он на той, что станет хозяйкой: она будет носить крепко — и будет так же неспокойна.'; })(G.witchWombRod());
+    }) });
+    var xb = F ? G.witchExtendBlock() : 'нет';
+    if (F) b.push({ label: 'Продлить чадородие на 5 лет (−5 лет жизни) — ' + G.kop(W.extend()) + (xb ? ' (' + xb + ')' : ''), disabled: !!xb, fn: buy(W.extend(), function () {
+      var r = G.witchExtend(); G.save(); render();
+      G.modal('<h2>Чадородие подольше</h2><p>Ведунья взяла твою руку, провела ножом по ладони и капнула кровью в огонь. Огонь зашипел и позеленел. «Утробу твою я омолодила, а за это нить твою подрезала. Сколько дала — столько взяла».</p>' +
+        '<p class="muted">Утроба теперь «моложе» на ' + G.ageWord(r.ext) + ': понести можно до ' + r.until + ' лет, и годы меньше мешают зачать и доносить. Жизнь короче на ' + G.ageWord(r.cut) + ' — смерть подступит раньше. Дети чаще родятся белыми. Ушло ' + G.kop(r.price) + '.</p>', [{ label: 'Домой', fn: done }]);
     }) });
     var qb = F && F.preg && F.preg.known ? G.witchQuadBlock() : 'нет';
     if (F && F.preg && F.preg.known) b.push({ label: 'Четверня во чреве — ' + G.kop(W.quad) + (qb ? ' (' + qb + ')' : ''), disabled: !!qb, fn: buy(W.quad, function () {
@@ -1905,6 +1912,7 @@
         L.multiAm ? tr('Оберегов на двойню или тройню', L.multiAm) : '',
         L.haste ? tr('Заговоров на скорое чадородие', L.haste) : '',
         L.svc ? tr('Нашёптываний на двойню-тройню', L.svc) : '',
+        L.lifeCut ? tr('Отдано ведунье лет жизни', L.lifeCut, 'за продлённое чадородие') : '',
         L.affairs ? tr('Измен мужу', L.affairs, L.affairsWomb ? 'по зову утробы: ' + L.affairsWomb : '') : '',
         L.affairsSeen ? tr('Муж догадывался', L.affairsSeen) : '',
         tr('Отдано повитухе', G.kop(L.mwCoins)),

@@ -602,6 +602,7 @@
     F.lockUntil = undefined; F.nextC = null; F.nextFixed = false; F.nextCp = undefined; F.bless = null;
     F.sexWish = null; F.multiWish = null; F.shortNurse = false; F.weakUntil = 0; F.mwBan = 0; F.losses = 0; F.grown = 0;
     F.maxKids = null; F.fert = kid.fert || null; F.witchAlb = kid.fert ? 1 : null;
+    F.fertExt = 0; F.lifeCut = 0;
     F.multi = kid.multi || null; F.multiRod = kid.multi || null; F.womb = kid.womb || null; F.wombRod = kid.womb || null; F.lover = null;
     F.life = { pregs: own.length, births: own.length, twins: 0, triplets: 0, hard: 0, mw: 0, mwCoins: 0, potion: 0, sexAm: 0, multiAm: 0, haste: 0, svc: 0, church: 0, palomnik: 0, prayCoins: 0, lossSeen: 0 };
     F.single = !wasMarried; F.wedAbs = wasMarried ? (kid.married ? kid.married.at : S.abs) : undefined;
@@ -627,7 +628,7 @@
     var F = G.S.family, a = G.heroAge();
     if (!F || !G.married() || F.single) return 'Ты не замужем — и изменять некому.';
     if (a < 18) return 'Рано тебе.';
-    if (a >= 55) return 'Не те уж годы.';
+    if (a >= 55 + G.fertExt()) return 'Не те уж годы.';
     return null;
   };
   var LOVER_WHO = ['сосед', 'вдовый сосед', 'мельник', 'кузнец', 'коробейник', 'пастух', 'приказчик из уезда', 'солдат на постое', 'плотник из артели'];
@@ -705,7 +706,8 @@
     visit: 5,
     many: function () { var F = G.S.family; return 600 + 200 * Math.max(0, ((F.maxKids || 15) - 15) / 5); },
     kidsFert: function () { return 200 + 60 * G.ownKids().filter(function (k) { return !k.dead && !k.fert; }).length; },
-    skip: 800, age: 250, skill: 200, quad: 1500, multiSelf: 500, wombSelf: 400,
+    skip: 800, age: 250, skill: 200, quad: 1500,
+    extend: function () { var F = G.S.family; return 500 + 250 * ((F.fertExt || 0) / 5); }, EXT: 5, EXT_MAX: 20, multiSelf: 500, wombSelf: 400,
     multiRod: function () { return 200 + 60 * G.ownKids().filter(function (k) { return !k.dead && !k.multi; }).length; },
     wombRod: function () { return 200 + 60 * G.ownKids().filter(function (k) { return !k.dead && !k.womb; }).length; },
     psychRisk: 0.2
@@ -796,6 +798,25 @@
     G.lifeAdd('witch'); G.lifeAdd('witchCoins', price);
     F.log.push({ y: G.S.year, t: 'Ведунья заговорила утробы всего рода (' + G.kop(price) + ')' });
     return { price: price, n: n };
+  };
+  /* продлить чадородие на 5 лет — ценой пяти лет жизни */
+  G.witchExtendBlock = function () {
+    var F = G.S.family;
+    if (!F) return 'нет семьи';
+    if ((F.fertExt || 0) >= G.WITCH.EXT_MAX) return 'больше не продлить — и так отдала ' + G.ageWord(F.lifeCut || 0);
+    if (G.heroAge() + (F.lifeCut || 0) + G.WITCH.EXT >= 75) return 'жизни на это уже не хватит';
+    return null;
+  };
+  G.witchExtend = function () {
+    var F = G.S.family, price = G.WITCH.extend(), n = G.WITCH.EXT;
+    G.S.coins -= price;
+    F.fertExt = (F.fertExt || 0) + n; F.lifeCut = (F.lifeCut || 0) + n;
+    F.witchAlb = (F.witchAlb || 0) + 1;
+    F.nextC = null; F.nextFixed = false;
+    G.lifeAdd('witch'); G.lifeAdd('witchCoins', price); G.lifeAdd('lifeCut', n);
+    var mad = psychRoll(null, G.WITCH.psychRisk, 'fert');
+    F.log.push({ y: G.S.year, t: 'Ведунья продлила чадородие на ' + G.ageWord(n) + ' — за ' + G.ageWord(n) + ' жизни (' + G.kop(price) + ')' });
+    return { price: price, mad: mad, ext: F.fertExt, cut: F.lifeCut, until: 55 + F.fertExt };
   };
   G.witchMany = function () {
     var F = G.S.family, price = G.WITCH.many();
