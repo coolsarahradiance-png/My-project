@@ -663,6 +663,11 @@
       notes.push('Десятеро — а ты знаешь, что все не выживут: паучьих детей родится много, а доживает до первого снега горстка.');
     }
     ks.forEach(function (k) {
+      /* дети перемены: с 3-й стадии — 3 из 10, на последней — половина */
+      var pk = m.stage >= 5 || (F.mut2 && F.mut2.stage >= 3) ? 0.5 : 0.3;
+      [['bird', 'pernat'], ['cat', 'koshach'], ['spider', 'mnogoglaz'], ['snake', 'zmeiglaz']].forEach(function (x) {
+        if (G.mutHas(x[0], 3) && R() < pk && !G.hasCond(k, x[1])) { k.cond.push(x[1]); notes.push(k.name + ': ' + G.COND[x[1]].birth + '.'); }
+      });
       if (G.mutHas('mavka', 4) && R() < 0.35 && !G.hasCond(k, 'pereponki')) { k.cond.push('pereponki'); notes.push(k.name + ': ' + G.COND.pereponki.birth); }
       if (G.mutHas('snake', 4) && R() < 0.35 && !G.hasCond(k, 'cheshuya')) { k.cond.push('cheshuya'); notes.push(k.name + ': ' + G.COND.cheshuya.birth); }
       if (G.mutHas('spider', 4) && R() < 0.35 && !G.hasCond(k, 'poly')) { k.cond.push('poly'); notes.push(k.name + ': ' + sx(k, 'родилась шестипалой', 'родился шестипалым') + ' — в мать-паучиху.'); }
@@ -694,7 +699,7 @@
   /* ---------- подкинуть дитя ---------- */
   G.isMutKid = function (k) {
     if (!k || k.dead || k.married || k.left || (k.wife !== undefined && k.wife !== null) || k.away) return false;
-    return !!(k.mutBorn || k.shell || ['pereponki', 'cheshuya', 'navye'].some(function (c) { return G.hasCond(k, c); }));
+    return !!(k.mutBorn || k.shell || ['pereponki', 'cheshuya', 'navye', 'pernat', 'koshach', 'mnogoglaz', 'zmeiglaz'].some(function (c) { return G.hasCond(k, c); }));
   };
   G.LEAVE = {
     church: { label: 'Подкинуть к церкви', price: 0, log: 'подкинула к церкви',
