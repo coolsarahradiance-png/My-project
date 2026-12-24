@@ -275,17 +275,21 @@
     if (!F) return;
     var t = F.taint || 0;
     if (!F.mut) {
-      if (t < G.MUT_START) return;
-      if (R() >= 0.01 * (t - G.MUT_START + 1)) return;
+      /* с переменой в крови меняются раньше — с двух услуг, и всегда в свою линию */
+      var need = F.mutLine ? G.MUT_START - 2 : G.MUT_START;
+      if (t < need) return;
+      if (R() >= 0.01 * (t - need + 1)) return;
       var pts = F.mutPts || {}, best = null;
       Object.keys(G.MUT).forEach(function (k) { if (!best || (pts[k] || 0) > (pts[best] || 0)) best = k; });
       if (!pts[best]) best = G.pick(Object.keys(G.MUT));
+      if (F.mutLine && G.MUT[F.mutLine]) best = F.mutLine;
       F.mut = { type: best, stage: 0, at: -999 };
     }
     var m = F.mut, M = G.MUT[m.type];
     /* больше одной стадии в год — нельзя */
     if (m.stage < 5 && S.abs - m.at >= YD && R() < Math.min(0.06, 0.006 * Math.max(1, t - G.MUT_START + 2))) {
       m.stage++; m.at = S.abs;
+      if (m.stage === 1) G.ownKids().forEach(function (k) { if (!k.dead && !k.mutLine) G.mutGiveLine(k); });
       G.lifeAdd('mutStage');
       F.log.push({ y: S.year, t: 'Перемена: ' + M.name.toLowerCase() + ', ' + m.stage + '-я стадия — ' + M.stages[m.stage - 1].toLowerCase() });
       var lines = M.say[m.stage - 1].slice();
@@ -336,6 +340,20 @@
     return { price: price, was: was };
   };
 
+  /* линия перемены у детей: 30 из 100 — как у матери, остальное поровну между прочими */
+  G.mutRollLine = function (type) {
+    if (R() < 0.3) return type;
+    return G.pick(Object.keys(G.MUT).filter(function (t) { return t !== type; }));
+  };
+  G.mutGiveLine = function (k) {
+    var F = G.S.family;
+    if (!F.mut || !F.mut.stage) return;
+    k.mutLine = G.mutRollLine(F.mut.type); k.mutSame = k.mutLine === F.mut.type ? 1 : 0;
+  };
+  G.mutLineWord = function (k) {
+    return k && k.mutLine && G.MUT[k.mutLine] ? 'в крови перемена: ' + G.MUT[k.mutLine].name.toLowerCase() + (k.mutSame ? ' — как у матери' : '') : '';
+  };
+
   /* что прерывает «сон» на три года: перемены, роды, смерть своих детей */
   G.pauseEv = [];
 
@@ -351,8 +369,9 @@
   G.mutConceive = function (cnt) {
     var F = G.S.family, m = F.mut;
     if (!m || m.type !== 'cat' || m.stage < 4) return cnt;
-    if (R() < 0.25) return R() < 0.5 ? 5 : 6;
-    return cnt;
+    /* поздняя кошка носит помётом: четверо — 25 из 100, пятеро — 50, шестеро — 25 */
+    var x = R();
+    return x < 0.25 ? 4 : x < 0.75 ? 5 : 6;
   };
   G.mutKitten = function (cnt) {
     var F = G.S.family, m = F.mut;

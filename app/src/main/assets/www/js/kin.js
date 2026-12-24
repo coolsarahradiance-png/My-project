@@ -610,7 +610,7 @@
     F.lockUntil = undefined; F.nextC = null; F.nextFixed = false; F.nextCp = undefined; F.bless = null;
     F.sexWish = null; F.multiWish = null; F.shortNurse = false; F.weakUntil = 0; F.mwBan = 0; F.losses = 0; F.grown = 0;
     F.maxKids = null; F.fert = kid.fert || null; F.witchAlb = kid.fert ? 1 : null;
-    F.fertExt = 0; F.lifeCut = 0; F.mut = null; F.taint = 0; F.mutPts = {};
+    F.fertExt = 0; F.lifeCut = 0; F.mut = null; F.taint = 0; F.mutPts = {}; F.mutLine = kid.mutLine || null;
     F.multi = kid.multi || null; F.multiRod = kid.multi || null; F.womb = kid.womb || null; F.wombRod = kid.womb || null; F.lover = null;
     F.life = { pregs: own.length, births: own.length, twins: 0, triplets: 0, hard: 0, mw: 0, mwCoins: 0, potion: 0, sexAm: 0, multiAm: 0, haste: 0, svc: 0, church: 0, palomnik: 0, prayCoins: 0, lossSeen: 0 };
     F.single = !wasMarried; F.wedAbs = wasMarried ? (kid.married ? kid.married.at : S.abs) : undefined;
@@ -890,6 +890,7 @@
     var mo = p.mother !== undefined ? G.P(p.mother) : null, fa = p.par !== undefined && p.par !== p.mother ? G.P(p.par) : null;
     if (fa && fa.sex === 'm') t += 'Отец — ' + G.esc(fa.name) + (mo ? ', мать — ' + G.esc(mo.name || 'хозяйка') : '') + '. ';
     if (p.lover) t += 'Настоящий отец — ' + G.esc(p.lover.name) + ' (' + G.esc(p.lover.who) + ')' + (p.lover.kin ? ', родная кровь' : '') + '; ' + (p.known ? 'муж знает' : 'муж о том не ведает') + '. ';
+    if (p.mutLine) t += cap(G.mutLineWord(p)) + ' — станет хозяйкой, начнёт меняться раньше и в эту сторону. ';
     if (p.multi || p.womb) t += 'На ' + (f ? 'ней' : 'нём') + ' заговор ведуньи: ' + [p.multi ? 'многоплодие' : '', p.womb ? 'крепкая утроба' : ''].filter(Boolean).join(' и ') + ' — передастся детям. ';
     if (p.inb && !p.lover) t += 'Родители — ' + (p.inb >= 1 / 16 ? 'двоюродные' : 'дальняя родня') + ' брат и сестра. ';
     if (p.wife !== undefined && p.wife !== null && p.par === undefined) t += 'Пришла в дом невесткой ' + G.esc(p.from || '') + (p.kinNote ? ' (' + G.esc(p.kinNote) + ')' : '') + '. ';

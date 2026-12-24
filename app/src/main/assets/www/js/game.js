@@ -288,6 +288,7 @@
     }
     if (F.sexWish) st += ' Оберег на ' + (F.sexWish === 'm' ? 'сына' : 'дочь') + ' при тебе.';
     if (F.multiWish) st += ' Оберег на ' + G.multiWord(F.multiWish) + ' при тебе.';
+    if (F.mutLine && !(F.mut && F.mut.stage)) st += ' В крови у тебя перемена: ' + G.MUT[F.mutLine].name.toLowerCase() + ' — к ведунье зачастишь, начнёшь меняться раньше других.';
     if (F.mut && F.mut.stage) { var MM = G.MUT[F.mut.type]; st += ' Перемена от ведуньи — ' + MM.name.toLowerCase() + ', стадия ' + F.mut.stage + ' из 5 («' + MM.stages[F.mut.stage - 1] + '»): ' + MM.card[F.mut.stage - 1] + ' ' + G.mutSelf(); }
     if (F.fertExt) st += ' Ведунья продлила тебе чадородие на ' + G.ageWord(F.fertExt) + ' — ценой ' + G.ageWord(F.lifeCut) + ' жизни.';
     if (F.multi || F.womb) st += ' На тебе заговор ведуньи: ' + [F.multi ? 'многоплодие' : '', F.womb ? 'крепкая утроба' : ''].filter(Boolean).join(' и ') + '.';
@@ -1872,11 +1873,11 @@
       } else if (k.wife !== undefined && k.wife !== null) where = 'замужем здесь же, в доме, — муж ' + G.P(k.wife).name;
       else if (k.away) where = a >= 16 ? 'живёт в семье матери, не замужем; переедет в дом' : 'живёт в семье матери; переедет в дом и вырастет при родне';
       else where = a >= G.KID_WORK_AGE ? 'не замужем, умение ' + G.qualityWord(k.skill).toLowerCase() + ', сделано дел ' + k.done : 'ещё мала — вырастет при родне';
-      return '<li><b>' + esc(k.name) + '</b>, ' + esc(G.rel(k)) + ', ' + G.ageWord(a) + ' — ' + esc(where) + (k.cond && k.cond.length ? '; <i>' + esc(G.condWords(k)) + '</i>' : '') + '</li>';
+      return '<li><b>' + esc(k.name) + '</b>, ' + esc(G.rel(k)) + ', ' + G.ageWord(a) + ' — ' + esc(where) + (k.cond && k.cond.length ? '; <i>' + esc(G.condWords(k)) + '</i>' : '') + (k.mutLine ? '; <b class="warn">' + esc(G.mutLineWord(k)) + '</b>' : '') + '</li>';
     };
     G.modal('<h2>Кому принять дом?</h2><p>Хозяйство, снасти, земля, запасы и летопись переходят к дочери или внучке — выбирай любую. Её умение в деле будет таким, как она научилась, помогая по дому, — и немного от умения покойной.</p><ul class="lifelog">' + hs.map(line).join('') + '</ul>' +
       '<p class="muted">Остальные останутся в доме роднёй — кто кем ей приходится, пересчитается само; сундуки девушек останутся за ними.</p>',
-      hs.map(function (k) { return { label: k.name + ', ' + G.rel(k) + ', ' + G.ageWord(G.kidAge(k)), fn: function () {
+      hs.map(function (k) { return { label: k.name + ', ' + G.rel(k) + ', ' + G.ageWord(G.kidAge(k)) + (k.mutLine ? ' · ' + G.MUT[k.mutLine].name.toLowerCase() : ''), fn: function () {
         var r = G.succeed(k);
         G.save(); view = 'yard'; render();
         G.modal('<h2>Хозяйка — ' + esc(r.name) + '</h2><p>' + esc(r.name) + ' (' + esc(r.rel) + ' покойной) приняла дом' + (r.married && !r.inHouse ? ' и вернулась в него с мужем' + (r.kids ? ' и ' + (r.kids === 1 ? 'ребёнком' : 'детьми (' + r.kids + ')') : '') : r.kids ? ' и привела детей (' + r.kids + ')' : '') + '. Ей ' + G.ageWord(r.age) + '.' + (r.grown ? ' Взрослые её дети (' + r.grown + ') остались своими семьями.' : '') + (r.split ? ' Женатая родня — братья, дядья, кузены — по обычаю поделилась: ' + r.split + ' ' + G.plural(r.split, 'семья ушла', 'семьи ушли', 'семей ушли') + ' своими дворами.' : '') + '</p>' +

@@ -163,6 +163,7 @@
     var fa = L ? (L.id !== undefined && L.id !== null ? L.id : undefined) : F.husId !== null && F.husId !== undefined ? F.husId : undefined;
     var k = G.makePerson(F, { sex: sex, par: F.heroId, mother: F.heroId, father: fa, genes: hg.genes, inb: hg.inb || undefined, witchAlb: ((F.witchAlb || 0) + (F.preg && F.preg.witch ? 1 : 0)) || undefined });
     k.notes = G.bornWith(k, hg.parents);
+    if (F.mut && F.mut.stage) G.mutGiveLine(k);
     if (F.multiRod) k.multi = 1;
     if (F.wombRod) k.womb = 1;
     if (L) {
