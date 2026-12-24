@@ -532,7 +532,7 @@
       /* зачатие: день заранее «выпадает» с ежедневным шансом (см. rollNext) — так повитуха может его предсказать */
       var age = G.heroAge();
       F.nextC = null; F.nextFixed = false;
-      {
+      if (!(G.beastConvert && G.beastConvert(events, F.splitWomb ? F.mut.type : null))) {
         var hidden = Math.random() < 0.25; /* в 75% случаев замечает уже в первом триместре */
         var mo = G.multiOdds(), x = Math.random(), cnt = x < mo.q ? 4 : x < mo.q + mo.r ? 3 : x < mo.q + mo.r + mo.t ? 2 : 1;
         cnt = G.mutConceive(cnt);
