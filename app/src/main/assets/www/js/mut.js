@@ -617,8 +617,19 @@
   };
   G.HYB_NEST = ['А ещё в тебе было второе, и оно тоже рожало по-своему — ты сама не знала, чего ждать.', 'Двое в тебе рожали по очереди: одно звало в одну сторону, другое — в другую, и ты металась, пока не отпустило.', 'Повитухи бы с ума сошли, увидев, — но повитух не было, были только ты да ночь.'];
   /* сколько носит: кошка — помёт, паучиха — десятеро */
+  /* раздельная утроба: всякая беременность многоплодная, по своей породе */
+  G.wombCount = function (t) {
+    var x = R();
+    if (t === 'cat') return x < 0.25 ? 4 : x < 0.75 ? 5 : 6;
+    if (t === 'snake') return 2 + Math.floor(R() * 3);
+    if (t === 'spider') return 10;
+    if (t === 'bird') return 3 + Math.floor(R() * 5);
+    if (t === 'mavka') return 3 + Math.floor(R() * 2);
+    return 2;
+  };
   G.mutConceive = function (cnt) {
     var F = G.S.family, m = F.mut;
+    if (m && F.splitWomb) return G.wombCount(m.type);
     if (!m || m.stage < 4) return cnt;
     if (G.mutHas('spider', 4)) return 10;
     if (!G.mutHas('cat', 4)) return cnt;
@@ -952,7 +963,7 @@
       if (!w) {
         if (!F.on || !G.married() || G.conceiveChance(G.heroAge()) <= 0 || S.abs < (F.wombLock[t] || 0) || R() >= G.dayChance()) return;
         if (G.beastConvert(events, t)) { F.wombLock[t] = S.abs + G.BEAST[t].days + 6; return; }
-        var cnt = t === 'spider' && m.stage >= 4 ? 10 : t === 'cat' && m.stage >= 4 ? 4 + Math.floor(R() * 3) : R() < 0.15 ? 2 : 1;
+        var cnt = G.wombCount(t);
         F.wombs[t] = { start: S.abs, count: cnt };
         G.lifeAdd('pregs'); G.lifeAdd('wombPregs');
         events.push({ title: 'Понесло другое гнездо', text: [fill(G.pick(G.WOMB_CONC), t)] });

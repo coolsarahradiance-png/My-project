@@ -493,7 +493,7 @@
           var wk = G.mutEasy() ? 3 : ks.length >= 4 ? 24 : 12;
           F.post = wk; F.weakUntil = S.abs + wk; F.mwBan = S.abs + wk; F.lockUntil = Math.max(F.lockUntil, S.abs + wk);
           G.unlock('dvoynya');
-          F.log.push({ y: S.year, t: 'Родил' + (ks.length >= 5 ? 'ось ' : 'ась ') + ({ 2: 'двойня', 3: 'тройня', 4: 'четверня', 5: 'пятеро', 6: 'шестеро' }[ks.length] || ks.length + ' детей') + ': ' + ks.map(function (k) { return k.name; }).join(', ') });
+          F.log.push({ y: S.year, t: 'Родил' + (ks.length >= 5 ? 'ось ' : 'ась ') + ({ 2: 'двойня', 3: 'тройня', 4: 'четверня', 5: 'пятеро', 6: 'шестеро', 7: 'семеро', 10: 'десятеро' }[ks.length] || ks.length + ' детей') + ': ' + ks.map(function (k) { return k.name; }).join(', ') });
           var ml = G.sayText('birthMulti');
           var mnotes = [];
           ks.forEach(function (k) { if (k.notes.length) mnotes.push(k.name + ': ' + k.notes.join(' ')); delete k.notes; });
