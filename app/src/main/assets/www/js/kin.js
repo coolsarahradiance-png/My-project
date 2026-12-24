@@ -197,6 +197,12 @@
     poly: { name: 'шестипалость', who: ['шестипалая', 'шестипалый'], fine: -0.05, match: 0.05, born: true,
       card: 'На руке шестой палец. Говорят — к мастерству: пальцы ловкие, нитку держат цепко.',
       birth: 'На ручке у дитяти шесть пальчиков. Повитуха усмехнулась: «Шестипалые — мастера. Будет руками богата».' },
+    pereponki: { name: 'перепонки', who: ['с перепонками', 'с перепонками'], fine: 0.06, match: 0.15, born: true,
+      card: 'Меж пальцев — тонкие перепонки, как у лягушки. Плавает, как рыба, а прясть неловко. Мать её — мавка.',
+      birth: 'между пальчиками — тонкие перепонки, прозрачные на свет. Повитуха перекрестилась: «Мавкино дитя»' },
+    cheshuya: { name: 'чешуя', who: ['с чешуёй', 'с чешуёй'], match: 0.2, born: true,
+      card: 'На спине и плечах — пятна мелкой медной чешуи. Под рубахой не видно, а в бане бабы шарахаются.',
+      birth: 'на спинке пятна мелкой медной чешуи. Бабы шепчутся про Полоза' },
     epil: { name: 'падучая', who: ['с падучей', 'с падучей'], all: 0.08, match: 0.25, die: 1.6, born: true,
       card: 'Бьётся в падучей: бывает, упадёт и забьётся, потом лежит без сил. Одного к реке и к огню не пускают.',
       birth: 'На третий день у дитяти были судороги, потом ещё. Повитуха нахмурилась: «Падучая. Береги от воды и огня — с такими беда случается».' },
@@ -431,6 +437,8 @@
     var age = G.heroAge();
     if (age >= 50 && G.FINE[jobId]) { pen += 0.06 + Math.min(0.1, (age - 50) * 0.01); why.push('глаза уже не те'); }
     if (age >= 58 && G.PHYS[jobId]) { pen += 0.08 * G.PHYS[jobId]; why.push('кости ломит'); }
+    var mp = G.mutPen && G.mutPen(jobId);
+    if (mp) { pen += mp.pen; why.push(mp.why); }
     return { pen: pen, why: why };
   };
 
@@ -602,7 +610,7 @@
     F.lockUntil = undefined; F.nextC = null; F.nextFixed = false; F.nextCp = undefined; F.bless = null;
     F.sexWish = null; F.multiWish = null; F.shortNurse = false; F.weakUntil = 0; F.mwBan = 0; F.losses = 0; F.grown = 0;
     F.maxKids = null; F.fert = kid.fert || null; F.witchAlb = kid.fert ? 1 : null;
-    F.fertExt = 0; F.lifeCut = 0;
+    F.fertExt = 0; F.lifeCut = 0; F.mut = null; F.taint = 0; F.mutPts = {};
     F.multi = kid.multi || null; F.multiRod = kid.multi || null; F.womb = kid.womb || null; F.wombRod = kid.womb || null; F.lover = null;
     F.life = { pregs: own.length, births: own.length, twins: 0, triplets: 0, hard: 0, mw: 0, mwCoins: 0, potion: 0, sexAm: 0, multiAm: 0, haste: 0, svc: 0, church: 0, palomnik: 0, prayCoins: 0, lossSeen: 0 };
     F.single = !wasMarried; F.wedAbs = wasMarried ? (kid.married ? kid.married.at : S.abs) : undefined;
@@ -758,7 +766,7 @@
     var F = G.S.family, p = F.preg, price = G.WITCH.quad;
     G.S.coins -= price;
     p.count = 4; p.cknown = true; p.svc = true; p.witch = true;
-    G.lifeAdd('witch'); G.lifeAdd('witchCoins', price);
+    G.lifeAdd('witch'); G.mutAdd('quad'); G.lifeAdd('witchCoins', price);
     var mad = psychRoll(null, G.WITCH.psychRisk, 'fert');
     F.log.push({ y: G.S.year, t: 'Ведунья нашептала четверню (' + G.kop(price) + ')' });
     G.unlock('dvoynya');
@@ -768,7 +776,7 @@
   G.witchMultiSelf = function () {
     var F = G.S.family, price = G.WITCH.multiSelf;
     G.S.coins -= price; F.multi = 1; F.witchAlb = (F.witchAlb || 0) + 1;
-    G.lifeAdd('witch'); G.lifeAdd('witchCoins', price);
+    G.lifeAdd('witch'); G.mutAdd('multiSelf'); G.lifeAdd('witchCoins', price);
     var mad = psychRoll(null, G.WITCH.psychRisk, 'fert');
     F.log.push({ y: G.S.year, t: 'Ведунья заговорила на многоплодие (' + G.kop(price) + ')' });
     return { price: price, mad: mad };
@@ -778,7 +786,7 @@
     var F = G.S.family, price = G.WITCH.multiRod(), n = 0;
     G.S.coins -= price; F.multiRod = 1;
     G.ownKids().forEach(function (k) { if (k.dead || k.multi) return; k.multi = 1; n++; psychRoll(k, G.WITCH.psychRisk, 'fert'); });
-    G.lifeAdd('witch'); G.lifeAdd('witchCoins', price);
+    G.lifeAdd('witch'); G.mutAdd('multiRod'); G.lifeAdd('witchCoins', price);
     F.log.push({ y: G.S.year, t: 'Ведунья заговорила род на многоплодие (' + G.kop(price) + ')' });
     return { price: price, n: n };
   };
@@ -786,7 +794,7 @@
   G.witchWombSelf = function () {
     var F = G.S.family, price = G.WITCH.wombSelf;
     G.S.coins -= price; F.womb = 1;
-    G.lifeAdd('witch'); G.lifeAdd('witchCoins', price);
+    G.lifeAdd('witch'); G.mutAdd('wombSelf'); G.lifeAdd('witchCoins', price);
     var mad = psychRoll(null, G.WITCH.psychRisk, 'fert');
     F.log.push({ y: G.S.year, t: 'Ведунья заговорила утробу на крепость (' + G.kop(price) + ')' });
     return { price: price, mad: mad };
@@ -795,7 +803,7 @@
     var F = G.S.family, price = G.WITCH.wombRod(), n = 0;
     G.S.coins -= price; F.wombRod = 1;
     G.ownKids().forEach(function (k) { if (k.dead || k.womb) return; k.womb = 1; n++; psychRoll(k, G.WITCH.psychRisk, 'fert'); });
-    G.lifeAdd('witch'); G.lifeAdd('witchCoins', price);
+    G.lifeAdd('witch'); G.mutAdd('wombRod'); G.lifeAdd('witchCoins', price);
     F.log.push({ y: G.S.year, t: 'Ведунья заговорила утробы всего рода (' + G.kop(price) + ')' });
     return { price: price, n: n };
   };
@@ -813,7 +821,7 @@
     F.fertExt = (F.fertExt || 0) + n; F.lifeCut = (F.lifeCut || 0) + n;
     F.witchAlb = (F.witchAlb || 0) + 1;
     F.nextC = null; F.nextFixed = false;
-    G.lifeAdd('witch'); G.lifeAdd('witchCoins', price); G.lifeAdd('lifeCut', n);
+    G.lifeAdd('witch'); G.mutAdd('extend'); G.lifeAdd('witchCoins', price); G.lifeAdd('lifeCut', n);
     var mad = psychRoll(null, G.WITCH.psychRisk, 'fert');
     F.log.push({ y: G.S.year, t: 'Ведунья продлила чадородие на ' + G.ageWord(n) + ' — за ' + G.ageWord(n) + ' жизни (' + G.kop(price) + ')' });
     return { price: price, mad: mad, ext: F.fertExt, cut: F.lifeCut, until: 55 + F.fertExt };
@@ -823,7 +831,7 @@
     G.S.coins -= price;
     F.maxKids = (F.maxKids || G.MAX_KIDS) + 5;
     F.witchAlb = (F.witchAlb || 0) + 1;
-    G.lifeAdd('witch'); G.lifeAdd('witchCoins', price);
+    G.lifeAdd('witch'); G.mutAdd('many'); G.lifeAdd('witchCoins', price);
     var mad = psychRoll(null, G.WITCH.psychRisk, 'fert');
     F.log.push({ y: G.S.year, t: 'Ходила к ведунье за чадородием сверх меры (' + G.kop(price) + ')' });
     return { price: price, mad: mad, max: F.maxKids };
@@ -832,7 +840,7 @@
     var F = G.S.family, price = G.WITCH.kidsFert(), list = G.ownKids().filter(function (k) { return !k.dead && !k.fert; }), mad = [];
     G.S.coins -= price;
     list.forEach(function (k) { k.fert = 1.6; if (psychRoll(k, G.WITCH.psychRisk, 'fert')) mad.push(k.name); });
-    G.lifeAdd('witch'); G.lifeAdd('witchCoins', price);
+    G.lifeAdd('witch'); G.mutAdd('kidsFert'); G.lifeAdd('witchCoins', price);
     F.log.push({ y: G.S.year, t: 'Ведунья заговорила на чадородие всех детей (' + list.length + ')' });
     return { price: price, n: list.length, mad: mad };
   };
@@ -842,7 +850,7 @@
     k.born -= 3 * YD;
     if (G.kidAge(k) > G.KID_WORK_AGE) k.skill = Math.min(0.92, k.skill + 0.02 * Math.max(0, G.kidAge(k) - Math.max(a0, G.KID_WORK_AGE)));
     var mad = psychRoll(k, 0.25, 'age');
-    G.lifeAdd('witch'); G.lifeAdd('witchCoins', price);
+    G.lifeAdd('witch'); G.mutAdd('age'); G.lifeAdd('witchCoins', price);
     G.S.family.log.push({ y: G.S.year, t: 'Ведунья прибавила ' + G.dat(k.name) + ' три года: было ' + G.ageWord(a0) + ', стало ' + G.ageWord(G.kidAge(k)) });
     return { price: price, from: a0, to: G.kidAge(k), mad: mad };
   };
@@ -851,7 +859,7 @@
     S.coins -= price;
     S.exp = S.exp || {};
     S.exp[id] = (S.exp[id] || 0) + 20;
-    G.lifeAdd('witch'); G.lifeAdd('witchCoins', price);
+    G.lifeAdd('witch'); G.mutAdd('skill'); G.lifeAdd('witchCoins', price);
     return { price: price };
   };
 
