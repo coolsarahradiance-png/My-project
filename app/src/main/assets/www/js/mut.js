@@ -8,7 +8,7 @@
   function R() { return Math.random(); }
 
   /* какая услуга ведуньи к какой перемене клонит */
-  G.MUT_OF = { many: 'bird', kidsFert: 'bird', extend: 'snake', age: 'snake', skill: 'spider', quad: 'cat', multiSelf: 'cat', multiRod: 'cat', wombSelf: 'mavka', wombRod: 'mavka', skip: 'mavka' };
+  G.MUT_OF = { many: 'bird', kidsFert: 'bird', extend: 'snake', age: 'snake', skill: 'spider', quad: 'cat', multiSelf: 'cat', multiRod: 'cat', wombSelf: 'mavka', wombRod: 'mavka', skip: 'mavka', fertSelf: 'bird', noGap: 'cat' };
   G.MUT_START = 4;   /* с четвёртой услуги может начаться перемена */
 
   G.MUT = {

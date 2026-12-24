@@ -482,6 +482,8 @@
         G.lifeAdd('births'); if (ks.length === 2) G.lifeAdd('twins'); if (ks.length === 3) G.lifeAdd('triplets'); if (ks.length === 4) G.lifeAdd('quads'); if (hard) G.lifeAdd('hard');
         F.preg = null; F.ail = null; F.strain = 0; F.lastBirth = S.abs; F.post = S.tools.banya ? (hard ? 5 : 3) : (hard ? 9 : 5); F.lockUntil = S.abs + G.nurseGap(); F.nextC = null;
         G.unlock('deti');
+        /* заговор «без перерыва»: ни кормления, ни послеродовой хвори — понесёшь на другой же день */
+        var noGapNow = F.noGap && G.fertile();
         var allN = ks.length > 1 ? ks.filter(function (k) { return k.notes && k.notes.length; }).map(function (k) { return k.name + ': ' + k.notes.join(' '); }) : (kid.notes || []).slice();
         if (ks.length > 1) {
           /* после двойни и тройни мать сезон нездорова, а повитуха столько же не помогает с зачатием */
@@ -516,6 +518,11 @@
           var E = events[events.length - 1];
           E.text = [G.mutNest(), (ks.length > 1 ? 'Детей — ' + ks.length + ': ' : 'Дитя — ') + kidsList(ks) + (kitten ? ', и ещё котёнок' : '') + '.'].concat(allN).concat(mnote);
           if (G.mutEasy()) E.text.push('Роды были лёгкими — уже назавтра ты была на ногах.');
+        }
+        if (noGapNow) {
+          F.post = 0; F.weakUntil = 0; F.mwBan = 0; F.lockUntil = S.abs; F.nextC = S.abs + 1; F.nextFixed = true;
+          events[events.length - 1].text.push('Заговор ведуньи держит: молоко ушло в тот же день, и утроба снова открыта — на другой день понесёшь опять.');
+          G.lifeAdd('noGapBirths');
         }
         G.mutAfterBirth(ks, events);
       }

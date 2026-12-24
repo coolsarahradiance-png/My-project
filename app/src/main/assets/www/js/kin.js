@@ -615,7 +615,7 @@
     F.lastBirth = own.length ? Math.max.apply(null, own.map(function (k) { return k.born; })) : -999;
     F.lockUntil = undefined; F.nextC = null; F.nextFixed = false; F.nextCp = undefined; F.bless = null;
     F.sexWish = null; F.multiWish = null; F.shortNurse = false; F.weakUntil = 0; F.mwBan = 0; F.losses = 0; F.grown = 0;
-    F.maxKids = null; F.fert = kid.fert || null; F.witchAlb = kid.fert ? 1 : null;
+    F.maxKids = null; F.noGap = false; F.fert = kid.fert || null; F.witchAlb = kid.fert ? 1 : null;
     F.fertExt = 0; F.lifeCut = 0; F.mut = null; F.taint = 0; F.mutPts = {}; F.mutLine = kid.mutLine || null;
     F.multi = kid.multi || null; F.multiRod = kid.multi || null; F.womb = kid.womb || null; F.wombRod = kid.womb || null; F.lover = null;
     F.life = { pregs: own.length, births: own.length, twins: 0, triplets: 0, hard: 0, mw: 0, mwCoins: 0, potion: 0, sexAm: 0, multiAm: 0, haste: 0, svc: 0, church: 0, palomnik: 0, prayCoins: 0, lossSeen: 0 };
@@ -724,6 +724,8 @@
     extend: function () { var F = G.S.family; return 500 + 250 * ((F.fertExt || 0) / 5); }, EXT: 5, EXT_MAX: 20, multiSelf: 500, wombSelf: 400,
     multiRod: function () { return 200 + 60 * G.ownKids().filter(function (k) { return !k.dead && !k.multi; }).length; },
     wombRod: function () { return 200 + 60 * G.ownKids().filter(function (k) { return !k.dead && !k.womb; }).length; },
+    fertSelf: function () { var F = G.S.family; return (F.fert || 1) < 1.6 ? 400 : 700; }, FERT: [1.6, 2.5],
+    noGap: 900,
     psychRisk: 0.2
   };
   /* душевная хворь проявится не сразу: через сезон-другой */
@@ -841,6 +843,38 @@
     var mad = psychRoll(null, G.WITCH.psychRisk, 'fert');
     F.log.push({ y: G.S.year, t: 'Ходила к ведунье за чадородием сверх меры (' + G.kop(price) + ')' });
     return { price: price, mad: mad, max: F.maxKids };
+  };
+  /* заговор на чадородие себе: понести легче — сначала в полтора раза с лишком, потом в два с половиной */
+  G.witchFertBlock = function () {
+    var F = G.S.family;
+    if (!G.married()) return 'нужен муж';
+    if ((F.fert || 1) >= G.WITCH.FERT[1]) return 'сильнее уже не заговорить';
+    return null;
+  };
+  G.witchFertSelf = function () {
+    var F = G.S.family, price = G.WITCH.fertSelf();
+    G.S.coins -= price;
+    F.fert = (F.fert || 1) < G.WITCH.FERT[0] ? G.WITCH.FERT[0] : G.WITCH.FERT[1];
+    F.witchAlb = (F.witchAlb || 0) + 1; F.nextC = null; F.nextFixed = false;
+    G.lifeAdd('witch'); G.mutAdd('fertSelf'); G.lifeAdd('witchCoins', price);
+    var mad = psychRoll(null, G.WITCH.psychRisk, 'fert');
+    F.log.push({ y: G.S.year, t: 'Ведунья заговорила тебя на чадородие (×' + String(F.fert).replace('.', ',') + ', ' + G.kop(price) + ')' });
+    return { price: price, mad: mad, fert: F.fert };
+  };
+  /* беременность без перерыва: после родов не кормишь и не оправляешься — на другой же день понесёшь снова */
+  G.witchNoGap = function () {
+    var F = G.S.family, price = G.WITCH.noGap;
+    G.S.coins -= price;
+    F.noGap = true; F.witchAlb = (F.witchAlb || 0) + 1;
+    if (!F.preg && G.S.abs < G.lockUntil()) { F.lockUntil = G.S.abs; F.post = 0; F.nextC = G.S.abs + 1; F.nextFixed = true; }
+    G.lifeAdd('witch'); G.mutAdd('noGap'); G.lifeAdd('witchCoins', price);
+    var mad = psychRoll(null, G.WITCH.psychRisk, 'fert');
+    F.log.push({ y: G.S.year, t: 'Ведунья заговорила тебя носить без перерыва (' + G.kop(price) + ')' });
+    return { price: price, mad: mad };
+  };
+  G.witchNoGapOff = function () {
+    var F = G.S.family; F.noGap = false;
+    F.log.push({ y: G.S.year, t: 'Ведунья сняла заговор «без перерыва»' });
   };
   G.witchKidsFert = function () {
     var F = G.S.family, price = G.WITCH.kidsFert(), list = G.ownKids().filter(function (k) { return !k.dead && !k.fert; }), mad = [];
