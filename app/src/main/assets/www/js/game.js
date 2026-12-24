@@ -86,7 +86,7 @@
     else checkFinish();
   }
   function showEvents(ev) {
-    if (!AP.on) { G.deathNews.length = 0; G.kinNews.length = 0; }
+    if (!AP.on) { G.deathNews.length = 0; G.kinNews.length = 0; if (G.pauseEv) G.pauseEv.length = 0; }
     var html = standHtml() + ev.map(function (e) {
       return '<h2>' + esc(e.title) + '</h2>' + e.text.map(function (t) { return /^[А-ЯЁ][а-яё]+: «/.test(t) ? sayHtml(t) : '<p>' + esc(t) + '</p>'; }).join('');
     }).join('');
@@ -288,7 +288,7 @@
     }
     if (F.sexWish) st += ' Оберег на ' + (F.sexWish === 'm' ? 'сына' : 'дочь') + ' при тебе.';
     if (F.multiWish) st += ' Оберег на ' + G.multiWord(F.multiWish) + ' при тебе.';
-    if (F.mut && F.mut.stage) { var MM = G.MUT[F.mut.type]; st += ' Перемена от ведуньи — ' + MM.name.toLowerCase() + ', стадия ' + F.mut.stage + ' из 5 («' + MM.stages[F.mut.stage - 1] + '»): ' + MM.card[F.mut.stage - 1]; }
+    if (F.mut && F.mut.stage) { var MM = G.MUT[F.mut.type]; st += ' Перемена от ведуньи — ' + MM.name.toLowerCase() + ', стадия ' + F.mut.stage + ' из 5 («' + MM.stages[F.mut.stage - 1] + '»): ' + MM.card[F.mut.stage - 1] + ' ' + G.mutSelf(); }
     if (F.fertExt) st += ' Ведунья продлила тебе чадородие на ' + G.ageWord(F.fertExt) + ' — ценой ' + G.ageWord(F.lifeCut) + ' жизни.';
     if (F.multi || F.womb) st += ' На тебе заговор ведуньи: ' + [F.multi ? 'многоплодие' : '', F.womb ? 'крепкая утроба' : ''].filter(Boolean).join(' и ') + '.';
     if (F.lover && !F.preg && G.S.abs <= F.lover.until) st += ' Этот сезон понесёшь — от ' + G.genName(F.lover.name, 'm') + '.';
@@ -355,6 +355,24 @@
       spell('Крепкая утроба роду', 'Ведунья обнесла горячий камень вокруг каждого твоего ребёнка. «Пусть всякая дочь твоего рода носит крепко».',
         function (r) { return 'Заговор лёг на ' + r.n + ' детей и перейдёт к их детям. Скажется он на той, что станет хозяйкой: она будет носить крепко — и будет так же неспокойна.'; })(G.witchWombRod());
     }) });
+    if (F && F.mut && F.mut.stage) {
+      var MU = G.mutOf(), stg = F.mut.stage, CU = G.MUT_CURE;
+      b.push({ label: 'Отвести перемену на стадию назад — ' + G.kop(CU.back(stg)), fn: buy(CU.back(stg), function () {
+        var r = G.mutBack(); G.save(); render();
+        G.modal('<h2>Назад</h2><p>Ведунья окурила тебя полынью и вытянула из-под кожи что-то холодное, тонкое, как волос. «Отпустило маленько. Да не насовсем».</p><p class="muted">' + (r.stage ? 'Теперь ' + MU.name.toLowerCase() + ', стадия ' + r.stage + ' из 5. ' : 'Перемена затихла — но может вернуться, если опять зачастишь. ') + 'Дальше пойдёт не раньше чем через год. Ушло ' + G.kop(r.price) + '.</p>', [{ label: 'Домой', fn: done }]);
+      }) });
+      b.push({ label: 'Снять перемену совсем — ' + G.kop(CU.all(stg)), fn: buy(CU.all(stg), function () {
+        var r = G.mutCureAll(); G.save(); render();
+        G.modal('<h2>Снято</h2><p>Три ночи ведунья парила тебя в бане на болотной воде и шептала в спину, а на третью ночь вынула из тебя ' + ({ 'Птица': 'серое перо, длинное, как коса', 'Кошка': 'рыжий клок шерсти с кошачьим когтем', 'Мавка': 'горсть речной тины с лягушачьей икрой', 'Паучиха': 'клубок белой липкой нити', 'Змеиха': 'медную чешую да сухую змеиную шкурку' })[r.was] + '. Ведунья бросила это в печь.</p><p>«Ты теперь чистая. А зачастишь опять — всё сначала начнётся».</p><p class="muted">Перемены больше нет, порча сошла. Ушло ' + G.kop(r.price) + '.</p>', [{ label: 'Домой', fn: done }]);
+      }) });
+      b.push({ label: 'Обернуть перемену в другую — ' + G.kop(CU.change), fn: buy(CU.change, function () {
+        G.modal('<h2>Во что обернуть?</h2><p>«Стадию не убавлю, а повернуть — поверну. Только это тоже колдовство — порчи прибавится».</p>',
+          Object.keys(G.MUT).filter(function (t) { return t !== F.mut.type; }).map(function (t) { return { label: G.MUT[t].name, fn: function () {
+            var r = G.mutChange(t); G.save(); render();
+            G.modal('<h2>' + esc(G.MUT[t].name) + '</h2><p>Ведунья перевернула над тобой решето, и всё, что было в тебе от ' + esc(r.was.toLowerCase()) + ', пересыпалось в другое.</p><p class="muted">Теперь ' + esc(G.MUT[t].name.toLowerCase()) + ', стадия ' + stg + ' из 5: ' + esc(G.MUT[t].card[stg - 1]) + ' Ушло ' + G.kop(r.price) + '.</p>', [{ label: 'Домой', fn: done }]);
+          } }; }).concat([{ label: 'Передумала', cls: 'ghost', fn: done }]));
+      }) });
+    }
     var xb = F ? G.witchExtendBlock() : 'нет';
     if (F) b.push({ label: '+5 лет чадородия (−5 лет жизни) — ' + G.kop(W.extend()) + (xb ? ' (' + xb + ')' : ''), disabled: !!xb, fn: buy(W.extend(), function () {
       var r = G.witchExtend(); G.save(); render();
@@ -2349,6 +2367,18 @@
       if (AP.sleep) AP.news = AP.news.concat(G.deathNews.splice(0));
       else { G.save(); render(); return apStop('смерть в семье'); }
     }
+    /* «сон» прерывается на роды, перемены и смерть своих детей — и можно спать дальше */
+    if (AP.sleep && G.pauseEv.length && !(AP.until && S.abs >= AP.until)) {
+      var pe = G.pauseEv.splice(0);
+      G.save(); render(); apBar();
+      AP.on = false;
+      var left = AP.until ? AP.until - S.abs : 0;
+      G.modal('<p class="muted">Сквозь сон — ' + esc(when) + (left ? ', до пробуждения ещё ' + G.days(left) : '') + '</p>' + pe.map(function (e) { return '<h2>' + esc(e.title) + '</h2>' + e.text.map(function (t) { return '<p>' + esc(t) + '</p>'; }).join(''); }).join(''),
+        [{ label: 'Спать дальше', fn: function () { AP.on = true; apBar(); AP.t = setTimeout(apStep, AP.delay); } },
+         { label: 'Проснуться', cls: 'ghost', fn: function () { AP.on = true; apStop('проснулась'); } }]);
+      return;
+    }
+    if (!AP.sleep) G.pauseEv.length = 0;
     if (AP.log.length > 400) AP.log.shift();
     G.save(); render(); apBar();
     if (AP.until && S.abs >= AP.until) return apStop('срок вышел');
@@ -2372,7 +2402,7 @@
   function apStart(days, sleep) {
     var S = G.S;
     G.closeModal();
-    AP.on = true; AP.log = []; AP.until = days ? S.abs + days : 0; AP.sleep = !!sleep; AP.news = [];
+    AP.on = true; AP.log = []; AP.until = days ? S.abs + days : 0; AP.sleep = !!sleep; AP.news = []; G.pauseEv.length = 0;
     if (sleep) AP.delay = 0;
     AP.start = { abs: S.abs, coins: S.coins, spun: S.stats.spun, woven: S.stats.woven, sold: S.stats.sold, orders: S.stats.orders, chapter: S.chapter, kids: S.family ? G.nOwn() : 0,
       strips: S.field.strips, tools: Object.keys(S.tools).filter(function (k) { return S.tools[k]; }).length };
