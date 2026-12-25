@@ -337,7 +337,8 @@
         '<div class="job-act">' + (can ? '<button class="btn" data-helper="' + k.id + '"' + (k.busy > 0 ? ' disabled' : '') + '>Дать дело</button>' + standBtn(k.id, k) : '') +
         (dow ? '<button class="btn ghost" data-dowry="' + k.id + '">Сундук</button>' : '') +
         (G.groomOk(k) ? '<button class="btn ghost" data-wed="' + k.id + '">Женить</button>' : '') +
-        (G.isMutKid(k) ? '<button class="btn ghost" data-leave="' + k.id + '">Подкинуть</button>' : '') + '</div></article>';
+        (G.isMutKid(k) ? '<button class="btn ghost" data-leave="' + k.id + '">' + (k.half ? 'Отдать' : 'Подкинуть') + '</button>' : '') +
+        (k.half && G.canNameHeir(k) ? '<button class="btn ghost" data-heirpick="' + k.id + '">' + (G.S.family.heirPick === k.id ? 'Наследница ✓' : 'Наречь наследницей') + '</button>' : '') + '</div></article>';
     });
     var gn = gone.length;
     gone = gone.slice(-12);
@@ -519,6 +520,14 @@
     var k = G.findKid(id);
     if (!k || !G.isMutKid(k)) return;
     var S = G.S, f = k.sex === 'f';
+    if (k.half) {
+      var P = G.PATRON[k.half];
+      return G.modal('<h2>' + esc(k.name) + ' — дитя ' + esc(P.of) + '</h2><p>' + esc(k.name) + ', ' + G.ageWord(G.kidAge(k)) + ', ' + esc(G.condWords(k)) + '. Ведунья за такую кровь даст ' + G.halfPay(k) + ' копеек. Можно подкинуть повитухе или к церкви — даром. А можно оставить и растить' + (f ? ', хоть бы и наследницей' : '') + '.</p>',
+        Object.keys(G.HALF_LEAVE).map(function (how) { return { label: G.HALF_LEAVE[how].label(k), cls: how === 'witch' ? '' : 'ghost', fn: function () {
+          var t = G.halfLeave(k, how); G.save(); render();
+          G.modal('<h2>' + esc(k.name) + '</h2><p>' + esc(t) + '</p><p class="muted">В летописи и на древе ' + esc(k.name) + ' останется — ' + esc(G.leftWord(k)) + '.</p>', [{ label: 'Хорошо' }]);
+        } }; }).concat([{ label: 'Оставить при себе', cls: 'ghost', fn: function () { helperReset(); } }]));
+    }
     G.modal('<h2>Куда ' + esc(G.accName(k.name, k.sex)) + '?</h2><p>' + esc(k.name) + ' — дитя перемены' + (k.cond && k.cond.length ? ' (' + esc(G.condWords(k)) + ')' : '') + ', ' + G.ageWord(G.kidAge(k)) + '. Люди косятся, а в доме и так тесно. Можно отдать — насовсем: назад не вернёшь и видеться не будешь.</p>',
       Object.keys(G.LEAVE).map(function (how) { var L = G.LEAVE[how]; return { label: L.label, cls: 'ghost', disabled: S.coins < L.price, fn: function () {
         var t = G.leaveKid(k, how); G.save(); render();
@@ -1123,6 +1132,17 @@
             G.affair(c, false); G.save(); render();
             var sg = G.S.family.single;
             G.modal('<h2>Грех</h2><p>' + (sg ? esc(G.pick(G.SINGLE_NIGHT)) : 'Вернулась затемно, муж уже спал. Никто не видел — а если и видел, то промолчит.') + '</p><p class="muted">Сезон (' + G.days(G.AFFAIR_DAYS) + ') — если понесёшь, то от ' + esc(G.genName(c.name, 'm')) + '.' + (sg ? ' Мужа нет — дитя будет незаконнорождённым, всё село узнает.' : '') + (c.kin ? ' Родная кровь: дитя чаще родится с врождённой хворью.' : '') + '</p>', [{ label: 'Домой', fn: function () { afterWork(job.cost); } }]);
+          } }; }).concat([{ label: 'Передумала', cls: 'ghost', fn: function () { helperReset(); } }]));
+      } },
+    { id: 'patron', group: 'Дорога', title: 'Налево — к покровителю перемены', icon: 'leaf', cost: 1,
+      desc: function () { return 'Кровь перемены зовёт к её хозяину: к Полозу, к Королеве мавок, к Коту-Баюну, к Финисту, к Мизгирю. Понесёшь сразу — и родишь полукровок: их можно растить, наречь наследницей, отдать ведунье за большие деньги или подкинуть.'; },
+      avail: function () { return G.patronBlock(); },
+      run: function (job) {
+        var ts = G.patronTypes();
+        G.modal('<h2>К кому?</h2><p>Покровитель той перемены, что в тебе со второй стадии и дальше. Ты — взрослая, тебе ' + G.ageWord(G.heroAge()) + '.</p><ul class="out">' + ts.map(function (t) { var P = G.PATRON[t]; return '<li><b>' + esc(P.name) + '</b> — ' + esc(G.COND[P.cond].card) + ' Ведунья даст за такое дитя ' + P.pay + ' коп.</li>'; }).join('') + '</ul>',
+          ts.map(function (t, i) { var P = G.PATRON[t]; return { label: P.name, cls: i ? 'ghost' : '', fn: function () {
+            var txt = G.patronGo(t); G.save(); render();
+            G.modal('<h2>' + esc(P.name) + '</h2><p>' + esc(txt) + '</p><p class="muted">Ты понесла — от ' + esc(P.of) + '. Родятся полукровки.</p>', [{ label: 'Дальше' }]);
           } }; }).concat([{ label: 'Передумала', cls: 'ghost', fn: function () { helperReset(); } }]));
       } },
     { id: 'witch', group: 'Дорога', title: 'Сходить к ведунье', icon: 'leaf', cost: 1,
@@ -1855,6 +1875,7 @@
     if (d.tree) { treeModal(); return; }
     if (d.wed) { wedModal(d.wed); return; }
     if (d.leave) { leaveModal(d.leave); return; }
+    if (d.heirpick) { var hk = G.findKid(d.heirpick), FF = G.S.family; if (hk) { FF.heirPick = FF.heirPick === hk.id ? null : hk.id; G.save(); render(); if (FF.heirPick) G.modal('<h2>Наследница — ' + esc(hk.name) + '</h2><p>' + esc(G.HEIR_SAY(hk)) + '</p><p class="muted">Когда тебя не станет, ' + esc(hk.name) + ' первой будет в списке наследниц. ' + esc(G.COND[G.PATRON[hk.half].cond].card) + '</p>', [{ label: 'Хорошо' }]); } return; }
     if (d.dowry) { dowryModal(d.dowry); return; }
     if (d.dfirst) {
       var DF = G.S.family; DF.dowryFirst = DF.dowryFirst === false;
