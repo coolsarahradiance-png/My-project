@@ -2841,4 +2841,37 @@
   var _rnP = G.rollNext;
   G.rollNext = function () { return G.patronCarry() ? false : _rnP.apply(this, arguments); };
 
+
+  /* ===== ведунья: четверня от покровителя ===== */
+  G.PQUAD_PRICE = 2500;
+  G.PQUAD_SAY = [
+    'Ведунья достала из сундука четыре когтя — змеиный, кошачий, птичий и паучий — и одну мавкину чешуйку, и долго перебирала их над огнём, пока не выбрала те, что потеплели. «Твоего покровителя кровь узнала, — сказала она. — Пойдёшь к нему — принесёшь четверых, ни одним меньше». Она повязала тебе на запястье красную нитку с четырьмя узлами. «Не снимай до той ночи».',
+    'Ведунья положила тебе на живот четыре ржаных зерна и сверху — перо, чешуйку и клок шерсти, и пошептала над ними на языке, которого ты не знала. Зёрна проросли у тебя на глазах. «Покровитель даст столько, сколько попросит утроба, — сказала она. — А я твою утробу научила просить четверых». Она засмеялась: «Он удивится. Им редко столько достаётся».'
+  ];
+  G.patronQuadBlock = function () {
+    var F = G.S.family;
+    if (!F) return 'нет';
+    if (F.patronQuad) return 'заговор уже на тебе';
+    if (!G.patronTypes().length && G.kinBlock()) return 'покровители тебя не зовут';
+    if (G.patronCarry()) return 'уже носишь от покровителя';
+    if (G.nOwn() + 4 > G.maxKids()) return 'больше детей не будет — сперва чадородие сверх меры';
+    return null;
+  };
+  G.patronQuadBuy = function () {
+    var F = G.S.family; G.S.coins -= G.PQUAD_PRICE; F.patronQuad = true; G.lifeAdd('witch'); G.lifeAdd('witchCoins', G.PQUAD_PRICE);
+    F.log.push({ y: G.S.year, t: 'Ведунья заговорила утробу на четверню от покровителя' });
+    return G.pick(G.PQUAD_SAY);
+  };
+  function pq(txt) {
+    var F = G.S.family; if (!F.patronQuad) return txt;
+    var w = F.wombs || {}, P = F.preg && F.preg.patron ? F.preg : null;
+    Object.keys(w).forEach(function (t) { if (w[t] && w[t].patron) P = w[t]; });
+    if (!P) return txt;
+    P.count = Math.max(1, Math.min(4, G.maxKids() - G.nOwn())); F.patronQuad = false;
+    return txt + ' Красная нитка на запястье лопнула под утро, все четыре узла разом: заговор ведуньи взял своё. Ты носишь четверых.';
+  }
+  var _pgQ = G.patronGo; G.patronGo = function () { return pq(_pgQ.apply(this, arguments)); };
+  var _kgQ = G.kinGo; G.kinGo = function () { return pq(_kgQ.apply(this, arguments)); };
+
+  var _sucQ = G.succeed; G.succeed = function () { var r = _sucQ.apply(this, arguments); if (G.S.family) G.S.family.patronQuad = false; return r; };
 })();
