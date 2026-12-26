@@ -1149,7 +1149,7 @@
           info += '<li><b>Зачатие от родича ' + esc(G.PATRON[hp].of) + '</b> — пришлёт ' + esc(KN) + '. Дитя — ' + gen + '-е колено: зверя ' + G.GEN_PCT[gen] + ', чистая ' + G.BLOOD_W[hp] + ' кровь. ' + esc(G.COND['chist_' + hp].card) + '</li>';
           extra.push({ label: 'Просить зачатия у ' + G.PATRON[hp].of, fn: function () {
             var txt = G.kinGo(); G.save(); render();
-            G.modal('<h2>' + esc(KN) + '</h2><p>' + esc(txt) + '</p><p class="muted">Ты понесла — от ' + esc(KN) + '. Родится ' + gen + '-е колено: зверя ' + G.GEN_PCT[gen] + ', человечьего — только от тебя.</p>', [{ label: 'Дальше' }]);
+            G.modal('<h2>' + esc(KN) + '</h2><p>' + esc(txt).replace(/\n\n/g, '</p><p>') + '</p><p class="muted">Ты понесла — от ' + esc(KN) + '. Родится ' + gen + '-е колено: зверя ' + G.GEN_PCT[gen] + ', человечьего — только от тебя.</p>', [{ label: 'Дальше' }]);
           } });
         }
         if (G.canParent()) {
@@ -1164,7 +1164,7 @@
         G.modal('<h2>К кому?</h2><p>Ты — взрослая, тебе ' + G.ageWord(G.heroAge()) + '.' + (hp ? ' В тебе ' + G.BLOOD_W[hp] + ' кровь, ' + G.heroGen() + '-е колено (' + G.GEN_PCT[G.heroGen()] + ' зверя).' : '') + '</p><ul class="out">' + info + ts.map(function (t) { var P = G.PATRON[t]; return '<li><b>' + esc(P.name) + '</b> — ' + esc(G.COND[P.cond].card) + (hp ? esc(mixNote) : ' Ведунья даст за такое дитя ' + P.pay + ' коп.') + '</li>'; }).join('') + '</ul>',
           extra.concat(ts.map(function (t) { var P = G.PATRON[t]; return { label: P.name, cls: 'ghost', fn: function () {
             var txt = G.patronGo(t); G.save(); render();
-            G.modal('<h2>' + esc(P.name) + '</h2><p>' + esc(txt) + '</p><p class="muted">Ты понесла — от ' + esc(P.of) + '. ' + (hp ? 'Родится смесь кровей.' : 'Родятся полукровки.') + '</p>', [{ label: 'Дальше' }]);
+            G.modal('<h2>' + esc(P.name) + '</h2><p>' + esc(txt).replace(/\n\n/g, '</p><p>') + '</p><p class="muted">Ты понесла — от ' + esc(P.of) + '. ' + (hp ? 'Родится смесь кровей.' : 'Родятся полукровки.') + '</p>', [{ label: 'Дальше' }]);
           } }; })).concat([{ label: 'Передумала', cls: 'ghost', fn: function () { helperReset(); } }]));
       } },
     { id: 'witch', group: 'Дорога', title: 'Сходить к ведунье', icon: 'leaf', cost: 1,
