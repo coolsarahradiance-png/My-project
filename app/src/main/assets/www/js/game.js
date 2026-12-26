@@ -512,7 +512,7 @@
       apStart(3 * 48, true);
     }) });
     b.push({ label: 'Уйти', cls: 'ghost', fn: done });
-    var mw = G.mutWarn(), bw = F && F.beast && !F.beast.born ? G.pick(G.BEAST_WD[F.beast.type]) : '';
+    var mw = G.mutWarn(), bw = F && F.beast && !F.beast.born ? G.pick(G.BEAST_WD[F.beast.type]) : '', whh = G.halfHeroNote('witch'); if (whh) mw = whh + (mw ? ' ' + mw : '');
     G.modal('<h2>Ведунья</h2><p>' + (job.forced ? 'Ведунья ждала тебя на пороге: «Пришла? Знала, что придёшь. Заходи — купишь что-нибудь, тогда и отпущу».' : G.pick(WITCH_SAY)) + '</p>' + (bw ? '<p>' + esc(bw) + '</p>' : '') + (mw ? '<p><b class="warn">' + esc(mw) + '</b></p>' : '') + '<p class="muted">Всё, что ведунья делает про детей (чадородие, многоплодие, крепкая утроба, четверня, годы ребёнку), может обернуться бедой: белые дети, а у того, на ком колдовали, — помутнение разума (примерно у каждого пятого). У тебя ' + G.kop(S.coins) + '.</p>', b);
   }
   /* подкинуть дитя, рождённое в перемене */
@@ -1096,9 +1096,9 @@
       run: function (job) {
         var ch = G.mutChase('church');
         if (ch) { G.save(); render(); G.modal('<h2>Выгнали из церкви</h2><p>' + esc(ch) + '</p><p class="muted">Ни службы, ни свечи, ни благословения — день пропал.' + (G.mutFinal() ? ' Пока ты такая, в церковь тебя не пустят.' : '') + '</p>', [{ label: 'Домой', fn: function () { afterWork(job.cost); } }]); return; }
-        var shame = G.churchShame(), hn = G.hideNote('church');
+        var shame = G.churchShame(), hn = G.hideNote('church'), cbn = G.chBornNote(), chh = G.halfHeroNote('ch');
         G.pray('church');
-        G.modal('<h2>В церкви</h2>' + (hn ? '<p>' + esc(hn) + '</p>' : '') + (shame ? '<p>' + esc(shame) + '</p><p class="muted">Епитимья: свеча — 5 копеек.</p>' : '') + '<p>Ты отстояла службу, поставила свечи Богородице и Параскеве Пятнице и попросила о детях. Батюшка благословил.</p><p class="muted">Полгода зачать вдвое легче. Свеча — 3 копейки.</p>',
+        G.modal('<h2>В церкви</h2>' + (hn ? '<p>' + esc(hn) + '</p>' : '') + (chh ? '<p>' + esc(chh) + '</p>' : '') + (cbn ? '<p>' + esc(cbn) + '</p>' : '') + (shame ? '<p>' + esc(shame) + '</p><p class="muted">Епитимья: свеча — 5 копеек.</p>' : '') + '<p>Ты отстояла службу, поставила свечи Богородице и Параскеве Пятнице и попросила о детях. Батюшка благословил.</p><p class="muted">Полгода зачать вдвое легче. Свеча — 3 копейки.</p>',
           [{ label: 'Дальше', fn: function () { afterWork(job.cost); } }]);
       } },
     { id: 'midwife', group: 'Дорога', title: 'Сходить к повитухе', icon: 'baby', cost: 1,
@@ -1118,7 +1118,7 @@
         var ch = G.mutChase('midwife');
         if (ch) { G.save(); render(); G.modal('<h2>Прогнали</h2><p>' + esc(ch) + '</p><p class="muted">Повитуха тебя не приняла — день пропал, копейки целы.' + (G.mutFinal() ? ' Пока ты такая, она не примет никогда.' : '') + '</p>', [{ label: 'Домой', fn: function () { afterWork(job.cost); } }]); return; }
         G.S.coins -= 3; G.unlock('povitukha'); G.lifeAdd('mw'); G.lifeAdd('mwCoins', 3);
-        var talk = G.midwifeTalk(), hnm = G.hideNote('midwife'), mbn = G.mwBornNote(); if (mbn) talk.unshift(mbn); if (hnm) talk.unshift(hnm);
+        var talk = G.midwifeTalk(), hnm = G.hideNote('midwife'), mbn = G.mwBornNote(), mhh = G.halfHeroNote('mw'); if (mbn) talk.unshift(mbn); if (mhh) talk.unshift(mhh); if (hnm) talk.unshift(hnm);
         G.save(); render();
         midwifeModal(talk, '', job);
       } },
@@ -2018,11 +2018,11 @@
     G.modal('<h2>Кому принять дом?</h2><p>Хозяйство, снасти, земля, запасы и летопись переходят к дочери или внучке — выбирай любую. Её умение в деле будет таким, как она научилась, помогая по дому, — и немного от умения покойной.</p><ul class="lifelog">' + hs.map(line).join('') + '</ul>' +
       '<p class="muted">Остальные останутся в доме роднёй — кто кем ей приходится, пересчитается само; сундуки девушек останутся за ними.</p>',
       hs.map(function (k) { return { label: k.name + ', ' + G.rel(k) + ', ' + G.ageWord(G.kidAge(k)) + (k.mutLine ? ' · ' + G.MUT[k.mutLine].name.toLowerCase() : ''), fn: function () {
-        var r = G.succeed(k);
+        var hhalf = k.half, r = G.succeed(k);
         G.save(); view = 'yard'; render();
         G.modal('<h2>Хозяйка — ' + esc(r.name) + '</h2><p>' + esc(r.name) + ' (' + esc(r.rel) + ' покойной) приняла дом' + (r.married && !r.inHouse ? ' и вернулась в него с мужем' + (r.kids ? ' и ' + (r.kids === 1 ? 'ребёнком' : 'детьми (' + r.kids + ')') : '') : r.kids ? ' и привела детей (' + r.kids + ')' : '') + '. Ей ' + G.ageWord(r.age) + '.' + (r.grown ? ' Взрослые её дети (' + r.grown + ') остались своими семьями.' : '') + (r.split ? ' Женатая родня — братья, дядья, кузены — по обычаю поделилась: ' + r.split + ' ' + G.plural(r.split, 'семья ушла', 'семьи ушли', 'семей ушли') + ' своими дворами.' : '') + '</p>' +
           (r.married ? '<p>Теперь она — «ты»: её дети, её беременности, её мастерство.</p>' : '<p>Пока она не замужем. ' + (r.age >= G.BRIDE_AGE ? 'На ближайший Покров придут сваты.' : 'Как исполнится шестнадцать, на Покров придут сваты.') + ' Жених пойдёт к ней в дом примаком.</p>') +
-          '<p class="muted">Прошлые хозяйки — в «Жизни героини», в разделе «Род», и на родословном древе.</p>', [{ label: 'Продолжить род', fn: checkFinish }]);
+          (hhalf && G.HALF_HERO[hhalf] ? '<p>' + esc(G.HALF_HERO[hhalf].take) + '</p>' : '') + '<p class="muted">Прошлые хозяйки — в «Жизни героини», в разделе «Род», и на родословном древе.</p>', [{ label: 'Продолжить род', fn: checkFinish }]);
       } }; }));
   }
   function dynastyHtml() {
