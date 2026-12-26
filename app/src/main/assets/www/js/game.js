@@ -1135,15 +1135,23 @@
           } }; }).concat([{ label: 'Передумала', cls: 'ghost', fn: function () { helperReset(); } }]));
       } },
     { id: 'patron', group: 'Дорога', title: 'Налево — к покровителю перемены', icon: 'leaf', cost: 1,
-      desc: function () { return 'Кровь перемены зовёт к её хозяину: к Полозу, к Королеве мавок, к Коту-Баюну, к Финисту, к Мизгирю. Понесёшь сразу — и родишь полукровок: их можно растить, наречь наследницей, отдать ведунье за большие деньги или подкинуть.'; },
+      desc: function () { if (G.heroHalf()) return 'Ты — дитя ' + G.PATRON[G.heroHalf()].of + '. Раз в сезон можно навестить ' + (G.heroHalf() === 'mavka' ? 'мать' : 'отца') + ': поговорить и получить подарок. А к другим покровителям — как всем, если в тебе перемена.'; return 'Кровь перемены зовёт к её хозяину: к Полозу, к Королеве мавок, к Коту-Баюну, к Финисту, к Мизгирю. Понесёшь сразу — и родишь полукровок: их можно растить, наречь наследницей, отдать ведунье за большие деньги или подкинуть.'; },
       avail: function () { return G.patronBlock(); },
       run: function (job) {
-        var ts = G.patronTypes();
+        var ts = G.patronConcBlock() ? [] : G.patronTypes();
+        if (G.canParent()) {
+          var hp = G.heroHalf(), PP = G.PATRON[hp];
+          var pbtn = { label: 'Навестить ' + (hp === 'mavka' ? 'мать' : 'отца') + ' — ' + PP.name, fn: function () {
+            var r = G.parentVisit(); G.save(); render();
+            G.modal('<h2>' + esc(PP.name) + '</h2><p>' + esc(r.text) + '</p><p><b>' + esc(r.gift) + '</b></p>', [{ label: 'Домой' }]);
+          } };
+          if (!ts.length) return G.modal('<h2>' + esc(PP.name) + '</h2><p>Кровь зовёт тебя к ' + (hp === 'mavka' ? 'матери' : 'отцу') + '. Навестить можно раз в сезон.</p>', [pbtn, { label: 'Передумала', cls: 'ghost', fn: function () { helperReset(); } }]);
+        }
         G.modal('<h2>К кому?</h2><p>Покровитель той перемены, что в тебе со второй стадии и дальше. Ты — взрослая, тебе ' + G.ageWord(G.heroAge()) + '.</p><ul class="out">' + ts.map(function (t) { var P = G.PATRON[t]; return '<li><b>' + esc(P.name) + '</b> — ' + esc(G.COND[P.cond].card) + ' Ведунья даст за такое дитя ' + P.pay + ' коп.</li>'; }).join('') + '</ul>',
           ts.map(function (t, i) { var P = G.PATRON[t]; return { label: P.name, cls: i ? 'ghost' : '', fn: function () {
             var txt = G.patronGo(t); G.save(); render();
             G.modal('<h2>' + esc(P.name) + '</h2><p>' + esc(txt) + '</p><p class="muted">Ты понесла — от ' + esc(P.of) + '. Родятся полукровки.</p>', [{ label: 'Дальше' }]);
-          } }; }).concat([{ label: 'Передумала', cls: 'ghost', fn: function () { helperReset(); } }]));
+          } }; }).concat(G.canParent() ? [pbtn] : []).concat([{ label: 'Передумала', cls: 'ghost', fn: function () { helperReset(); } }]));
       } },
     { id: 'witch', group: 'Дорога', title: 'Сходить к ведунье', icon: 'leaf', cost: 1,
       desc: function () {
