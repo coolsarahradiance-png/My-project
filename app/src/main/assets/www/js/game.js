@@ -1118,7 +1118,7 @@
         var ch = G.mutChase('midwife');
         if (ch) { G.save(); render(); G.modal('<h2>Прогнали</h2><p>' + esc(ch) + '</p><p class="muted">Повитуха тебя не приняла — день пропал, копейки целы.' + (G.mutFinal() ? ' Пока ты такая, она не примет никогда.' : '') + '</p>', [{ label: 'Домой', fn: function () { afterWork(job.cost); } }]); return; }
         G.S.coins -= 3; G.unlock('povitukha'); G.lifeAdd('mw'); G.lifeAdd('mwCoins', 3);
-        var talk = G.midwifeTalk(), hnm = G.hideNote('midwife'); if (hnm) talk.unshift(hnm);
+        var talk = G.midwifeTalk(), hnm = G.hideNote('midwife'), mbn = G.mwBornNote(); if (mbn) talk.unshift(mbn); if (hnm) talk.unshift(hnm);
         G.save(); render();
         midwifeModal(talk, '', job);
       } },
