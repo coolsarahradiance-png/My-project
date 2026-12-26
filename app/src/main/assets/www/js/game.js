@@ -1135,23 +1135,32 @@
           } }; }).concat([{ label: 'Передумала', cls: 'ghost', fn: function () { helperReset(); } }]));
       } },
     { id: 'patron', group: 'Дорога', title: 'Налево — к покровителю перемены', icon: 'leaf', cost: 1,
-      desc: function () { if (G.heroHalf()) return 'Ты — дитя ' + G.PATRON[G.heroHalf()].of + '. Раз в сезон можно навестить ' + (G.heroHalf() === 'mavka' ? 'мать' : 'отца') + ': поговорить и получить подарок. А к другим покровителям — как всем, если в тебе перемена.'; return 'Кровь перемены зовёт к её хозяину: к Полозу, к Королеве мавок, к Коту-Баюну, к Финисту, к Мизгирю. Понесёшь сразу — и родишь полукровок: их можно растить, наречь наследницей, отдать ведунье за большие деньги или подкинуть.'; },
+      desc: function () { if (G.heroHalf()) return 'В тебе ' + G.BLOOD_W[G.heroHalf()] + ' кровь (' + G.heroGen() + '-е колено). Покровитель даст зачатие через родича из других краёв — дитя будет ещё звериней, до 4-го колена. ' + (G.heroGen() === 1 ? 'Раз в сезон можно и просто навестить ' + (G.heroHalf() === 'mavka' ? 'мать' : 'отца') + '. ' : '') + 'К чужому покровителю (если в тебе перемена) — дитя-смесь.'; return 'Кровь перемены зовёт к её хозяину: к Полозу, к Королеве мавок, к Коту-Баюну, к Финисту, к Мизгирю. Понесёшь сразу — и родишь полукровок: их можно растить, наречь наследницей, отдать ведунье за большие деньги или подкинуть.'; },
       avail: function () { return G.patronBlock(); },
       run: function (job) {
-        var ts = G.patronConcBlock() ? [] : G.patronTypes();
+        var ts = G.patronConcBlock() ? [] : G.patronTypes(), hp = G.heroHalf(), extra = [], info = '';
+        if (hp && !G.kinBlock()) {
+          var gen = G.heroGen() + 1, KN = G.KIN_NAME[hp][gen];
+          info += '<li><b>Зачатие от родича ' + esc(G.PATRON[hp].of) + '</b> — пришлёт ' + esc(KN) + '. Дитя — ' + gen + '-е колено: зверя ' + G.GEN_PCT[gen] + ', чистая ' + G.BLOOD_W[hp] + ' кровь. ' + esc(G.COND['chist_' + hp].card) + '</li>';
+          extra.push({ label: 'Просить зачатия у ' + G.PATRON[hp].of, fn: function () {
+            var txt = G.kinGo(); G.save(); render();
+            G.modal('<h2>' + esc(KN) + '</h2><p>' + esc(txt) + '</p><p class="muted">Ты понесла — от ' + esc(KN) + '. Родится ' + gen + '-е колено: зверя ' + G.GEN_PCT[gen] + ', человечьего — только от тебя.</p>', [{ label: 'Дальше' }]);
+          } });
+        }
         if (G.canParent()) {
-          var hp = G.heroHalf(), PP = G.PATRON[hp];
-          var pbtn = { label: 'Навестить ' + (hp === 'mavka' ? 'мать' : 'отца') + ' — ' + PP.name, fn: function () {
+          var PP = G.PATRON[hp];
+          info += '<li><b>Навестить ' + (hp === 'mavka' ? 'мать' : 'отца') + '</b> — поговорить и получить подарок (раз в сезон).</li>';
+          extra.push({ label: 'Навестить ' + (hp === 'mavka' ? 'мать' : 'отца') + ' — ' + PP.name, cls: 'ghost', fn: function () {
             var r = G.parentVisit(); G.save(); render();
             G.modal('<h2>' + esc(PP.name) + '</h2><p>' + esc(r.text) + '</p><p><b>' + esc(r.gift) + '</b></p>', [{ label: 'Домой' }]);
-          } };
-          if (!ts.length) return G.modal('<h2>' + esc(PP.name) + '</h2><p>Кровь зовёт тебя к ' + (hp === 'mavka' ? 'матери' : 'отцу') + '. Навестить можно раз в сезон.</p>', [pbtn, { label: 'Передумала', cls: 'ghost', fn: function () { helperReset(); } }]);
+          } });
         }
-        G.modal('<h2>К кому?</h2><p>Покровитель той перемены, что в тебе со второй стадии и дальше. Ты — взрослая, тебе ' + G.ageWord(G.heroAge()) + '.</p><ul class="out">' + ts.map(function (t) { var P = G.PATRON[t]; return '<li><b>' + esc(P.name) + '</b> — ' + esc(G.COND[P.cond].card) + ' Ведунья даст за такое дитя ' + P.pay + ' коп.</li>'; }).join('') + '</ul>',
-          ts.map(function (t, i) { var P = G.PATRON[t]; return { label: P.name, cls: i ? 'ghost' : '', fn: function () {
+        var mixNote = hp ? ' Дитя выйдет смесью: ' + G.BLOOD_W[hp] + ' кровь от тебя и кровь покровителя, зверя ' + G.GEN_PCT[Math.min(4, G.heroGen() + 1)] + '.' : '';
+        G.modal('<h2>К кому?</h2><p>Ты — взрослая, тебе ' + G.ageWord(G.heroAge()) + '.' + (hp ? ' В тебе ' + G.BLOOD_W[hp] + ' кровь, ' + G.heroGen() + '-е колено (' + G.GEN_PCT[G.heroGen()] + ' зверя).' : '') + '</p><ul class="out">' + info + ts.map(function (t) { var P = G.PATRON[t]; return '<li><b>' + esc(P.name) + '</b> — ' + esc(G.COND[P.cond].card) + (hp ? esc(mixNote) : ' Ведунья даст за такое дитя ' + P.pay + ' коп.') + '</li>'; }).join('') + '</ul>',
+          extra.concat(ts.map(function (t) { var P = G.PATRON[t]; return { label: P.name, cls: 'ghost', fn: function () {
             var txt = G.patronGo(t); G.save(); render();
-            G.modal('<h2>' + esc(P.name) + '</h2><p>' + esc(txt) + '</p><p class="muted">Ты понесла — от ' + esc(P.of) + '. Родятся полукровки.</p>', [{ label: 'Дальше' }]);
-          } }; }).concat(G.canParent() ? [pbtn] : []).concat([{ label: 'Передумала', cls: 'ghost', fn: function () { helperReset(); } }]));
+            G.modal('<h2>' + esc(P.name) + '</h2><p>' + esc(txt) + '</p><p class="muted">Ты понесла — от ' + esc(P.of) + '. ' + (hp ? 'Родится смесь кровей.' : 'Родятся полукровки.') + '</p>', [{ label: 'Дальше' }]);
+          } }; })).concat([{ label: 'Передумала', cls: 'ghost', fn: function () { helperReset(); } }]));
       } },
     { id: 'witch', group: 'Дорога', title: 'Сходить к ведунье', icon: 'leaf', cost: 1,
       desc: function () {
