@@ -2065,4 +2065,22 @@
     return _mabH.apply(this, arguments);
   };
 
+
+  /* дети гнезда всегда несут черту своей крови; у мавки — ещё и черноволосость */
+  var _mbTrait = G.mutBirth;
+  G.mutBirth = function (ks, events) {
+    var F = G.S.family, notes = _mbTrait.apply(this, arguments) || [];
+    if (!F || !F.mut || (F.preg && F.preg.patron)) return notes;
+    var nest = G._onlyType || (F.splitWomb ? F.mut.type : null);
+    var add = function (k, c) { if (G.hasCond(k, c)) return; k.cond.push(c); notes.push(k.name + ': ' + G.COND[c].birth.replace(/[.»]?$/, function (x) { return x === '»' ? '».' : x || '.'; })); };
+    ks.forEach(function (k) {
+      if (k.half) return;
+      if (nest) {
+        add(k, G.KID_TRAIT[nest]);
+        if (nest === 'mavka' && R() < 0.6) add(k, 'chern');
+      } else if (G.mutHas('mavka', 3) && R() < (F.mut.stage >= 5 ? 0.5 : 0.3)) add(k, 'chern');
+    });
+    return notes;
+  };
+
 })();
