@@ -338,6 +338,7 @@
         (dow ? '<button class="btn ghost" data-dowry="' + k.id + '">Сундук</button>' : '') +
         (G.groomOk(k) ? '<button class="btn ghost" data-wed="' + k.id + '">Женить</button>' : '') +
         (G.isMutKid(k) ? '<button class="btn ghost" data-leave="' + k.id + '">' + (k.half ? 'Отдать' : 'Подкинуть') + '</button>' : '') +
+        (G.retireBlock && G.retireBlock(k) !== 'нет' ? '<button class="btn ghost" data-retire="' + k.id + '"' + (G.retireBlock(k) ? ' disabled title="' + esc(G.retireBlock(k)) + '"' : '') + '>Передать дом' + (G.retireBlock(k) ? ' (' + esc(G.retireBlock(k)) + ')' : '') + '</button>' : '') +
         (k.half && G.canNameHeir(k) ? '<button class="btn ghost" data-heirpick="' + k.id + '">' + (G.S.family.heirPick === k.id ? 'Наследница ✓' : 'Наречь наследницей') + '</button>' : '') + '</div></article>';
     });
     var gn = gone.length;
@@ -1897,6 +1898,7 @@
     if (d.tree) { treeModal(); return; }
     if (d.wed) { wedModal(d.wed); return; }
     if (d.leave) { leaveModal(d.leave); return; }
+    if (d.retire) { var rk = G.findKid(d.retire); if (rk && !G.retireBlock(rk)) retireModal(rk); return; }
     if (d.heirpick) { var hk = G.findKid(d.heirpick), FF = G.S.family; if (hk) { FF.heirPick = FF.heirPick === hk.id ? null : hk.id; G.save(); render(); if (FF.heirPick) G.modal('<h2>Наследница — ' + esc(hk.name) + '</h2><p>' + esc(G.HEIR_SAY(hk)) + '</p><p class="muted">Когда тебя не станет, ' + esc(hk.name) + ' первой будет в списке наследниц. ' + esc(G.COND[G.PATRON[hk.half].cond].card) + '</p>', [{ label: 'Хорошо' }]); } return; }
     if (d.dowry) { dowryModal(d.dowry); return; }
     if (d.dfirst) {
@@ -2023,6 +2025,17 @@
   }
 
   /* ---------- Наследница и конец рода ---------- */
+  function retireModal(k) {
+    var a = G.kidAge(k);
+    G.modal('<h2>Передать дом</h2><p>Отдать ключи от дома при жизни? Примет их ' + esc(k.name) + ' (' + esc(G.rel(k)) + ', ' + G.ageWord(a) + ').</p><p class="muted">Хозяйкой — «ты» — станет она: её дети, её беременности, её мастерство, её муж' + (k.married || (k.wife !== undefined && k.wife !== null) ? '' : ' (пока не замужем — посватают)') + '. Ты уйдёшь на покой: будешь жить в доме, ворчать и помогать советом, пока не придёт твой час. Твои перемены, заговоры и беременности уйдут вместе с тобой. Вернуть хозяйство назад нельзя.</p>',
+      [{ label: 'Передать дом', fn: function () {
+        var hhalf = k.half, r = G.retire(k);
+        G.save(); view = 'yard'; render();
+        G.modal('<h2>Хозяйка — ' + esc(r.name) + '</h2><p>' + esc(r.say) + '</p><p>' + esc(r.name) + ' (' + esc(r.rel) + ' прежней хозяйки) приняла дом' + (r.married && !r.inHouse ? ' и вернулась в него с мужем' : '') + '. Ей ' + G.ageWord(r.age) + '.' + (r.split ? ' Женатая родня по обычаю поделилась: ' + r.split + ' ' + G.plural(r.split, 'семья ушла', 'семьи ушли', 'семей ушли') + ' своими дворами.' : '') + '</p>' +
+          (hhalf && G.HALF_HERO[hhalf] ? '<p>' + esc(G.HALF_HERO[hhalf].take) + '</p>' : '') +
+          '<p class="muted">' + esc(cap1((r.word + ' ' + r.oldName).trim())) + ' — на покое, в доме. Иногда она будет говорить с тобой; в «Роде» записано, что она передала дом при жизни.</p>', [{ label: 'Продолжить род', fn: checkFinish }]);
+      } }, { label: 'Не сейчас', cls: 'ghost' }]);
+  }
   function heirModal() {
     var S = G.S, F = S.family, hs = G.heirs();
     if (!F.pendingHeir) return;
@@ -2051,7 +2064,7 @@
     var S = G.S, d = S.dynasty || [];
     if (!d.length) return '';
     return '<h3 class="lh">Род</h3><table class="life">' + d.map(function (h) {
-      return '<tr><td>' + h.gen + '-е колено: ' + esc(h.name.charAt(0).toUpperCase() + h.name.slice(1)) + '<small>умерла на ' + (h.age + 1) + '-м году, в ' + h.y + '-м году хозяйства</small></td><td>детей ' + h.kids + (h.dead ? ', умерло ' + h.dead : '') + (h.grand ? ', внуков ' + h.grand : '') + '</td></tr>';
+      return '<tr><td>' + h.gen + '-е колено: ' + esc(h.name.charAt(0).toUpperCase() + h.name.slice(1)) + '<small>' + (h.retired ? 'передала дом при жизни, на ' : 'умерла на ') + (h.age + 1) + '-м году, в ' + h.y + '-м году хозяйства</small></td><td>детей ' + h.kids + (h.dead ? ', умерло ' + h.dead : '') + (h.grand ? ', внуков ' + h.grand : '') + '</td></tr>';
     }).join('') + '</table>';
   }
   function overModal() {
@@ -2144,6 +2157,7 @@
   var ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV'];
   function tName(p) { return p.name ? cap1(p.name) : p.hero === 1 ? 'Первая' : 'Ты'; }
   function tAge(p) {
+    if (p.retired && !p.retired.died) return 'на покое, ' + G.ageWord(Math.floor((G.S.abs - p.retired.born) / G.YEAR_DAYS));
     if (p.dead) return '† ' + (p.dead.age < 1 ? 'младенцем' : G.ageWord(p.dead.age));
     if (p.id !== G.S.family.heroId && G.kidAge(p) < 1) return 'до года';
     return G.ageWord(p.id === G.S.family.heroId ? G.heroAge() : G.kidAge(p));

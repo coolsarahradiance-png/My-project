@@ -2958,4 +2958,62 @@
     return notes;
   };
 
+
+  /* ===== передать дом наследнице при жизни: прежняя хозяйка уходит на покой ===== */
+  G.RETIRE_AGE = 16;
+  G.RETIRE_WORD = { 'дочь': 'мать', 'внучка': 'бабка', 'правнучка': 'прабабка', 'сестра': 'сестра', 'племянница': 'тётка' };
+  G.RETIRE_SAY = [
+    'Ты собрала всех в избе после ужина, сняла с пояса связку ключей — от амбара, от клети, от сундуков — и положила на стол. «Бери, {heir}, — сказала ты. — Я своё отхозяйничала. Теперь твой дом, твой лён, твоя прялка. А я — на печку, к внукам». {heir} долго не брала ключи, потом взяла — и руки у неё дрожали.',
+    'На Покров ты вывела {heir} на крыльцо, при соседях, и поклонилась ей в пояс, как кланяются хозяйке. Соседки ахнули. «Не помирать собралась, — сказала ты громко, чтоб все слышали. — Устала. Пусть молодая правит, а я посмотрю, как у неё выйдет». {heir} покраснела до ушей, а вечером первой села за прялку — хозяйкой.',
+    'Ты отдала {heir} пояс, который тебе когда-то отдала твоя мать, и сказала: «Носи. С ним и дом бери». Потом села у окна и впервые за много лет просто смотрела, как идёт снег, — не думая, хватит ли льна до весны. Думать теперь будет {heir}.'
+  ];
+  G.ELDER_SAY = [
+    '{W} {name} сидит у окна с веретеном и смотрит, как ты ведёшь дом. «Не так ты кудель кладёшь, — говорит она. — Я в твои годы…» — и замолкает, и улыбается: «А впрочем, у тебя лучше выходит».',
+    'Ночью {w} {name} встаёт к младенцу раньше тебя. «Спи, — шепчет она. — Я своё отхозяйничала, а качать ещё умею».',
+    '{W} {name} отдала тебе все ключи, а один, маленький, оставила себе. Что он открывает — не говорит. «Помру — узнаешь».',
+    'На ярмарке {w} {name} торгуется за тебя так, что купцы крестятся. «Дом я тебе отдала, — смеётся она, — а язык — нет».',
+    '{W} {name} рассказывает внукам, как сама когда-то принимала дом, в голодный год, и как плакала над первой своей пряжей. Ты слушаешь из сеней и не входишь, чтобы не мешать.',
+    '{W} {name} ворчит, что ты рано встаёшь, поздно ложишься и совсем себя не бережёшь. Потом молча ставит тебе на стол кружку горячего молока с мёдом.'
+  ];
+  G.ELDER_DIE = [
+    '{W} {name} умерла тихо, во сне, на {age}-м году. Утром ты нашла её с веретеном в руках — будто прилегла отдохнуть посреди работы. Дом, который она тебе передала, стоит крепко. На поминки пришло полсела, и каждая соседка вспомнила, чему она её научила.',
+    '{W} {name} отошла на {age}-м году, в своей постели, при внуках. Перед смертью позвала тебя и сказала: «Хорошо ведёшь дом. Лучше меня». Маленький ключ, что она хранила, открыл шкатулку: там лежала её первая пряжа — неровная, детская, — и твоя.'
+  ];
+  G.retireBlock = function (k) {
+    var S = G.S, F = S.family;
+    if (!F || S.over || F.pendingHeir || !k || k.sex !== 'f' || k.dead || k.left) return 'нет';
+    if (G.heirs().indexOf(k) < 0) return 'нет';
+    if (G.kidAge(k) < G.RETIRE_AGE) return 'мала ещё — с шестнадцати';
+    if (F.preg || (F.beast && !F.beast.born) || Object.keys(F.wombs || {}).some(function (t) { return F.wombs[t]; })) return 'сперва роди';
+    return null;
+  };
+  G.retire = function (k) {
+    var S = G.S, F = S.family, old = G.heroRec(), age = G.heroAge(), rel = G.rel(k), oname = old.name || F.name || '', oborn = F.heroBorn, say = G.pick(G.RETIRE_SAY).replace(/\{heir\}/g, k.name);
+    var r = G.succeed(k);
+    old.dead = null;
+    old.retired = { y: S.year, age: age, abs: S.abs, w: G.RETIRE_WORD[rel] || 'мать', died: false, name: oname, born: oborn };
+    var d = S.dynasty || []; if (d.length) d[d.length - 1].retired = true;
+    F.log.push({ y: S.year, t: (oname ? cap1(oname) : 'Прежняя хозяйка') + ' передала дом при жизни (' + k.name + ') и ушла на покой' });
+    r.say = say; r.oldName = oname; r.word = old.retired.w;
+    return r;
+  };
+  G.elders = function () { var F = G.S.family; return (F && F.heroes || []).filter(function (h) { return h.retired && !h.retired.died; }); };
+  G.elderDay = function (events) {
+    var S = G.S, F = S.family; if (!F || F.pendingHeir) return;
+    G.elders().forEach(function (h) {
+      var a = Math.floor((S.abs - h.retired.born) / G.YEAR_DAYS), W = h.retired.w, nm = h.retired.name;
+      var fill = function (t) { return t.replace(/\{W\}/g, W.charAt(0).toUpperCase() + W.slice(1)).replace(/\{w\}/g, W).replace(/\{name\}/g, nm).replace(/\{age\}/g, a + 1).replace(/  +/g, ' '); };
+      var p = a >= 55 ? 0.0006 * (a - 54) : 0;
+      if (R() < p) {
+        h.dead = { y: S.year, age: a, abs: S.abs }; h.retired.died = true;
+        F.log.push({ y: S.year, t: 'Умерла ' + (nm ? nm + ', прежняя хозяйка,' : 'прежняя хозяйка') + ' на покое (' + G.ageWord(a) + ')' });
+        events.push({ title: cap1((W + ' ' + nm).trim()) + ' отошла', text: [fill(G.pick(G.ELDER_DIE))] });
+        return;
+      }
+      if (R() < 0.012) events.push({ title: W.charAt(0).toUpperCase() + W.slice(1) + ' на покое', text: [fill(G.pick(G.ELDER_SAY))] });
+    });
+  };
+  var _kkdE = G.kinKidDay;
+  G.kinKidDay = function (events) { _kkdE.apply(this, arguments); G.elderDay(events); };
+
 })();
