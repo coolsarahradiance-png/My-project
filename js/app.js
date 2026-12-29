@@ -87,7 +87,7 @@ function wordRows() {
   }).join('') || '<li><span>Ничего не нашлось. Попробуй другую часть слова.</span></li>';
 }
 function power(w) {
-  const box = cs().words[w.w]?.box ?? -1;
+  const box = cs().words[E.keyOf(w)]?.box ?? -1;
   return box < 0 ? '<small>новое</small>' : `<span class="power" role="img" aria-label="Крепость ${box} из 5">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= box ? 'on' : ''}"></i>`).join('')}</span>`;
 }
 

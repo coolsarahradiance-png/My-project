@@ -638,6 +638,10 @@
     {
      "h": "Местоимения",
      "p": "Во множественном числе согласная озвончается: sa — za, θa — ða. Пара fa — wa приблизительна."
+    },
+    {
+     "h": "Признак перед предметом",
+     "p": "Прилагательное стоит перед своим существительным."
     }
    ],
    "lessons": [
@@ -885,7 +889,7 @@
        "t": "закат",
        "root": "θ-ph-r",
        "cls": "существительное",
-       "note": "У корня есть и второе значение: отложение/наслоение."
+       "note": "У корня есть второе значение: отложение/наслоение. Оно будет в неделе 20."
       },
       {
        "w": "θiphiri",
@@ -1097,7 +1101,7 @@
        "t": "проход/тоннель",
        "root": "r-ð-kh",
        "cls": "существительное",
-       "note": "У корня есть и второе значение: алтарь."
+       "note": "У корня есть второе значение: алтарь. Оно будет в неделе 25."
       },
       {
        "w": "riðikhi",
@@ -1134,7 +1138,7 @@
        "t": "порог",
        "root": "ph-kx-r",
        "cls": "существительное",
-       "note": "У корня есть и второе значение: ритуал."
+       "note": "У корня есть второе значение: ритуал. Оно будет в неделе 25."
       },
       {
        "w": "phikxiri",
@@ -2848,6 +2852,20 @@
     {
      "h": "ɭ˔- и θ- на именах",
      "p": "На существительных и прилагательных они значат «старший, бывший» и «младший, будущий»."
+    },
+    {
+     "h": "Цвета",
+     "p": "Четыре цвета получили свои корни. Чёрный и белый — уже знакомые корни тьмы и света.",
+     "ex": [
+      [
+       "θawaza",
+       "чёрный, тьма"
+      ],
+      [
+       "zawaθa",
+       "белый, свет"
+      ]
+     ]
     }
    ],
    "lessons": [
@@ -2966,12 +2984,12 @@
        ]
       },
       {
-       "w": "pxuthukhuru",
-       "t": "сильно поддерживать",
-       "root": "th-kh-r",
-       "base": "thukhuru",
+       "w": "pxuruʒukxu",
+       "t": "сильно держать",
+       "root": "r-ʒ-kx",
+       "base": "ruʒukxu",
        "alt": [
-        "pxuthukhur"
+        "pxuruʒukx"
        ]
       },
       {
@@ -3011,12 +3029,12 @@
        ]
       },
       {
-       "w": "txuthukhuru",
-       "t": "снова поддерживать",
-       "root": "th-kh-r",
-       "base": "thukhuru",
+       "w": "txuruʒukxu",
+       "t": "снова держать",
+       "root": "r-ʒ-kx",
+       "base": "ruʒukxu",
        "alt": [
-        "txuthukhur"
+        "txuruʒukx"
        ]
       }
      ]
@@ -3078,6 +3096,30 @@
        "t": "держать",
        "root": "r-ʒ-kx",
        "cls": "глагол"
+      }
+     ]
+    },
+    {
+     "id": "z9-m",
+     "title": "Цвета",
+     "words": [
+      {
+       "w": "zaphara",
+       "t": "маджента",
+       "note": "Почти созвучно с ʒaphara."
+      },
+      {
+       "w": "ʃaphawa",
+       "t": "циан"
+      },
+      {
+       "w": "saphaθa",
+       "t": "жёлтый"
+      },
+      {
+       "w": "ʒaphara",
+       "t": "фиолетовый",
+       "note": "Почти созвучно с zaphara."
       }
      ]
     },
@@ -4562,8 +4604,22 @@
    "level": "A2",
    "guide": [
     {
-     "h": "Ждёт решения",
-     "p": "Суффиксы «ещё», «уже» и «только что» появятся здесь, когда выбран вариант: -thV и -hV или -tV и -xV."
+     "h": "Ещё, уже, только что",
+     "p": "Суффикс ставится на глагол и продолжает его гласную.",
+     "ex": [
+      [
+       "suwuluuthu",
+       "ещё + течь"
+      ],
+      [
+       "suwuluuhu",
+       "уже + течь"
+      ],
+      [
+       "suwuluuðu",
+       "только что + течь"
+      ]
+     ]
     }
    ],
    "lessons": [
@@ -4624,6 +4680,122 @@
        "t": "смазывать",
        "root": "kh-r-ð",
        "cls": "глагол"
+      }
+     ]
+    },
+    {
+     "id": "z14-g",
+     "title": "Ещё и уже",
+     "words": [
+      {
+       "w": "-×V-thV",
+       "t": "ещё, продолжается",
+       "cls": "суффикс",
+       "aff": true
+      },
+      {
+       "w": "-×V-hV",
+       "t": "уже, завершено",
+       "cls": "суффикс",
+       "aff": true
+      },
+      {
+       "w": "-×V-ðV",
+       "t": "только что",
+       "cls": "суффикс",
+       "aff": true
+      }
+     ],
+     "forms": [
+      {
+       "w": "kxuthuruuthu",
+       "t": "ещё + расти",
+       "root": "kx-th-r",
+       "base": "kxuthuru"
+      },
+      {
+       "w": "thuʒuruuthu",
+       "t": "ещё + солить",
+       "root": "th-ʒ-r",
+       "base": "thuʒuru"
+      },
+      {
+       "w": "khuruðuuthu",
+       "t": "ещё + смазывать",
+       "root": "kh-r-ð",
+       "base": "khuruðu"
+      },
+      {
+       "w": "phuwukxuuthu",
+       "t": "ещё + бродить",
+       "root": "ph-w-kx",
+       "base": "phuwukxu"
+      },
+      {
+       "w": "wuʒukxuuthu",
+       "t": "ещё + варить",
+       "root": "w-ʒ-kx",
+       "base": "wuʒukxu"
+      },
+      {
+       "w": "kxuthuruuhu",
+       "t": "уже + расти",
+       "root": "kx-th-r",
+       "base": "kxuthuru"
+      },
+      {
+       "w": "thuʒuruuhu",
+       "t": "уже + солить",
+       "root": "th-ʒ-r",
+       "base": "thuʒuru"
+      },
+      {
+       "w": "khuruðuuhu",
+       "t": "уже + смазывать",
+       "root": "kh-r-ð",
+       "base": "khuruðu"
+      },
+      {
+       "w": "phuwukxuuhu",
+       "t": "уже + бродить",
+       "root": "ph-w-kx",
+       "base": "phuwukxu"
+      },
+      {
+       "w": "wuʒukxuuhu",
+       "t": "уже + варить",
+       "root": "w-ʒ-kx",
+       "base": "wuʒukxu"
+      },
+      {
+       "w": "kxuthuruuðu",
+       "t": "только что + расти",
+       "root": "kx-th-r",
+       "base": "kxuthuru"
+      },
+      {
+       "w": "thuʒuruuðu",
+       "t": "только что + солить",
+       "root": "th-ʒ-r",
+       "base": "thuʒuru"
+      },
+      {
+       "w": "khuruðuuðu",
+       "t": "только что + смазывать",
+       "root": "kh-r-ð",
+       "base": "khuruðu"
+      },
+      {
+       "w": "phuwukxuuðu",
+       "t": "только что + бродить",
+       "root": "ph-w-kx",
+       "base": "phuwukxu"
+      },
+      {
+       "w": "wuʒukxuuðu",
+       "t": "только что + варить",
+       "root": "w-ʒ-kx",
+       "base": "wuʒukxu"
       }
      ]
     },
@@ -4732,7 +4904,7 @@
        "t": "одиночество",
        "root": "h-ʒ-r",
        "cls": "существительное",
-       "note": "У корня есть и второе значение: голод."
+       "note": "У корня есть второе значение: голод. Оно будет в неделе 15."
       },
       {
        "w": "hiʒiri",
@@ -5092,6 +5264,34 @@
        "cls": "глагол"
       }
      ]
+    },
+    {
+     "id": "z15-h",
+     "title": "Голод",
+     "words": [
+      {
+       "w": "haʒara",
+       "t": "голод",
+       "root": "h-ʒ-r",
+       "cls": "существительное",
+       "note": "Ты уже знаешь этот корень как «одиночество».",
+       "key": "haʒara#2"
+      },
+      {
+       "w": "hiʒiri",
+       "t": "голодный, изнурённый",
+       "root": "h-ʒ-r",
+       "cls": "прилагательное",
+       "key": "hiʒiri#2"
+      },
+      {
+       "w": "huʒuru",
+       "t": "голодать",
+       "root": "h-ʒ-r",
+       "cls": "глагол",
+       "key": "huʒuru#2"
+      }
+     ]
     }
    ]
   },
@@ -5101,8 +5301,32 @@
    "level": "A2",
    "guide": [
     {
+     "h": "Счёт шестёрками",
+     "p": "Свои корни есть только у чисел от 0 до 6. Шесть — это ещё и «цикл».",
+     "ex": [
+      [
+       "tharakxa",
+       "шесть, цикл"
+      ]
+     ]
+    },
+    {
+     "h": "Составные числа",
+     "p": "Сначала единицы, потом шестёрки, потом тридцатишестёрки. Разряды связывает суффикс -×V-fV.",
+     "ex": [
+      [
+       "zaɹawaafa sahafa",
+       "8: две единицы и одна шестёрка"
+      ],
+      [
+       "ʃafahaafa zaɹawa",
+       "12: ноль единиц и две шестёрки"
+      ]
+     ]
+    },
+    {
      "h": "Ждёт решения",
-     "p": "Числа 0–6 и составные числа пока черновик, поэтому в этой неделе только слова ремесла."
+     "p": "Запись числа 7 противоречит остальным, поэтому его здесь пока нет."
     }
    ],
    "lessons": [
@@ -5163,6 +5387,103 @@
        "t": "загонять, сдерживать",
        "root": "s-kh-th",
        "cls": "глагол"
+      }
+     ]
+    },
+    {
+     "id": "z16-g",
+     "title": "Числа от 0 до 6",
+     "words": [
+      {
+       "w": "ʃafaha",
+       "t": "ноль",
+       "note": "Дословно «отсутствие»."
+      },
+      {
+       "w": "sahafa",
+       "t": "один"
+      },
+      {
+       "w": "zaɹawa",
+       "t": "два",
+       "note": "Чуть меньше половины цикла."
+      },
+      {
+       "w": "fawala",
+       "t": "три",
+       "note": "Половина цикла."
+      },
+      {
+       "w": "ðarafa",
+       "t": "четыре",
+       "note": "Чуть больше половины цикла."
+      },
+      {
+       "w": "hawara",
+       "t": "пять",
+       "note": "Почти цикл."
+      },
+      {
+       "w": "tharakxa",
+       "t": "шесть",
+       "note": "И «цикл»."
+      }
+     ],
+     "forms": [
+      {
+       "w": "zaɹawaafa sahafa",
+       "t": "8",
+       "base": "zaɹawa"
+      },
+      {
+       "w": "fawalaafa sahafa",
+       "t": "9",
+       "base": "fawala"
+      },
+      {
+       "w": "ðarafaafa sahafa",
+       "t": "10",
+       "base": "ðarafa"
+      },
+      {
+       "w": "hawaraafa sahafa",
+       "t": "11",
+       "base": "hawara"
+      },
+      {
+       "w": "ʃafahaafa zaɹawa",
+       "t": "12",
+       "base": "ʃafaha"
+      },
+      {
+       "w": "zaɹawaafa zaɹawa",
+       "t": "14",
+       "base": "zaɹawa"
+      },
+      {
+       "w": "fawalaafa zaɹawa",
+       "t": "15",
+       "base": "fawala"
+      },
+      {
+       "w": "ʃafahaafa fawala",
+       "t": "18",
+       "base": "ʃafaha"
+      },
+      {
+       "w": "zaɹawaafa fawala",
+       "t": "20",
+       "base": "zaɹawa"
+      },
+      {
+       "w": "ʃafahaafa ðarafa",
+       "t": "24",
+       "base": "ʃafaha"
+      },
+      {
+       "w": "hawaraafa hawara",
+       "t": "35",
+       "base": "hawara"
       }
      ]
     },
@@ -5378,8 +5699,38 @@
    "level": "A2",
    "guide": [
     {
-     "h": "Ждёт решения",
-     "p": "Приветствие, «спасибо», «извини» и просьба пока черновик. Они появятся здесь после утверждения."
+     "h": "Приветствие",
+     "p": "Оно признаёт присутствие собеседника и то, что он свой. Дословно «тебя вижу я», с приставкой очевидца ɹa-.",
+     "ex": [
+      [
+       "fa ɹaθuluju sa",
+       "здравствуй"
+      ]
+     ]
+    },
+    {
+     "h": "Долг",
+     "p": "«Спасибо» и «извини» построены на одном корне ð-r-θ. Благодарность: долг признан. Извинение: долг ещё не погашен.",
+     "ex": [
+      [
+       "fa ðuruθu sa",
+       "спасибо"
+      ],
+      [
+       "ðuruθuuthu",
+       "извини"
+      ]
+     ]
+    },
+    {
+     "h": "Просьба",
+     "p": "Условная приставка на глаголе и частица ha в конце.",
+     "ex": [
+      [
+       "falaza θafufawus fa ha?",
+       "Не мог бы ты дать еды?"
+      ]
+     ]
     }
    ],
    "lessons": [
@@ -5444,6 +5795,42 @@
      ]
     },
     {
+     "id": "z17-g",
+     "title": "Вежливость",
+     "words": [
+      {
+       "w": "fa ɹaθuluju sa",
+       "t": "здравствуй",
+       "note": "Дословно «тебя вижу я»."
+      },
+      {
+       "w": "fa ðuruθu sa",
+       "t": "спасибо",
+       "note": "Дословно «тебе в долгу я»."
+      },
+      {
+       "w": "ðuruθuuthu",
+       "t": "извини",
+       "note": "Дословно «ещё должен».",
+       "alt": [
+        "ðuruθut"
+       ]
+      }
+     ],
+     "sentences": [
+      {
+       "s": "falaza θafufawus fa ha?",
+       "t": "Не мог бы ты дать еды?",
+       "altT": [
+        "Ты не мог бы дать еды?"
+       ],
+       "altS": [
+        "falaza θafufawusa fa ha?"
+       ]
+      }
+     ]
+    },
+    {
      "id": "z17-w-r-θ",
      "title": "Чернила, перо, цепь",
      "words": [
@@ -5488,7 +5875,7 @@
        "t": "цепь/оковы",
        "root": "z-l-h",
        "cls": "существительное",
-       "note": "У корня есть и второе значение: зависимость."
+       "note": "У корня есть второе значение: зависимость. Оно будет в неделе 26."
       },
       {
        "w": "zilihi",
@@ -5555,7 +5942,7 @@
        "t": "забвение",
        "root": "l-w-h",
        "cls": "существительное",
-       "note": "У корня есть и второе значение: бытие."
+       "note": "У корня есть второе значение: бытие. Оно будет в неделе 26."
       },
       {
        "w": "liwihi",
@@ -5865,7 +6252,7 @@
     },
     {
      "h": "Самоназвание",
-     "p": "ʒ-f + l-ɹ-l.",
+     "p": "ʒ-f + l-ɹ-l. Это исключение: у обычных существительных гласная класса a.",
      "ex": [
       [
        "ʒafilaɹil",
@@ -5964,48 +6351,138 @@
      ],
      "forms": [
       {
-       "w": "θafukhawuɹ",
-       "t": "если бы: прорезать",
-       "root": "kh-w-ɹ",
-       "base": "khuwuɹu",
+       "w": "θafujaɹuθ",
+       "t": "если бы: укрывать",
+       "root": "j-ɹ-θ",
+       "base": "juɹuθu",
        "alt": [
-        "θafukhawuɹa"
+        "θafujaɹuθa"
        ]
       },
       {
-       "w": "θafusathur",
-       "t": "если бы: нависать",
-       "root": "s-th-r",
-       "base": "suthuru",
+       "w": "θafuθasur",
+       "t": "если бы: быть учеником",
+       "root": "θ-s-r",
+       "base": "θusuru",
        "alt": [
-        "θafusathura"
+        "θafuθasura"
        ]
       },
       {
-       "w": "θafukxaɹuθ",
-       "t": "если бы: разверзаться",
-       "root": "kx-ɹ-θ",
-       "base": "kxuɹuθu",
+       "w": "θafukhawuθ",
+       "t": "если бы: вести весть",
+       "root": "kh-w-θ",
+       "base": "khuwuθu",
        "alt": [
-        "θafukxaɹuθa"
+        "θafukhawuθa"
        ]
       },
       {
-       "w": "θafuʒakxul",
-       "t": "если бы: трескаться",
-       "root": "ʒ-kx-l",
-       "base": "ʒukxulu",
+       "w": "θafufaluz",
+       "t": "если бы: есть",
+       "root": "f-l-z",
+       "base": "fuluzu",
        "alt": [
-        "θafuʒakxula"
+        "θafufaluza"
        ]
       },
       {
-       "w": "θafuɭ˔aluph",
-       "t": "если бы: углубляться",
-       "root": "ɭ˔-l-ph",
-       "base": "ɭ˔uluphu",
+       "w": "θafurawul",
+       "t": "если бы: идти",
+       "root": "r-w-l",
+       "base": "ruwulu",
        "alt": [
-        "θafuɭ˔alupha"
+        "θafurawula"
+       ]
+      },
+      {
+       "w": "ʒafajaɹaθ",
+       "t": "свой + дом",
+       "root": "j-ɹ-θ",
+       "base": "jaɹaθa",
+       "alt": [
+        "ʒafajaɹaθa"
+       ]
+      },
+      {
+       "w": "ʒafaθasar",
+       "t": "свой + ученик",
+       "root": "θ-s-r",
+       "base": "θasara",
+       "alt": [
+        "ʒafaθasara"
+       ]
+      },
+      {
+       "w": "ʒafakhawaθ",
+       "t": "свой + посол",
+       "root": "kh-w-θ",
+       "base": "khawaθa",
+       "alt": [
+        "ʒafakhawaθa"
+       ]
+      },
+      {
+       "w": "ʒafafalaz",
+       "t": "свой + еда",
+       "root": "f-l-z",
+       "base": "falaza",
+       "alt": [
+        "ʒafafalaza"
+       ]
+      },
+      {
+       "w": "ʒafarawal",
+       "t": "свой + дорога",
+       "root": "r-w-l",
+       "base": "rawala",
+       "alt": [
+        "ʒafarawala"
+       ]
+      },
+      {
+       "w": "faʒajaɹaθ",
+       "t": "чужой + дом",
+       "root": "j-ɹ-θ",
+       "base": "jaɹaθa",
+       "alt": [
+        "faʒajaɹaθa"
+       ]
+      },
+      {
+       "w": "faʒaθasar",
+       "t": "чужой + ученик",
+       "root": "θ-s-r",
+       "base": "θasara",
+       "alt": [
+        "faʒaθasara"
+       ]
+      },
+      {
+       "w": "faʒakhawaθ",
+       "t": "чужой + посол",
+       "root": "kh-w-θ",
+       "base": "khawaθa",
+       "alt": [
+        "faʒakhawaθa"
+       ]
+      },
+      {
+       "w": "faʒafalaz",
+       "t": "чужой + еда",
+       "root": "f-l-z",
+       "base": "falaza",
+       "alt": [
+        "faʒafalaza"
+       ]
+      },
+      {
+       "w": "faʒarawal",
+       "t": "чужой + дорога",
+       "root": "r-w-l",
+       "base": "rawala",
+       "alt": [
+        "faʒarawala"
        ]
       }
      ]
@@ -6526,6 +7003,34 @@
        "cls": "глагол"
       }
      ]
+    },
+    {
+     "id": "z20-h",
+     "title": "Отложение",
+     "words": [
+      {
+       "w": "θaphara",
+       "t": "отложение/наслоение",
+       "root": "θ-ph-r",
+       "cls": "существительное",
+       "note": "Ты уже знаешь этот корень как «закат».",
+       "key": "θaphara#2"
+      },
+      {
+       "w": "θiphiri",
+       "t": "осевший, наслоённый",
+       "root": "θ-ph-r",
+       "cls": "прилагательное",
+       "key": "θiphiri#2"
+      },
+      {
+       "w": "θuphuru",
+       "t": "оседать",
+       "root": "θ-ph-r",
+       "cls": "глагол",
+       "key": "θuphuru#2"
+      }
+     ]
     }
    ]
   },
@@ -7018,6 +7523,188 @@
        "cls": "приставка",
        "aff": true
       }
+     ],
+     "forms": [
+      {
+       "w": "zaθahawas",
+       "t": "благоприятный + волна",
+       "root": "h-w-s",
+       "base": "hawasa",
+       "alt": [
+        "zaθahawasa"
+       ]
+      },
+      {
+       "w": "zaθazawas",
+       "t": "благоприятный + тень",
+       "root": "z-w-s",
+       "base": "zawasa",
+       "alt": [
+        "zaθazawasa"
+       ]
+      },
+      {
+       "w": "zaθaraθaz",
+       "t": "благоприятный + влажность",
+       "root": "r-θ-z",
+       "base": "raθaza",
+       "alt": [
+        "zaθaraθaza"
+       ]
+      },
+      {
+       "w": "zaθaʃawaθ",
+       "t": "благоприятный + сухость",
+       "root": "ʃ-w-θ",
+       "base": "ʃawaθa",
+       "alt": [
+        "zaθaʃawaθa"
+       ]
+      },
+      {
+       "w": "zaθathawaθ",
+       "t": "благоприятный + гроза",
+       "root": "th-w-θ",
+       "base": "thawaθa",
+       "alt": [
+        "zaθathawaθa"
+       ]
+      },
+      {
+       "w": "θazahawas",
+       "t": "неблагоприятный + волна",
+       "root": "h-w-s",
+       "base": "hawasa",
+       "alt": [
+        "θazahawasa"
+       ]
+      },
+      {
+       "w": "θazazawas",
+       "t": "неблагоприятный + тень",
+       "root": "z-w-s",
+       "base": "zawasa",
+       "alt": [
+        "θazazawasa"
+       ]
+      },
+      {
+       "w": "θazaraθaz",
+       "t": "неблагоприятный + влажность",
+       "root": "r-θ-z",
+       "base": "raθaza",
+       "alt": [
+        "θazaraθaza"
+       ]
+      },
+      {
+       "w": "θazaʃawaθ",
+       "t": "неблагоприятный + сухость",
+       "root": "ʃ-w-θ",
+       "base": "ʃawaθa",
+       "alt": [
+        "θazaʃawaθa"
+       ]
+      },
+      {
+       "w": "θazathawaθ",
+       "t": "неблагоприятный + гроза",
+       "root": "th-w-θ",
+       "base": "thawaθa",
+       "alt": [
+        "θazathawaθa"
+       ]
+      },
+      {
+       "w": "ʃiðahiwas",
+       "t": "чистый + волна",
+       "root": "h-w-s",
+       "base": "hawasa",
+       "alt": [
+        "ʃiðahiwasi"
+       ]
+      },
+      {
+       "w": "ʃiðaziwas",
+       "t": "чистый + тень",
+       "root": "z-w-s",
+       "base": "zawasa",
+       "alt": [
+        "ʃiðaziwasi"
+       ]
+      },
+      {
+       "w": "ʃiðariθaz",
+       "t": "чистый + влажность",
+       "root": "r-θ-z",
+       "base": "raθaza",
+       "alt": [
+        "ʃiðariθazi"
+       ]
+      },
+      {
+       "w": "ʃiðaʃiwaθ",
+       "t": "чистый + сухость",
+       "root": "ʃ-w-θ",
+       "base": "ʃawaθa",
+       "alt": [
+        "ʃiðaʃiwaθi"
+       ]
+      },
+      {
+       "w": "ʃiðathiwaθ",
+       "t": "чистый + гроза",
+       "root": "th-w-θ",
+       "base": "thawaθa",
+       "alt": [
+        "ʃiðathiwaθi"
+       ]
+      },
+      {
+       "w": "ðiʃahiwas",
+       "t": "осквернённый + волна",
+       "root": "h-w-s",
+       "base": "hawasa",
+       "alt": [
+        "ðiʃahiwasi"
+       ]
+      },
+      {
+       "w": "ðiʃaziwas",
+       "t": "осквернённый + тень",
+       "root": "z-w-s",
+       "base": "zawasa",
+       "alt": [
+        "ðiʃaziwasi"
+       ]
+      },
+      {
+       "w": "ðiʃariθaz",
+       "t": "осквернённый + влажность",
+       "root": "r-θ-z",
+       "base": "raθaza",
+       "alt": [
+        "ðiʃariθazi"
+       ]
+      },
+      {
+       "w": "ðiʃaʃiwaθ",
+       "t": "осквернённый + сухость",
+       "root": "ʃ-w-θ",
+       "base": "ʃawaθa",
+       "alt": [
+        "ðiʃaʃiwaθi"
+       ]
+      },
+      {
+       "w": "ðiʃathiwaθ",
+       "t": "осквернённый + гроза",
+       "root": "th-w-θ",
+       "base": "thawaθa",
+       "alt": [
+        "ðiʃathiwaθi"
+       ]
+      }
      ]
     },
     {
@@ -7119,6 +7806,188 @@
        "t": "безжизненный",
        "cls": "приставка",
        "aff": true
+      }
+     ],
+     "forms": [
+      {
+       "w": "txarahawas",
+       "t": "благословенный + волна",
+       "root": "h-w-s",
+       "base": "hawasa",
+       "alt": [
+        "txarahawasa"
+       ]
+      },
+      {
+       "w": "txarazawas",
+       "t": "благословенный + тень",
+       "root": "z-w-s",
+       "base": "zawasa",
+       "alt": [
+        "txarazawasa"
+       ]
+      },
+      {
+       "w": "txararaθaz",
+       "t": "благословенный + влажность",
+       "root": "r-θ-z",
+       "base": "raθaza",
+       "alt": [
+        "txararaθaza"
+       ]
+      },
+      {
+       "w": "txaraʃawaθ",
+       "t": "благословенный + сухость",
+       "root": "ʃ-w-θ",
+       "base": "ʃawaθa",
+       "alt": [
+        "txaraʃawaθa"
+       ]
+      },
+      {
+       "w": "txarathawaθ",
+       "t": "благословенный + гроза",
+       "root": "th-w-θ",
+       "base": "thawaθa",
+       "alt": [
+        "txarathawaθa"
+       ]
+      },
+      {
+       "w": "ratxahawas",
+       "t": "проклятый + волна",
+       "root": "h-w-s",
+       "base": "hawasa",
+       "alt": [
+        "ratxahawasa"
+       ]
+      },
+      {
+       "w": "ratxazawas",
+       "t": "проклятый + тень",
+       "root": "z-w-s",
+       "base": "zawasa",
+       "alt": [
+        "ratxazawasa"
+       ]
+      },
+      {
+       "w": "ratxaraθaz",
+       "t": "проклятый + влажность",
+       "root": "r-θ-z",
+       "base": "raθaza",
+       "alt": [
+        "ratxaraθaza"
+       ]
+      },
+      {
+       "w": "ratxaʃawaθ",
+       "t": "проклятый + сухость",
+       "root": "ʃ-w-θ",
+       "base": "ʃawaθa",
+       "alt": [
+        "ratxaʃawaθa"
+       ]
+      },
+      {
+       "w": "ratxathawaθ",
+       "t": "проклятый + гроза",
+       "root": "th-w-θ",
+       "base": "thawaθa",
+       "alt": [
+        "ratxathawaθa"
+       ]
+      },
+      {
+       "w": "kxuwahuwas",
+       "t": "живой + волна",
+       "root": "h-w-s",
+       "base": "hawasa",
+       "alt": [
+        "kxuwahuwasu"
+       ]
+      },
+      {
+       "w": "kxuwazuwas",
+       "t": "живой + тень",
+       "root": "z-w-s",
+       "base": "zawasa",
+       "alt": [
+        "kxuwazuwasu"
+       ]
+      },
+      {
+       "w": "kxuwaruθaz",
+       "t": "живой + влажность",
+       "root": "r-θ-z",
+       "base": "raθaza",
+       "alt": [
+        "kxuwaruθazu"
+       ]
+      },
+      {
+       "w": "kxuwaʃuwaθ",
+       "t": "живой + сухость",
+       "root": "ʃ-w-θ",
+       "base": "ʃawaθa",
+       "alt": [
+        "kxuwaʃuwaθu"
+       ]
+      },
+      {
+       "w": "kxuwathuwaθ",
+       "t": "живой + гроза",
+       "root": "th-w-θ",
+       "base": "thawaθa",
+       "alt": [
+        "kxuwathuwaθu"
+       ]
+      },
+      {
+       "w": "wukxahuwas",
+       "t": "безжизненный + волна",
+       "root": "h-w-s",
+       "base": "hawasa",
+       "alt": [
+        "wukxahuwasu"
+       ]
+      },
+      {
+       "w": "wukxazuwas",
+       "t": "безжизненный + тень",
+       "root": "z-w-s",
+       "base": "zawasa",
+       "alt": [
+        "wukxazuwasu"
+       ]
+      },
+      {
+       "w": "wukxaruθaz",
+       "t": "безжизненный + влажность",
+       "root": "r-θ-z",
+       "base": "raθaza",
+       "alt": [
+        "wukxaruθazu"
+       ]
+      },
+      {
+       "w": "wukxaʃuwaθ",
+       "t": "безжизненный + сухость",
+       "root": "ʃ-w-θ",
+       "base": "ʃawaθa",
+       "alt": [
+        "wukxaʃuwaθu"
+       ]
+      },
+      {
+       "w": "wukxathuwaθ",
+       "t": "безжизненный + гроза",
+       "root": "th-w-θ",
+       "base": "thawaθa",
+       "alt": [
+        "wukxathuwaθu"
+       ]
       }
      ]
     },
@@ -7319,6 +8188,188 @@
        "cls": "приставка",
        "aff": true
       }
+     ],
+     "forms": [
+      {
+       "w": "warajaɹaθ",
+       "t": "верх + дом",
+       "root": "j-ɹ-θ",
+       "base": "jaɹaθa",
+       "alt": [
+        "warajaɹaθa"
+       ]
+      },
+      {
+       "w": "warakhaʃar",
+       "t": "верх + стена",
+       "root": "kh-ʃ-r",
+       "base": "khaʃara",
+       "alt": [
+        "warakhaʃara"
+       ]
+      },
+      {
+       "w": "warahaɹað",
+       "t": "верх + пещера",
+       "root": "h-ɹ-ð",
+       "base": "haɹaða",
+       "alt": [
+        "warahaɹaða"
+       ]
+      },
+      {
+       "w": "waraʃalah",
+       "t": "верх + дерево",
+       "root": "ʃ-l-h",
+       "base": "ʃalaha",
+       "alt": [
+        "waraʃalaha"
+       ]
+      },
+      {
+       "w": "waraʃawar",
+       "t": "верх + камень",
+       "root": "ʃ-w-r",
+       "base": "ʃawara",
+       "alt": [
+        "waraʃawara"
+       ]
+      },
+      {
+       "w": "rawajaɹaθ",
+       "t": "низ + дом",
+       "root": "j-ɹ-θ",
+       "base": "jaɹaθa",
+       "alt": [
+        "rawajaɹaθa"
+       ]
+      },
+      {
+       "w": "rawakhaʃar",
+       "t": "низ + стена",
+       "root": "kh-ʃ-r",
+       "base": "khaʃara",
+       "alt": [
+        "rawakhaʃara"
+       ]
+      },
+      {
+       "w": "rawahaɹað",
+       "t": "низ + пещера",
+       "root": "h-ɹ-ð",
+       "base": "haɹaða",
+       "alt": [
+        "rawahaɹaða"
+       ]
+      },
+      {
+       "w": "rawaʃalah",
+       "t": "низ + дерево",
+       "root": "ʃ-l-h",
+       "base": "ʃalaha",
+       "alt": [
+        "rawaʃalaha"
+       ]
+      },
+      {
+       "w": "rawaʃawar",
+       "t": "низ + камень",
+       "root": "ʃ-w-r",
+       "base": "ʃawara",
+       "alt": [
+        "rawaʃawara"
+       ]
+      },
+      {
+       "w": "ziʃajiɹaθ",
+       "t": "право + дом",
+       "root": "j-ɹ-θ",
+       "base": "jaɹaθa",
+       "alt": [
+        "ziʃajiɹaθi"
+       ]
+      },
+      {
+       "w": "ziʃakhiʃar",
+       "t": "право + стена",
+       "root": "kh-ʃ-r",
+       "base": "khaʃara",
+       "alt": [
+        "ziʃakhiʃari"
+       ]
+      },
+      {
+       "w": "ziʃahiɹað",
+       "t": "право + пещера",
+       "root": "h-ɹ-ð",
+       "base": "haɹaða",
+       "alt": [
+        "ziʃahiɹaði"
+       ]
+      },
+      {
+       "w": "ziʃaʃilah",
+       "t": "право + дерево",
+       "root": "ʃ-l-h",
+       "base": "ʃalaha",
+       "alt": [
+        "ziʃaʃilahi"
+       ]
+      },
+      {
+       "w": "ziʃaʃiwar",
+       "t": "право + камень",
+       "root": "ʃ-w-r",
+       "base": "ʃawara",
+       "alt": [
+        "ziʃaʃiwari"
+       ]
+      },
+      {
+       "w": "ʃizajiɹaθ",
+       "t": "лево + дом",
+       "root": "j-ɹ-θ",
+       "base": "jaɹaθa",
+       "alt": [
+        "ʃizajiɹaθi"
+       ]
+      },
+      {
+       "w": "ʃizakhiʃar",
+       "t": "лево + стена",
+       "root": "kh-ʃ-r",
+       "base": "khaʃara",
+       "alt": [
+        "ʃizakhiʃari"
+       ]
+      },
+      {
+       "w": "ʃizahiɹað",
+       "t": "лево + пещера",
+       "root": "h-ɹ-ð",
+       "base": "haɹaða",
+       "alt": [
+        "ʃizahiɹaði"
+       ]
+      },
+      {
+       "w": "ʃizaʃilah",
+       "t": "лево + дерево",
+       "root": "ʃ-l-h",
+       "base": "ʃalaha",
+       "alt": [
+        "ʃizaʃilahi"
+       ]
+      },
+      {
+       "w": "ʃizaʃiwar",
+       "t": "лево + камень",
+       "root": "ʃ-w-r",
+       "base": "ʃawara",
+       "alt": [
+        "ʃizaʃiwari"
+       ]
+      }
      ]
     },
     {
@@ -7513,8 +8564,8 @@
      "p": "Словообразовательные приставки. Гласная у каждой своя."
     },
     {
-     "h": "Ждёт решения",
-     "p": "Не решено, какая гласная класса у слова после такой приставки. Поэтому здесь учатся сами приставки, без готовых слов."
+     "h": "Какая гласная",
+     "p": "Её выбирает готовое слово, а не исходный корень. Деятель, инструмент и место — существительные, значит a. Действие получает u, признак — i."
     }
    ],
    "lessons": [
@@ -7611,6 +8662,188 @@
        "t": "продукт, результат X",
        "cls": "приставка",
        "aff": true
+      }
+     ],
+     "forms": [
+      {
+       "w": "khisafilaz",
+       "t": "деятель: есть",
+       "root": "f-l-z",
+       "base": "fuluzu",
+       "alt": [
+        "khisafilazi"
+       ]
+      },
+      {
+       "w": "khisaðirakh",
+       "t": "деятель: ткать",
+       "root": "ð-r-kh",
+       "base": "ðurukhu",
+       "alt": [
+        "khisaðirakhi"
+       ]
+      },
+      {
+       "w": "khisaphiθakx",
+       "t": "деятель: писать",
+       "root": "ph-θ-kx",
+       "base": "phuθukxu",
+       "alt": [
+        "khisaphiθakxi"
+       ]
+      },
+      {
+       "w": "khisawiʒakx",
+       "t": "деятель: варить",
+       "root": "w-ʒ-kx",
+       "base": "wuʒukxu",
+       "alt": [
+        "khisawiʒakxi"
+       ]
+      },
+      {
+       "w": "khisaphiʒakx",
+       "t": "деятель: ковать",
+       "root": "ph-ʒ-kx",
+       "base": "phuʒukxu",
+       "alt": [
+        "khisaphiʒakxi"
+       ]
+      },
+      {
+       "w": "sikhafilaz",
+       "t": "инструмент: есть",
+       "root": "f-l-z",
+       "base": "fuluzu",
+       "alt": [
+        "sikhafilazi"
+       ]
+      },
+      {
+       "w": "sikhaðirakh",
+       "t": "инструмент: ткать",
+       "root": "ð-r-kh",
+       "base": "ðurukhu",
+       "alt": [
+        "sikhaðirakhi"
+       ]
+      },
+      {
+       "w": "sikhaphiθakx",
+       "t": "инструмент: писать",
+       "root": "ph-θ-kx",
+       "base": "phuθukxu",
+       "alt": [
+        "sikhaphiθakxi"
+       ]
+      },
+      {
+       "w": "sikhawiʒakx",
+       "t": "инструмент: варить",
+       "root": "w-ʒ-kx",
+       "base": "wuʒukxu",
+       "alt": [
+        "sikhawiʒakxi"
+       ]
+      },
+      {
+       "w": "sikhaphiʒakx",
+       "t": "инструмент: ковать",
+       "root": "ph-ʒ-kx",
+       "base": "phuʒukxu",
+       "alt": [
+        "sikhaphiʒakxi"
+       ]
+      },
+      {
+       "w": "phuhafulaz",
+       "t": "место: есть",
+       "root": "f-l-z",
+       "base": "fuluzu",
+       "alt": [
+        "phuhafulazu"
+       ]
+      },
+      {
+       "w": "phuhaðurakh",
+       "t": "место: ткать",
+       "root": "ð-r-kh",
+       "base": "ðurukhu",
+       "alt": [
+        "phuhaðurakhu"
+       ]
+      },
+      {
+       "w": "phuhaphuθakx",
+       "t": "место: писать",
+       "root": "ph-θ-kx",
+       "base": "phuθukxu",
+       "alt": [
+        "phuhaphuθakxu"
+       ]
+      },
+      {
+       "w": "phuhawuʒakx",
+       "t": "место: варить",
+       "root": "w-ʒ-kx",
+       "base": "wuʒukxu",
+       "alt": [
+        "phuhawuʒakxu"
+       ]
+      },
+      {
+       "w": "phuhaphuʒakx",
+       "t": "место: ковать",
+       "root": "ph-ʒ-kx",
+       "base": "phuʒukxu",
+       "alt": [
+        "phuhaphuʒakxu"
+       ]
+      },
+      {
+       "w": "θapxafalaz",
+       "t": "продукт: есть",
+       "root": "f-l-z",
+       "base": "fuluzu",
+       "alt": [
+        "θapxafalaza"
+       ]
+      },
+      {
+       "w": "θapxaðarakh",
+       "t": "продукт: ткать",
+       "root": "ð-r-kh",
+       "base": "ðurukhu",
+       "alt": [
+        "θapxaðarakha"
+       ]
+      },
+      {
+       "w": "θapxaphaθakx",
+       "t": "продукт: писать",
+       "root": "ph-θ-kx",
+       "base": "phuθukxu",
+       "alt": [
+        "θapxaphaθakxa"
+       ]
+      },
+      {
+       "w": "θapxawaʒakx",
+       "t": "продукт: варить",
+       "root": "w-ʒ-kx",
+       "base": "wuʒukxu",
+       "alt": [
+        "θapxawaʒakxa"
+       ]
+      },
+      {
+       "w": "θapxaphaʒakx",
+       "t": "продукт: ковать",
+       "root": "ph-ʒ-kx",
+       "base": "phuʒukxu",
+       "alt": [
+        "θapxaphaʒakxa"
+       ]
       }
      ]
     },
@@ -7744,10 +8977,6 @@
     {
      "h": "Размер и количество",
      "p": "Маленький или огромный X, крупица X, X как единое целое."
-    },
-    {
-     "h": "Ждёт решения",
-     "p": "Приставка качества записана как θ-t, а согласной «t» в языке нет. Она появится после исправления."
     }
    ],
    "lessons": [
@@ -7839,6 +9068,143 @@
        "cls": "приставка",
        "aff": true
       }
+     ],
+     "forms": [
+      {
+       "w": "txasaʃawar",
+       "t": "маленький + камень",
+       "root": "ʃ-w-r",
+       "base": "ʃawara",
+       "alt": [
+        "txasaʃawara"
+       ]
+      },
+      {
+       "w": "txasaʃalah",
+       "t": "маленький + дерево",
+       "root": "ʃ-l-h",
+       "base": "ʃalaha",
+       "alt": [
+        "txasaʃalaha"
+       ]
+      },
+      {
+       "w": "txasahaʒal",
+       "t": "маленький + огонь",
+       "root": "h-ʒ-l",
+       "base": "haʒala",
+       "alt": [
+        "txasahaʒala"
+       ]
+      },
+      {
+       "w": "txasakhaθaʃ",
+       "t": "маленький + клинок",
+       "root": "kh-θ-ʃ",
+       "base": "khaθaʃa",
+       "alt": [
+        "txasakhaθaʃa"
+       ]
+      },
+      {
+       "w": "txasarakhaʃ",
+       "t": "маленький + сосуд",
+       "root": "r-kh-ʃ",
+       "base": "rakhaʃa",
+       "alt": [
+        "txasarakhaʃa"
+       ]
+      },
+      {
+       "w": "satxaʃawar",
+       "t": "огромный + камень",
+       "root": "ʃ-w-r",
+       "base": "ʃawara",
+       "alt": [
+        "satxaʃawara"
+       ]
+      },
+      {
+       "w": "satxaʃalah",
+       "t": "огромный + дерево",
+       "root": "ʃ-l-h",
+       "base": "ʃalaha",
+       "alt": [
+        "satxaʃalaha"
+       ]
+      },
+      {
+       "w": "satxahaʒal",
+       "t": "огромный + огонь",
+       "root": "h-ʒ-l",
+       "base": "haʒala",
+       "alt": [
+        "satxahaʒala"
+       ]
+      },
+      {
+       "w": "satxakhaθaʃ",
+       "t": "огромный + клинок",
+       "root": "kh-θ-ʃ",
+       "base": "khaθaʃa",
+       "alt": [
+        "satxakhaθaʃa"
+       ]
+      },
+      {
+       "w": "satxarakhaʃ",
+       "t": "огромный + сосуд",
+       "root": "r-kh-ʃ",
+       "base": "rakhaʃa",
+       "alt": [
+        "satxarakhaʃa"
+       ]
+      },
+      {
+       "w": "ðathaʃawar",
+       "t": "крупица + камень",
+       "root": "ʃ-w-r",
+       "base": "ʃawara",
+       "alt": [
+        "ðathaʃawara"
+       ]
+      },
+      {
+       "w": "ðathaʃalah",
+       "t": "крупица + дерево",
+       "root": "ʃ-l-h",
+       "base": "ʃalaha",
+       "alt": [
+        "ðathaʃalaha"
+       ]
+      },
+      {
+       "w": "ðathahaʒal",
+       "t": "крупица + огонь",
+       "root": "h-ʒ-l",
+       "base": "haʒala",
+       "alt": [
+        "ðathahaʒala"
+       ]
+      },
+      {
+       "w": "ðathakhaθaʃ",
+       "t": "крупица + клинок",
+       "root": "kh-θ-ʃ",
+       "base": "khaθaʃa",
+       "alt": [
+        "ðathakhaθaʃa"
+       ]
+      },
+      {
+       "w": "ðatharakhaʃ",
+       "t": "крупица + сосуд",
+       "root": "r-kh-ʃ",
+       "base": "rakhaʃa",
+       "alt": [
+        "ðatharakhaʃa"
+       ]
+      }
      ]
     },
     {
@@ -7912,6 +9278,12 @@
        "aff": true
       },
       {
+       "w": "θ-th (i)",
+       "t": "качество, свойство X",
+       "cls": "приставка",
+       "aff": true
+      },
+      {
        "w": "px-kh (u)",
        "t": "способ, как совершается X",
        "cls": "приставка",
@@ -7946,6 +9318,143 @@
        "t": "один случай X",
        "cls": "приставка",
        "aff": true
+      }
+     ],
+     "forms": [
+      {
+       "w": "pxukhaʃuwar",
+       "t": "способ: каменеть",
+       "root": "ʃ-w-r",
+       "base": "ʃuwuru",
+       "alt": [
+        "pxukhaʃuwaru"
+       ]
+      },
+      {
+       "w": "pxukhaʃulah",
+       "t": "способ: расти",
+       "root": "ʃ-l-h",
+       "base": "ʃuluhu",
+       "alt": [
+        "pxukhaʃulahu"
+       ]
+      },
+      {
+       "w": "pxukhahuʒal",
+       "t": "способ: гореть",
+       "root": "h-ʒ-l",
+       "base": "huʒulu",
+       "alt": [
+        "pxukhahuʒalu"
+       ]
+      },
+      {
+       "w": "pxukhakhuθaʃ",
+       "t": "способ: резать",
+       "root": "kh-θ-ʃ",
+       "base": "khuθuʃu",
+       "alt": [
+        "pxukhakhuθaʃu"
+       ]
+      },
+      {
+       "w": "pxukharukhaʃ",
+       "t": "способ: вмещать",
+       "root": "r-kh-ʃ",
+       "base": "rukhuʃu",
+       "alt": [
+        "pxukharukhaʃu"
+       ]
+      },
+      {
+       "w": "ðafaʃawar",
+       "t": "причина: каменеть",
+       "root": "ʃ-w-r",
+       "base": "ʃuwuru",
+       "alt": [
+        "ðafaʃawara"
+       ]
+      },
+      {
+       "w": "ðafaʃalah",
+       "t": "причина: расти",
+       "root": "ʃ-l-h",
+       "base": "ʃuluhu",
+       "alt": [
+        "ðafaʃalaha"
+       ]
+      },
+      {
+       "w": "ðafahaʒal",
+       "t": "причина: гореть",
+       "root": "h-ʒ-l",
+       "base": "huʒulu",
+       "alt": [
+        "ðafahaʒala"
+       ]
+      },
+      {
+       "w": "ðafakhaθaʃ",
+       "t": "причина: резать",
+       "root": "kh-θ-ʃ",
+       "base": "khuθuʃu",
+       "alt": [
+        "ðafakhaθaʃa"
+       ]
+      },
+      {
+       "w": "ðafarakhaʃ",
+       "t": "причина: вмещать",
+       "root": "r-kh-ʃ",
+       "base": "rukhuʃu",
+       "alt": [
+        "ðafarakhaʃa"
+       ]
+      },
+      {
+       "w": "thiwaʃiwar",
+       "t": "один случай: каменеть",
+       "root": "ʃ-w-r",
+       "base": "ʃuwuru",
+       "alt": [
+        "thiwaʃiwari"
+       ]
+      },
+      {
+       "w": "thiwaʃilah",
+       "t": "один случай: расти",
+       "root": "ʃ-l-h",
+       "base": "ʃuluhu",
+       "alt": [
+        "thiwaʃilahi"
+       ]
+      },
+      {
+       "w": "thiwahiʒal",
+       "t": "один случай: гореть",
+       "root": "h-ʒ-l",
+       "base": "huʒulu",
+       "alt": [
+        "thiwahiʒali"
+       ]
+      },
+      {
+       "w": "thiwakhiθaʃ",
+       "t": "один случай: резать",
+       "root": "kh-θ-ʃ",
+       "base": "khuθuʃu",
+       "alt": [
+        "thiwakhiθaʃi"
+       ]
+      },
+      {
+       "w": "thiwarikhaʃ",
+       "t": "один случай: вмещать",
+       "root": "r-kh-ʃ",
+       "base": "rukhuʃu",
+       "alt": [
+        "thiwarikhaʃi"
+       ]
       }
      ]
     },
@@ -8048,6 +9557,56 @@
        "t": "приговаривать, осуждать",
        "root": "z-r-kx",
        "cls": "глагол"
+      }
+     ]
+    },
+    {
+     "id": "z25-h",
+     "title": "Ритуал, алтарь",
+     "words": [
+      {
+       "w": "phakxara",
+       "t": "ритуал",
+       "root": "ph-kx-r",
+       "cls": "существительное",
+       "note": "Ты уже знаешь этот корень как «порог».",
+       "key": "phakxara#2"
+      },
+      {
+       "w": "phikxiri",
+       "t": "ритуальный, обрядовый",
+       "root": "ph-kx-r",
+       "cls": "прилагательное",
+       "key": "phikxiri#2"
+      },
+      {
+       "w": "phukxuru",
+       "t": "совершать (обряд)",
+       "root": "ph-kx-r",
+       "cls": "глагол",
+       "key": "phukxuru#2"
+      },
+      {
+       "w": "raðakha",
+       "t": "алтарь",
+       "root": "r-ð-kh",
+       "cls": "существительное",
+       "note": "Ты уже знаешь этот корень как «проход».",
+       "key": "raðakha#2"
+      },
+      {
+       "w": "riðikhi",
+       "t": "священный, возвышенный",
+       "root": "r-ð-kh",
+       "cls": "прилагательное",
+       "key": "riðikhi#2"
+      },
+      {
+       "w": "ruðukhu",
+       "t": "приносить (жертву), освящать",
+       "root": "r-ð-kh",
+       "cls": "глагол",
+       "key": "ruðukhu#2"
       }
      ]
     }
@@ -8158,6 +9717,188 @@
        "cls": "приставка",
        "aff": true
       }
+     ],
+     "forms": [
+      {
+       "w": "fasuθaluj",
+       "t": "над собой: видеть",
+       "root": "θ-l-j",
+       "base": "θuluju",
+       "alt": [
+        "fasuθaluja"
+       ]
+      },
+      {
+       "w": "fasufawus",
+       "t": "над собой: давать",
+       "root": "f-w-s",
+       "base": "fuwusu",
+       "alt": [
+        "fasufawusa"
+       ]
+      },
+      {
+       "w": "fasuzaluθ",
+       "t": "над собой: говорить",
+       "root": "z-l-θ",
+       "base": "zuluθu",
+       "alt": [
+        "fasuzaluθa"
+       ]
+      },
+      {
+       "w": "fasufaluz",
+       "t": "над собой: есть",
+       "root": "f-l-z",
+       "base": "fuluzu",
+       "alt": [
+        "fasufaluza"
+       ]
+      },
+      {
+       "w": "fasufahuʃ",
+       "t": "над собой: слушать",
+       "root": "f-h-ʃ",
+       "base": "fuhuʃu",
+       "alt": [
+        "fasufahuʃa"
+       ]
+      },
+      {
+       "w": "safuθaluj",
+       "t": "друг другу: видеть",
+       "root": "θ-l-j",
+       "base": "θuluju",
+       "alt": [
+        "safuθaluja"
+       ]
+      },
+      {
+       "w": "safufawus",
+       "t": "друг другу: давать",
+       "root": "f-w-s",
+       "base": "fuwusu",
+       "alt": [
+        "safufawusa"
+       ]
+      },
+      {
+       "w": "safuzaluθ",
+       "t": "друг другу: говорить",
+       "root": "z-l-θ",
+       "base": "zuluθu",
+       "alt": [
+        "safuzaluθa"
+       ]
+      },
+      {
+       "w": "safufaluz",
+       "t": "друг другу: есть",
+       "root": "f-l-z",
+       "base": "fuluzu",
+       "alt": [
+        "safufaluza"
+       ]
+      },
+      {
+       "w": "safufahuʃ",
+       "t": "друг другу: слушать",
+       "root": "f-h-ʃ",
+       "base": "fuhuʃu",
+       "alt": [
+        "safufahuʃa"
+       ]
+      },
+      {
+       "w": "wiʃuθiluj",
+       "t": "начать: видеть",
+       "root": "θ-l-j",
+       "base": "θuluju",
+       "alt": [
+        "wiʃuθiluji"
+       ]
+      },
+      {
+       "w": "wiʃufiwus",
+       "t": "начать: давать",
+       "root": "f-w-s",
+       "base": "fuwusu",
+       "alt": [
+        "wiʃufiwusi"
+       ]
+      },
+      {
+       "w": "wiʃuziluθ",
+       "t": "начать: говорить",
+       "root": "z-l-θ",
+       "base": "zuluθu",
+       "alt": [
+        "wiʃuziluθi"
+       ]
+      },
+      {
+       "w": "wiʃufiluz",
+       "t": "начать: есть",
+       "root": "f-l-z",
+       "base": "fuluzu",
+       "alt": [
+        "wiʃufiluzi"
+       ]
+      },
+      {
+       "w": "wiʃufihuʃ",
+       "t": "начать: слушать",
+       "root": "f-h-ʃ",
+       "base": "fuhuʃu",
+       "alt": [
+        "wiʃufihuʃi"
+       ]
+      },
+      {
+       "w": "ʃiwuθiluj",
+       "t": "прекратить: видеть",
+       "root": "θ-l-j",
+       "base": "θuluju",
+       "alt": [
+        "ʃiwuθiluji"
+       ]
+      },
+      {
+       "w": "ʃiwufiwus",
+       "t": "прекратить: давать",
+       "root": "f-w-s",
+       "base": "fuwusu",
+       "alt": [
+        "ʃiwufiwusi"
+       ]
+      },
+      {
+       "w": "ʃiwuziluθ",
+       "t": "прекратить: говорить",
+       "root": "z-l-θ",
+       "base": "zuluθu",
+       "alt": [
+        "ʃiwuziluθi"
+       ]
+      },
+      {
+       "w": "ʃiwufiluz",
+       "t": "прекратить: есть",
+       "root": "f-l-z",
+       "base": "fuluzu",
+       "alt": [
+        "ʃiwufiluzi"
+       ]
+      },
+      {
+       "w": "ʃiwufihuʃ",
+       "t": "прекратить: слушать",
+       "root": "f-h-ʃ",
+       "base": "fuhuʃu",
+       "alt": [
+        "ʃiwufihuʃi"
+       ]
+      }
      ]
     },
     {
@@ -8254,6 +9995,143 @@
        "cls": "приставка",
        "aff": true
       }
+     ],
+     "forms": [
+      {
+       "w": "zapxuθaluj",
+       "t": "довести до конца: видеть",
+       "root": "θ-l-j",
+       "base": "θuluju",
+       "alt": [
+        "zapxuθaluja"
+       ]
+      },
+      {
+       "w": "zapxufawus",
+       "t": "довести до конца: давать",
+       "root": "f-w-s",
+       "base": "fuwusu",
+       "alt": [
+        "zapxufawusa"
+       ]
+      },
+      {
+       "w": "zapxuzaluθ",
+       "t": "довести до конца: говорить",
+       "root": "z-l-θ",
+       "base": "zuluθu",
+       "alt": [
+        "zapxuzaluθa"
+       ]
+      },
+      {
+       "w": "zapxufaluz",
+       "t": "довести до конца: есть",
+       "root": "f-l-z",
+       "base": "fuluzu",
+       "alt": [
+        "zapxufaluza"
+       ]
+      },
+      {
+       "w": "zapxufahuʃ",
+       "t": "довести до конца: слушать",
+       "root": "f-h-ʃ",
+       "base": "fuhuʃu",
+       "alt": [
+        "zapxufahuʃa"
+       ]
+      },
+      {
+       "w": "thukxuθuluj",
+       "t": "стремиться: видеть",
+       "root": "θ-l-j",
+       "base": "θuluju",
+       "alt": [
+        "thukxuθuluju"
+       ]
+      },
+      {
+       "w": "thukxufuwus",
+       "t": "стремиться: давать",
+       "root": "f-w-s",
+       "base": "fuwusu",
+       "alt": [
+        "thukxufuwusu"
+       ]
+      },
+      {
+       "w": "thukxuzuluθ",
+       "t": "стремиться: говорить",
+       "root": "z-l-θ",
+       "base": "zuluθu",
+       "alt": [
+        "thukxuzuluθu"
+       ]
+      },
+      {
+       "w": "thukxufuluz",
+       "t": "стремиться: есть",
+       "root": "f-l-z",
+       "base": "fuluzu",
+       "alt": [
+        "thukxufuluzu"
+       ]
+      },
+      {
+       "w": "thukxufuhuʃ",
+       "t": "стремиться: слушать",
+       "root": "f-h-ʃ",
+       "base": "fuhuʃu",
+       "alt": [
+        "thukxufuhuʃu"
+       ]
+      },
+      {
+       "w": "kxuthuθuluj",
+       "t": "избегать: видеть",
+       "root": "θ-l-j",
+       "base": "θuluju",
+       "alt": [
+        "kxuthuθuluju"
+       ]
+      },
+      {
+       "w": "kxuthufuwus",
+       "t": "избегать: давать",
+       "root": "f-w-s",
+       "base": "fuwusu",
+       "alt": [
+        "kxuthufuwusu"
+       ]
+      },
+      {
+       "w": "kxuthuzuluθ",
+       "t": "избегать: говорить",
+       "root": "z-l-θ",
+       "base": "zuluθu",
+       "alt": [
+        "kxuthuzuluθu"
+       ]
+      },
+      {
+       "w": "kxuthufuluz",
+       "t": "избегать: есть",
+       "root": "f-l-z",
+       "base": "fuluzu",
+       "alt": [
+        "kxuthufuluzu"
+       ]
+      },
+      {
+       "w": "kxuthufuhuʃ",
+       "t": "избегать: слушать",
+       "root": "f-h-ʃ",
+       "base": "fuhuʃu",
+       "alt": [
+        "kxuthufuhuʃu"
+       ]
+      }
      ]
     },
     {
@@ -8306,7 +10184,8 @@
        "w": "raθaha",
        "t": "причина",
        "root": "r-θ-h",
-       "cls": "существительное"
+       "cls": "существительное",
+       "key": "raθaha#2"
       },
       {
        "w": "riθihi",
@@ -8337,6 +10216,56 @@
        "t": "доказывать",
        "root": "θ-ʃ-w",
        "cls": "глагол"
+      }
+     ]
+    },
+    {
+     "id": "z26-h",
+     "title": "Бытие, зависимость",
+     "words": [
+      {
+       "w": "lawaha",
+       "t": "бытие",
+       "root": "l-w-h",
+       "cls": "существительное",
+       "note": "Ты уже знаешь этот корень как «забвение».",
+       "key": "lawaha#2"
+      },
+      {
+       "w": "liwihi",
+       "t": "сущий, вечный",
+       "root": "l-w-h",
+       "cls": "прилагательное",
+       "key": "liwihi#2"
+      },
+      {
+       "w": "luwuhu",
+       "t": "быть/существовать",
+       "root": "l-w-h",
+       "cls": "глагол",
+       "key": "luwuhu#2"
+      },
+      {
+       "w": "zalaha",
+       "t": "зависимость",
+       "root": "z-l-h",
+       "cls": "существительное",
+       "note": "Ты уже знаешь этот корень как «цепь».",
+       "key": "zalaha#2"
+      },
+      {
+       "w": "zilihi",
+       "t": "зависимый, ограниченный",
+       "root": "z-l-h",
+       "cls": "прилагательное",
+       "key": "zilihi#2"
+      },
+      {
+       "w": "zuluhu",
+       "t": "зависеть от чего-то",
+       "root": "z-l-h",
+       "cls": "глагол",
+       "key": "zuluhu#2"
       }
      ]
     }
@@ -8569,7 +10498,8 @@
        "w": "tharakxa",
        "t": "цикл",
        "root": "th-r-kx",
-       "cls": "существительное"
+       "cls": "существительное",
+       "key": "tharakxa#2"
       },
       {
        "w": "thirikxi",

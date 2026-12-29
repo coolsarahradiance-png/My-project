@@ -35,6 +35,9 @@ export function shuffle(a, rnd = Math.random) {
 const senses = memo(t => String(t).replace(/\([^)]*\)/g, '').split(/[,/;]/).map(norm).filter(Boolean));
 const overlap = (a, b) => senses(a).some(x => senses(b).includes(x));
 
+// Омонимы пишутся одинаково, но учатся отдельно: у второго значения свой key.
+export const keyOf = w => w.key || w.w;
+
 export const allLessons = course => course.units.flatMap(u => u.lessons);
 export const allWords = course => allLessons(course).flatMap(l => l.words || []);
 export const checkId = unit => unit.id + ':check';
@@ -86,16 +89,16 @@ const pick = (word, dir, pool, rnd) => {
   }
   return {
     type: 'pick', dir, q: word[from], ipa: dir === 'f' ? word.ipa : undefined, answer: word[to],
-    hint: dir === 'r' ? word.cls : undefined, options: shuffle([word[to], ...wrong], rnd), words: [word.w],
+    hint: dir === 'r' ? word.cls : undefined, options: shuffle([word[to], ...wrong], rnd), words: [keyOf(word)],
   };
 };
 
 // Форма с приставкой или суффиксом: неверные варианты — другие формы того же корня и той же приставки.
 function formStep(f, forms, i, rnd) {
-  if (i % 3 === 2) return { type: 'type', q: f.t, hint: `корень ${f.root}`, answers: [f.w, ...(f.alt || [])], words: [f.base] };
+  if (i % 3 === 2) return { type: 'type', q: f.t, hint: f.root && `корень ${f.root}`, answers: [f.w, ...(f.alt || [])], words: [f.base] };
   const dir = i % 3 ? 'r' : 'f', [from, to] = dir === 'f' ? ['w', 't'] : ['t', 'w'];
   const others = forms.filter(x => x.w !== f.w && x.t !== f.t);
-  const wrong = [...new Set([...distractors(others.filter(x => x.root === f.root), f[to], to, 2, rnd), ...distractors(others, f[to], to, 3, rnd)])].slice(0, 3);
+  const wrong = [...new Set([...distractors(others.filter(x => f.root && x.root === f.root), f[to], to, 2, rnd), ...distractors(others, f[to], to, 3, rnd)])].slice(0, 3);
   return { type: 'pick', dir, q: f[from], answer: f[to], options: shuffle([f[to], ...wrong], rnd), words: [f.base] };
 }
 
@@ -105,13 +108,13 @@ function typeWord(word, pool, showRoot) {
   const twins = pool.filter(x => x.w !== word.w && !x.aff && (!word.cls || x.cls === word.cls) && need.every(s => senses(x.t).includes(s)));
   return {
     type: 'type', q: word.t, hint: [word.cls, showRoot && word.root && `корень ${word.root}`].filter(Boolean).join(', ') || undefined,
-    answers: [word.w, ...(word.alt || []), ...twins.map(x => x.w)], words: [word.w],
+    answers: [word.w, ...(word.alt || []), ...twins.map(x => x.w)], words: [keyOf(word)],
   };
 }
 
 const inSentence = (s, words) => {
   const hay = ` ${norm(s.s)} `;
-  return words.filter(w => hay.includes(` ${norm(w.w)} `)).map(w => w.w);
+  return words.filter(w => hay.includes(` ${norm(w.w)} `)).map(keyOf);
 };
 
 function build(s, dir, sentences, words, rnd) {
@@ -152,11 +155,11 @@ const match = (words, rnd) => {
   for (const w of shuffle(words, rnd)) {
     if (a.has(norm(w.w)) || uniq.some(x => overlap(x.t, w.t))) continue;
     a.add(norm(w.w));
-    uniq.push({ w: w.w, t: w.t });
+    uniq.push({ w: w.w, t: w.t, key: keyOf(w) });
     if (uniq.length === 5) break;
   }
   return uniq.length < 3 ? null
-    : { type: 'match', left: shuffle(uniq.map(x => x.w), rnd), right: shuffle(uniq.map(x => x.t), rnd), pairs: uniq, words: uniq.map(x => x.w) };
+    : { type: 'match', left: shuffle(uniq.map(x => x.w), rnd), right: shuffle(uniq.map(x => x.t), rnd), pairs: uniq, words: uniq.map(x => x.key) };
 };
 
 const sentenceStep = (s, i, sentences, words, rnd) =>
@@ -213,9 +216,9 @@ export function checkSession(course, unitId, rnd = Math.random) {
 
 // Повторение: сначала просроченные, затем самые слабые из изученных слов.
 export function reviewSession(course, stats, now = Date.now(), rnd = Math.random) {
-  const all = allWords(course), learnt = all.filter(w => stats[w.w]);
+  const all = allWords(course), learnt = all.filter(w => stats[keyOf(w)]);
   const chosen = shuffle(learnt, rnd).sort((a, b) =>
-    (stats[b.w].due <= now) - (stats[a.w].due <= now) || stats[a.w].box - stats[b.w].box).slice(0, 12);
+    (stats[keyOf(b)].due <= now) - (stats[keyOf(a)].due <= now) || stats[keyOf(a)].box - stats[keyOf(b)].box).slice(0, 12);
   const pool = learnt.length >= 4 ? learnt : all;
   const steps = chosen.map((w, i) => (i % 3 === 2 && !w.aff ? typeWord(w, all) : pick(w, i % 3 ? 'r' : 'f', pool, rnd)));
   return [...steps, match(chosen, rnd)].filter(Boolean);
