@@ -396,8 +396,7 @@ def main(xlsx, plan_path):
     course = {
         'id': 'zafilail', 'title': 'ʒafilaɹil', 'native': 'ʒafilaɹil', 'badge': 'ʒ',
         'about': 'Язык с трёхсогласными корнями, гармонией гласных и порядком «объект, глагол, субъект».',
-        'keys': [['ph', 'px', 'f', 'w'], ['th', 'tx', 'θ', 'ð'], ['ʃ', 'ʒ', 's', 'z'],
-                 ['kh', 'kx', 'h', 'ɭ˔'], ['ɹ', 'r', 'l', 'j'], ['a', 'i', 'u']],
+        'keys': [['ph px', 'f w', 'th tx'], ['θ ð', 'ʃ ʒ', 's z'], ['kh kx', 'h ɭ˔', 'ɹ r l j'], ['a', 'i', 'u']],
         'units': units,
     }
     out = Path(__file__).parent.parent / 'courses/zafilail.json'

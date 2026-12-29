@@ -1,6 +1,6 @@
 // Проверка файлов курсов: node tools/check-course.mjs [файл…]
 import { readFileSync, readdirSync } from 'node:fs';
-import { allLessons, norm, tokens, specialKeys } from '../js/engine.js';
+import { allLessons, norm, tokens, letters } from '../js/engine.js';
 
 const dir = new URL('../courses/', import.meta.url);
 const listed = JSON.parse(readFileSync(new URL('index.json', dir)));
@@ -31,7 +31,7 @@ for (const f of files) {
       for (const t of tokens(norm(s.s))) if (!parts.has(t)) notes.push(`${l.id}: «${t}» в «${s.s}» ещё не введено`);
     }
   }
-  console.log(`${errors.length ? '✗' : '✓'} ${c.id}: разделов ${c.units.length}, уроков ${allLessons(c).length}, слов ${words.size}, особые буквы: ${specialKeys(c).flat().join(' ') || 'нет'}`);
+  console.log(`${errors.length ? '✗' : '✓'} ${c.id}: разделов ${c.units.length}, уроков ${allLessons(c).length}, слов ${words.size}, особые буквы: ${letters(c).join(' ') || 'нет'}`);
   errors.forEach(e => console.log('   ошибка:', e));
   notes.forEach(n => console.log('   заметка:', n));
   bad += errors.length;

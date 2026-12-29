@@ -63,6 +63,20 @@ export function specialKeys(course) {
   return [...seen].sort();
 }
 
+// На одной клавише может быть несколько букв через пробел: 's z'.
+export const letters = course => specialKeys(course).flat().flatMap(k => k.split(' '));
+
+// Набор как на 12-клавишной клавиатуре: повторное нажатие той же клавиши меняет букву на следующую,
+// а свайп делает то же нажатие и сразу добавляет гласную. prev — состояние после прошлого нажатия.
+export function press(set, vowel, { value, start, end }, prev) {
+  const own = set === ' ' ? [' '] : set.split(' ');
+  const again = own.length > 1 && prev?.set === set && prev.value === value && prev.at === start && start === end;
+  const n = again ? (prev.n + 1) % own.length : 0, from = again ? prev.from : start;
+  const text = own[n] + vowel;
+  // После гласной начинается новая буква, поэтому набор клавиши не запоминается.
+  return { set: vowel ? null : set, n, from, at: from + text.length, text, value: value.slice(0, from) + text + value.slice(end) };
+}
+
 function distractors(pool, answer, key, n, rnd) {
   const out = [], used = new Set([norm(answer)]);
   for (const w of shuffle(pool, rnd)) {

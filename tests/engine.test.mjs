@@ -74,3 +74,16 @@ test('корень учится целиком: его строят, собир�
   const review = E.reviewSession(c, stats, 10);
   assert.ok(review.some(s => s.words.length === 1 && s.words[0] === 'suwulu')); // спрашивают самую слабую форму
 });
+
+test('12 клавиш: нажатия листают буквы, свайп добавляет гласную', () => {
+  const type = (...keys) => {
+    let prev = null, value = '', at = 0;
+    for (const [set, vowel = ''] of keys) { prev = E.press(set, vowel, { value, start: at, end: at }, prev); ({ value, at } = prev); }
+    return value;
+  };
+  assert.equal(type(['s z'], ['a'], ['f w'], ['f w'], ['a'], ['ɹ r l j'], ['ɹ r l j'], ['ɹ r l j'], ['a']), 'sawala');
+  assert.equal(type(['s z', 'a'], ['f w'], ['f w', 'a'], ['h ɭ˔'], ['h ɭ˔', 'u']), 'sawaɭ˔u');
+  assert.equal(type(['s z'], ['s z'], ['s z']), 's'); // по кругу
+  assert.equal(type(['s z', 'a'], ['s z', 'a']), 'sasa');
+  assert.equal(type(['a'], ['a'], [' '], ['s z']), 'aa s');
+});

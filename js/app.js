@@ -174,10 +174,17 @@ function body(s, p) {
   if (s.type === 'type') {
     const keys = E.specialKeys(course);
     const rows = Array.isArray(keys[0]); // полная раскладка языка: системная клавиатура не нужна
-    const key = k => `<button class="tile" data-key="${esc(k)}" ${lock}>${esc(k)}</button>`;
+    const key = k => {
+      const set = k.split(' ');
+      return set.length === 1 ? `<button class="tile" data-key="${esc(k)}" ${lock}>${esc(k)}</button>`
+        : `<button class="tile multi" data-key="${esc(k)}" ${lock} aria-label="${esc(set.join(', '))}: каждое нажатие даёт следующую букву">${set.map(x => `<span>${esc(x)}</span>`).join('')}</button>`;
+    };
+    const [left, up, right] = rows ? keys.at(-1) : [];
+    const how = rows && !st().flick && keys.flat().some(k => k.includes(' '))
+      ? `<p class="soft how">Нажми клавишу ещё раз, чтобы сменить букву. Проведи по ней, чтобы сразу добавить гласную: влево ${esc(left)}, вверх ${esc(up)}, вправо ${esc(right)}.</p>` : '';
     return `${h}${ask(s.q, small(s.hint))}<input id="answer" class="field" ${rows ? 'inputmode="none"' : ''} ${lock} value="${esc(p.ans)}" aria-label="Ответ" placeholder="${esc(course.title)}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
       ${rows ? `<div class="board" role="group" aria-label="Клавиатура языка"><div>${keys.map(r => `<div class="${r.every(k => /^[aeiouy]$/.test(k)) ? 'vowels' : ''}">${r.map(key).join('')}</div>`).join('')}</div>
-        <div class="side"><button class="tile" data-erase="1" ${lock} aria-label="Стереть">${icon.erase}</button><button class="tile" data-key=" " ${lock}>пробел</button></div></div>`
+        <div class="side"><button class="tile" data-erase="1" ${lock} aria-label="Стереть">${icon.erase}</button><button class="tile" data-key=" " ${lock}>пробел</button></div></div>${how}`
         : keys.length ? `<div class="keys" role="group" aria-label="Особые буквы">${keys.map(key).join('')}</div>` : ''}`;
   }
   const m = p.ans ||= { sel: null, done: [], miss: null };
@@ -271,6 +278,62 @@ const act = {
   reset: () => { store.reset(); sheet.close(); render(true); },
 };
 
+// Экранная клавиатура: нажатие и свайп по клавише с несколькими буквами.
+let last = null, grab = null;
+const pressed = (key, vowel) => {
+  const i = $('#answer');
+  return E.press(key, vowel, { value: i.value, start: i.selectionStart, end: i.selectionEnd }, last);
+};
+function typeKey(key, vowel) {
+  const i = $('#answer');
+  last = pressed(key, vowel);
+  i.value = last.value;
+  i.focus({ preventScroll: true }); i.setSelectionRange(last.at, last.at);
+  play.ans = i.value; $('#go').disabled = !ready(play.steps[play.at], play.ans);
+}
+const swipe = e => {
+  const dx = e.clientX - grab.x, dy = e.clientY - grab.y, [left, up, right] = E.specialKeys(course).at(-1);
+  if (Math.hypot(dx, dy) < 22) return '';
+  return Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? left : right) : dy < 0 ? up : ''; // вниз — просто буква
+};
+function eraseKey() {
+  const i = $('#answer'), to = i.selectionEnd;
+  let at = i.selectionStart;
+  if (at === to && at > 0) {
+    const left = i.value.slice(0, at); // ph, kx, ɭ˔ стираются целиком, как и набираются
+    at -= E.letters(course).filter(k => left.endsWith(k)).reduce((m, k) => Math.max(m, k.length), 1);
+  }
+  i.value = i.value.slice(0, at) + i.value.slice(to);
+  last = null;
+  i.focus({ preventScroll: true }); i.setSelectionRange(at, at);
+  play.ans = i.value; $('#go').disabled = !ready(play.steps[play.at], play.ans);
+}
+// Клавиши срабатывают, когда палец отпущен, а не по click: после свайпа браузер может его не прислать.
+function letGo(e) {
+  if (!grab) return;
+  const { b } = grab, vowel = e && b.matches('.multi') ? swipe(e) : '';
+  b.removeAttribute('data-pre');
+  grab = null;
+  if (!e || !b.isConnected || b.disabled) return;
+  if (b.dataset.erase) return eraseKey();
+  typeKey(b.dataset.key, vowel);
+  if (vowel && !st().flick) { st().flick = true; store.save(); }
+}
+document.addEventListener('pointerdown', e => {
+  const b = e.target.closest?.('.board .tile');
+  if (!b || b.disabled || e.button) return;
+  if (grab) letGo({ clientX: grab.nowX, clientY: grab.nowY }); // второй палец нажал раньше, чем отпущен первый
+  grab = { b, id: e.pointerId, x: e.clientX, y: e.clientY, nowX: e.clientX, nowY: e.clientY };
+  if (b.matches('.multi')) b.dataset.pre = pressed(b.dataset.key, '').text;
+});
+document.addEventListener('pointermove', e => {
+  if (e.pointerId !== grab?.id) return;
+  grab.nowX = e.clientX; grab.nowY = e.clientY;
+  if (grab.b.matches('.multi') && grab.b.isConnected) grab.b.dataset.pre = pressed(grab.b.dataset.key, swipe(e)).text;
+});
+document.addEventListener('pointerup', e => { if (e.pointerId === grab?.id) letGo(e); });
+document.addEventListener('pointercancel', e => { if (e.pointerId === grab?.id) letGo(); });
+
 document.addEventListener('click', e => {
   const b = e.target.closest('button');
   if (!b || b.disabled) return;
@@ -288,22 +351,10 @@ document.addEventListener('click', e => {
   else if (d.opt) p.ans = s.options[+d.opt];
   else if (d.tile) p.ans = [...(p.ans || []), +d.tile];
   else if (d.back) p.ans = p.ans.filter((_, i) => i !== +d.back);
-  else if (d.key) {
-    const i = $('#answer'), at = i.selectionStart, to = i.selectionEnd;
-    i.value = i.value.slice(0, at) + d.key + i.value.slice(to);
-    i.focus(); i.setSelectionRange(at + d.key.length, at + d.key.length);
-    p.ans = i.value; $('#go').disabled = !ready(s, p.ans);
-    return;
-  } else if (d.erase) {
-    const i = $('#answer'), to = i.selectionEnd;
-    let at = i.selectionStart;
-    if (at === to && at > 0) {
-      const left = i.value.slice(0, at); // ph, kx, ɭ˔ стираются целиком, как и набираются
-      at -= E.specialKeys(course).flat().filter(k => left.endsWith(k)).reduce((m, k) => Math.max(m, k.length), 1);
-    }
-    i.value = i.value.slice(0, at) + i.value.slice(to);
-    i.focus(); i.setSelectionRange(at, at);
-    p.ans = i.value; $('#go').disabled = !ready(s, p.ans);
+  else if (d.key || d.erase) {
+    // В раскладке языка касание уже обработано; click с detail 0 приходит от клавиатуры и экранного диктора.
+    if (b.closest('.board') && e.detail) return;
+    if (d.erase) eraseKey(); else typeKey(d.key, '');
     return;
   } else if (d.side) {
     const m = p.ans; m.miss = null;
