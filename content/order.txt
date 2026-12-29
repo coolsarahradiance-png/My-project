@@ -1,0 +1,29 @@
+# Порядок выбора: от признаков, которые задают строй языка, к частностям.
+# =разделы      – порядок разделов в меню
+# @тип|признаки – языкообразующие признаки в порядке выбора; пустой тип – общий порядок
+# раздел|признаки – важные признаки раздела. Кто нигде не назван, идёт после них, по влиянию на другие признаки (считает build_data.py)
+=fonet fonol morph order align case noun verb np pron voice mood neg quest num pred complex pismo
+@|81A 83A 26A 49A 98A 23A 102A 100A 22A 20A 85A 69A 30A 33A 37A 66A 65A 55A 13A 12A
+@i|81A 83A 13A 12A 85A 55A 69A 65A GB118 86A 87A 90A 37A 39A 33A 101A 112A 93A
+@a|81A 83A 26A 49A 98A 102A 22A 23A 85A 24A 33A 30A 57A 69A 66A 65A 107A 111A 12A
+@f|81A 83A 30A 49A 98A 102A 20A 21A 28A 33A 37A 85A 66A 65A GB111 GB110 12A 14A
+@r|20A GB110 81A 83A 30A 33A GB041 102A 37A 65A 66A 49A 85A GB111 86A 87A 12A
+@p|22A 102A 23A 100A 26A 104A 81A 98A 49A GB124 24A 101A 109A 107A 108A GB149 30A 83A 12A
+fonet|1A 2A 4A 10A P1 7A 11A 8A 6A 9A P12 P6 3A
+fonol|14A 15A 17A 16A
+morph|25A 24A 27A 21A 21B 28A 29A
+order|82A 93A 84A 94A GB136 GB522 81B
+align|101A 99A 104A 103A 105A
+case|51A 50A 52A
+noun|34A 38A 31A 32A 35A 59A 58A 36A
+verb|67A 68A 80A 79A GB118 GB111
+np|86A 87A 88A 89A 90A 57A 60A 61A 63A 64A 62A
+pron|39A 41A 44A 45A 40A 42A 43A 46A 47A 48A
+voice|107A 111A 108A 109A GB124 106A 110A
+mood|70A 71A 77A 74A 75A 76A 73A 78A 72A
+neg|112A 143A 144B 113A 114A 115A
+quest|116A 92A
+num|131A 53A 54A 56A
+pred|117A 120A 118A 119A 121A
+complex|122A 124A 128A 123A 125A 126A 127A
+pismo|S1 S2 S3

@@ -6,7 +6,7 @@
 Проценты считаются здесь же по values.csv, вручную они нигде не записаны.
 Скрипт сверяет язык каждого примера с кодировкой в базе и печатает расхождения.
 """
-import argparse, collections, csv, json, pathlib, re, sys, unicodedata
+import argparse, collections, csv, json, math, pathlib, re, sys, unicodedata
 
 csv.field_size_limit(10**9)
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -227,6 +227,55 @@ def own_script(path):
             if code[0] not in 'ZQ' and code != 'Sgnw' and x['ISO 639-3'] != 'mis':
                 out[x['ISO 639-3']] = code
     return out
+
+
+def influence(feats, cols):
+    """признак -> {другой признак: какую долю его разброса снимает знание первого} (0–1, с поправкой на малую выборку)"""
+    bit = {}
+    for f in feats:
+        b = collections.defaultdict(int)
+        for i, c in enumerate(cols[f['id']]):
+            if c != '.':
+                b[c] |= 1 << i
+        bit[f['id']] = list(b.values())
+    known = {k: sum(v) for k, v in bit.items()}
+    ent = lambda ns, n: -sum(x / n * math.log2(x / n) for x in ns if x)
+    out = {k: {} for k in bit}
+    ids = list(bit)
+    for a, p in enumerate(ids):
+        for q in ids[:a]:
+            m = known[p] & known[q]
+            n = m.bit_count()
+            if n < 100:
+                continue
+            x, z = ([y for v in bit[k] if (y := v & m)] for k in (p, q))
+            hx, hz = (ent([v.bit_count() for v in s], n) for s in (x, z))
+            info = hx + hz - ent([(v & w).bit_count() for v in x for w in z], n) - (len(x) - 1) * (len(z) - 1) / (2 * n * math.log(2))
+            # у признака, где почти все языки отвечают одинаково, объяснять нечего
+            if info > 0 and hx > 0.3:
+                out[q][p] = info / hx
+            if info > 0 and hz > 0.3:
+                out[p][q] = info / hz
+    return out
+
+
+def parse_order(feats, sections):
+    """порядок разделов; тип -> языкообразующие признаки; раздел -> важные признаки"""
+    secs, first, then = [], {}, {}
+    ids = {f['id']: f['sec'] for f in feats}
+    for line in lines('order'):
+        if line[0] == '=':
+            secs = line[1:].split()
+            continue
+        k, l = line.split('|')
+        l = l.split()
+        (first if k[:1] in ('@',) else then)[k.lstrip('@')] = l
+        bad = [x for x in l if x not in ids or k[0] != '@' and ids[x] != k]
+        if bad or len(set(l)) != len(l):
+            sys.exit(f'order.txt, {k}: нет такого признака, чужой раздел или повтор: {bad}')
+    if sorted(secs) != sorted(s['id'] for s in sections):
+        sys.exit('order.txt: разделы не совпадают')
+    return secs, first, then
 
 
 def parse_types():
@@ -453,6 +502,22 @@ def main():
             seg[k] = f
     for p in flat:
         p['f'] = seg[p['s'].replace('\u032a', '')]
+    # важность: сколько признаков меняют расклад и какие сильнее всего (из других разделов)
+    inf = influence(feats, {f['id']: f['col'] for f in feats})
+    secs, first, then = parse_order(feats, sections)
+    sections.sort(key=lambda s: secs.index(s['id']))
+    sec_of = {f['id']: f['sec'] for f in feats}
+    for f in feats:
+        x = inf[f['id']]
+        strong = sorted((k for k in x if x[k] >= 0.05), key=lambda k: -x[k])
+        f['inf'] = len(strong)
+        f['sum'] = sum(x.values())
+        f['imp'] = f['id'] in then[f['sec']] or any(f['id'] in l for l in first.values())
+    big = {f['id'] for f in feats if f['imp']}
+    for f in feats:
+        x = inf[f['id']]
+        f['to'] = sorted((k for k in x if x[k] >= 0.1 and k in big and sec_of[k] not in (f['sec'], 'pismo')), key=lambda k: -x[k])[:3]
+    feats.sort(key=lambda f: (secs.index(f['sec']), then[f['sec']].index(f['id']) if f['id'] in then[f['sec']] else 99, -f.pop('sum')))
     # письменности
     scripts = parse_scripts()
     codes_used = sorted(set(wrote.values()))
@@ -472,7 +537,8 @@ def main():
     dump = lambda x: json.dumps(x, ensure_ascii=False, separators=(',', ':'))
     (out / 'features.js').write_text(
         '// Собрано scripts/build_data.py, не править вручную\nwindow.SECTIONS=[\n' + ',\n'.join(map(dump, sections)) +
-        '];\nwindow.FEATURES=[\n' + ',\n'.join(map(dump, feats)) + '];\n', encoding='utf-8')
+        '];\nwindow.FEATURES=[\n' + ',\n'.join(map(dump, feats)) +
+        f'];\n// языкообразующие признаки по типам языка, в порядке выбора\nwindow.FIRST={dump(first)};\n', encoding='utf-8')
     (out / 'languages.js').write_text(
         '// Собрано scripts/build_data.py, не править вручную\n'
         f'window.LANGS={dump(names)};\nwindow.FAMILIES={dump(fams)};\nwindow.KNOWN={dump(rank)};\n'

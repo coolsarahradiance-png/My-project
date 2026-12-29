@@ -7,6 +7,14 @@
   const typeById = Object.fromEntries(TYPES.map(t => [t.id, t]));
   const byId = Object.fromEntries(F.map(f => [f.id, f]));
   const KEY = 'conlang-grammar-v1';
+
+  // ---------- порядок выбора ----------
+  // Ступени: 0 – языкообразующие (для каждого типа свои), 1 – важные, 2 – уточняющие
+  const TIER = [['Языкообразующие', 'Задают строй языка. С них лучше начать: от ответов зависят доли у остальных признаков.'], ['Важные', 'Заметны почти в каждом предложении, но опираются на решения выше.'], ['Уточняющие', 'Частности. Можно оставить напоследок или дополнить автоматически.']];
+  const tier = f => (window.FIRST[st.type].includes(f.id) ? 0 : f.imp ? 1 : 2);
+  const place = {};                                  // место признака внутри раздела
+  for (const s of S) F.filter(f => f.sec === s.id).forEach((f, i) => { place[f.id] = i * 100 + S.indexOf(s); });
+  const byWeight = (a, b) => tier(a) - tier(b) || (tier(a) ? place[a.id] - place[b.id] : window.FIRST[st.type].indexOf(a.id) - window.FIRST[st.type].indexOf(b.id));
   const NL = LANGS.length, NW = Math.ceil(NL / 32);
 
   // ---------- статистика по языкам ----------
@@ -168,7 +176,7 @@
     }
     Object.assign(ch, derive(s));
     const w = donors(ch);
-    const rest = F.filter(f => ch[f.id] == null).sort((a, b) => b.key - a.key || Math.random() - 0.5);
+    const rest = F.filter(f => ch[f.id] == null).sort(byWeight);   // сначала то, от чего зависит остальное
     for (const f of rest) {
       const col = COLS[f.id], sum = {}, sf = stat(f); let top = -Infinity, all = 0;
       for (let i = 0; i < col.length; i++) if (col[i] !== '.' && w[i] > top) top = w[i];
@@ -287,12 +295,12 @@
     baseFor = st.type;
     $('base').innerHTML = '<option value="">выбрать…</option>' + rich.filter(([i]) => !st.type || window.TYPE[i] === st.type).map(([i, n]) => `<option value="${i}">${esc(LANGS[i])} (${n})</option>`).join('');
   }
-  const FIRST = [['tip', 'Тип языка']], EXTRA = [['slova', 'Слова и аффиксы'], ['ocherk', 'Очерк грамматики'], ['dannye', 'Откуда данные']];
+  const START = [['tip', 'Тип языка'], ['ochered', 'Очередь выбора']], EXTRA = [['slova', 'Слова и аффиксы'], ['ocherk', 'Очерк грамматики'], ['dannye', 'Откуда данные']];
   function drawNav() {
     const cnt = {}, all = {};
     for (const f of F) { all[f.sec] = (all[f.sec] || 0) + 1; if (st.ch[f.id] != null) cnt[f.sec] = (cnt[f.sec] || 0) + 1; }
     const a = (id, t, n) => `<a href="#${id}"${view === id ? ' aria-current="page"' : ''}>${t}${n ? `<span>${n}</span>` : ''}</a>`;
-    $('nav').innerHTML = FIRST.map(([i, t]) => a(i, t)).join('') + S.map(s => a(s.id, s.title, `${cnt[s.id] || 0}/${all[s.id]}`)).join('') + '<hr>' + EXTRA.map(([i, t]) => a(i, t)).join('');
+    $('nav').innerHTML = START.map(([i, t]) => a(i, t)).join('') + S.map(s => a(s.id, s.title, `${cnt[s.id] || 0}/${all[s.id]}`)).join('') + '<hr>' + EXTRA.map(([i, t]) => a(i, t)).join('');
     const n = Object.keys(st.ch).length;
     $('progress').textContent = (st.sample ? 'Открыт пример. ' : '') + `Выбрано ${n} из ${F.length} признаков` + (st.ph.length ? `, ${plural(st.ph.length, 'звук', 'звука', 'звуков')}` : '');
     $('type').value = st.type; drawBase();
@@ -318,29 +326,57 @@
       : s.few ? `<p class="cond">Для этого типа данных почти нет (${plural(s.had, 'язык', 'языка', 'языков')}), поэтому показаны доли по всем языкам.</p>` : '';
     const cond = c ? `<p class="cond"><b>При вашем выборе</b> (${named(c.g)}) доли другие: красная метка на полосе, ${plural(c.n, 'язык', 'языка', 'языков')} в сравнении.</p>` : '';
     const chosen = st.ch[f.id] != null;
-    return `<article class="f" id="f-${f.id}"><h3>${esc(f.title)}</h3>${f.about ? `<p class="about">${esc(f.about)}</p>` : ''}
+    const sway = f.inf >= 10 && f.to.length && tier(f) < 2 ? `<p class="sway">Меняет доли у ${plural(f.inf, 'признака', 'признаков', 'признаков')}. Сильнее всего в других разделах: ${f.to.map(id => `<a href="#${byId[id].sec}" data-go="${id}">${esc(byId[id].title.replace(/[?:].*$/, ''))}</a>`).join(', ')}.</p>` : '';
+    return `<article class="f" id="f-${f.id}"><h3>${esc(f.title)}</h3>${f.about ? `<p class="about">${esc(f.about)}</p>` : ''}${sway}
       <fieldset aria-label="${esc(f.title)}">${opts(shown)}${none.length ? `<details class="none"><summary>${plural(none.length, 'вариант не встретился', 'варианта не встретились', 'вариантов не встретились')} у языков этого типа</summary>${opts(none)}</details>` : ''}</fieldset>${hint}${cond}
       <div class="fx">${chosen ? `<label>Как это выглядит в вашем языке <input id="n-${f.id}" data-note="${f.id}" maxlength="400" value="${esc(st.notes[f.id] || '')}" autocomplete="off"></label>${lock ? '' : `<button class="link" data-reset="${f.id}">Снять выбор</button>`}` : ''}
       <a href="${src}">${base}, ${plural(s.n, 'язык', 'языка', 'языков')}${s.group ? ' этого типа' : ''}</a></div></article>`;
   }
-  const pass = f => (filter === 'all' || (filter === 'key' ? f.key : filter === 'open' ? st.ch[f.id] == null : st.ch[f.id] != null));
+  const pass = f => (filter === 'all' || (filter === 'key' ? tier(f) < 2 : filter === 'open' ? st.ch[f.id] == null : st.ch[f.id] != null));
   const hay = new Map(F.map(f => [f, (f.title + ' ' + f.about + ' ' + f.id + ' ' + f.vals.map(v => v.label + ' ' + (v.ex ? v.ex.join(' ') : '')).join(' ')).toLowerCase().replace(/ё/g, 'е')]));
 
   let locked = {};
   function drawList() {
     locked = derive(st);
     const q = query.trim().toLowerCase().replace(/ё/g, 'е');
-    const list = F.filter(f => (q ? q.split(/\s+/).every(w => hay.get(f).includes(w)) : f.sec === view) && pass(f));
+    const list = F.filter(f => (q ? q.split(/\s+/).every(w => hay.get(f).includes(w)) : f.sec === view) && pass(f)).sort(byWeight);
     const limit = q ? list.slice(0, 40) : list;
     let html = '', last = null;
     for (const f of limit) {
-      const g = q ? S.find(s => s.id === f.sec).title : f.src === 'G' || f.src === 'P' ? 'Уточняющие вопросы' : null;
-      if (g && g !== last) html += `<p class="sub">${g}</p>`;
+      const g = tier(f);
+      if (g !== last) html += `<h3 class="sub">${TIER[g][0]}</h3><p class="about tn">${TIER[g][1]}</p>`;
       last = g; html += card(f);
     }
     if (!list.length) html = `<p class="empty">${q ? 'Ничего не нашлось. Попробуйте короче: «падеж», «вежлив», «эргатив».' : 'Здесь таких признаков нет. Выберите «Все признаки».'}</p>`;
     if (limit.length < list.length) html += `<p class="empty">Показаны первые 40 из ${list.length}. Уточните запрос.</p>`;
     $('list').innerHTML = html;
+  }
+  // ---------- очередь выбора ----------
+  // Показанная порция не меняется, пока человек не попросит следующую: выбранная карточка не должна исчезать из-под руки
+  let batch = [], batchFor = null, passed = new Set();
+  const STEP = 6, queue = () => F.filter(f => !['fonet', 'pismo'].includes(f.sec)).sort(byWeight);
+  function nextBatch() {
+    if (batchFor !== st.type) passed.clear();
+    locked = derive(st); batchFor = st.type;
+    const open = queue().filter(f => st.ch[f.id] == null && locked[f.id] == null);
+    if (open.every(f => passed.has(f.id))) passed.clear();      // круг пройден: возвращаемся к пропущенным
+    batch = open.filter(f => !passed.has(f.id)).slice(0, STEP).map(f => f.id);
+    batch.forEach(id => passed.add(id));
+  }
+  function drawQueue() {
+    if (batchFor !== st.type || !batch.length) nextBatch();
+    locked = derive(st);
+    const all = queue(), num = Object.fromEntries(all.map((f, i) => [f.id, i + 1])), left = all.filter(f => st.ch[f.id] == null && !batch.includes(f.id)).length;
+    const bars = TIER.map(([t], g) => { const l = all.filter(f => tier(f) === g), n = l.filter(f => st.ch[f.id] != null).length; return `<div><span>${t}</span><i><u style="width:${n / l.length * 100}%"></u></i><b>${n} из ${l.length}</b></div>`; }).join('');
+    let html = '', last = null;
+    for (const f of batch.map(id => byId[id])) {
+      const g = tier(f);
+      if (g !== last) html += `<h3 class="sub">${TIER[g][0]}</h3><p class="about tn">${TIER[g][1]}</p>`;
+      last = g; html += `<p class="qn">${num[f.id]} из ${all.length}, раздел «<a href="#${f.sec}" data-go="${f.id}">${S.find(s => s.id === f.sec).title}</a>»</p>` + card(f);
+    }
+    $('view').innerHTML = `<h2>Очередь выбора</h2><p class="lead">Решения из всех разделов грамматики по убыванию важности. ${st.type ? `Порядок составлен для типа «${typeById[st.type].title.toLowerCase()}».` : 'Если выбрать <a href="#tip">тип языка</a>, порядок подстроится под него.'} ${st.ph.length ? '' : 'Звуки выбираются отдельно, в разделе <a href="#fonet">«Фонетика»</a>.'}</p>
+      <div class="tiers">${bars}</div><div id="queue">${html || '<p class="empty">Все решения приняты. Посмотрите <a href="#ocherk">очерк грамматики</a>.</p>'}</div>
+      ${batch.length ? `<div class="row"><button id="qnext"${left ? '' : ' disabled'}>Дальше по очереди</button><span>${left ? `Останется без выбора: ${left}` : 'Это последние признаки'}</span></div><p class="about">Карточку можно пропустить: очередь вернётся к ней, когда дойдёт до конца.</p>` : ''}`;
   }
   // ---------- тип языка ----------
   const alien = () => (st.type ? Object.keys(st.ch).filter(id => { const s = stat(byId[id]); return s.group && !s.c[st.ch[id]]; }) : []);
@@ -367,6 +403,7 @@
       ${row('', 'Любой тип', 'без ограничений', '<span class="g">Доли считаются по всем языкам мира, доступны все варианты.</span>', '')}</fieldset>
       ${bad.length ? `<section class="bad"><h3 class="g">Не подходит к этому типу</h3><p>Эти ваши решения не встретились ни в одном языке группы. Их можно оставить: язык станет необычным.</p><ul>${bad.map(id => `<li>${named(id)} <a href="#${byId[id].sec}" data-go="${id}">Изменить</a></li>`).join('')}</ul><button id="dropbad">Снять эти решения</button></section>` : ''}
       ${t ? `<h3 class="g">Чем этот тип отличается</h3><p class="lead">Признаки, которые у языков этой группы встречаются намного чаще, чем в мире в целом.</p><ul class="traits">${traits().map(x => `<li><span>${esc(x.f.title)}${/\?$/.test(x.f.title) ? '' : ':'} <b>${esc(x.v.label)}</b><small>${pct(x.a, 1)} в группе, ${pct(x.b, 1)} во всех языках</small></span>${st.ch[x.f.id] === x.v.v ? '<em>выбрано</em>' : `<button data-take="${x.f.id}-${x.v.v}" aria-label="Выбрать: ${esc(x.f.title)} ${esc(x.v.label)}">Выбрать</button>`}</li>`).join('')}</ul>` : ''}
+      <p class="lead">Дальше: <a href="#fonet">звуки</a> или <a href="#ochered">очередь выбора</a>, где решения идут от главных к частным.</p>
       <p class="lead">Чистых типов почти не бывает. Как языки распределены по группам, написано в разделе <a href="#dannye">«Откуда данные»</a>.</p>`;
   }
 
@@ -492,7 +529,7 @@
     const s = S.find(x => x.id === view);
     $('view').innerHTML = `<h2>${s.title}</h2><p class="lead">${s.about}</p>
       <div class="filters"><input type="search" id="q" placeholder="Искать по всем разделам" aria-label="Поиск по признакам" value="${esc(query)}">
-      <select id="filter" aria-label="Какие признаки показать">${[['all', 'Все признаки'], ['key', 'Только главные'], ['open', 'Без выбора'], ['done', 'Уже выбранные']].map(([v, t]) => `<option value="${v}"${v === filter ? ' selected' : ''}>${t}</option>`).join('')}</select></div><div id="list"></div>${view === 'fonol' ? procs() : ''}`;
+      <select id="filter" aria-label="Какие признаки показать">${[['all', 'Все признаки'], ['key', 'Языкообразующие и важные'], ['open', 'Без выбора'], ['done', 'Уже выбранные']].map(([v, t]) => `<option value="${v}"${v === filter ? ' selected' : ''}>${t}</option>`).join('')}</select></div><div id="list"></div>${view === 'fonol' ? procs() : ''}`;
     if (view === 'fonet') { $('view').querySelector('.filters').insertAdjacentHTML('beforebegin', '<div id="sounds"></div>'); drawSounds(); }
     if (view === 'pismo') { $('view').querySelector('.filters').insertAdjacentHTML('beforebegin', '<div id="writing"></div>'); drawWriting(); }
     drawList();
@@ -546,6 +583,8 @@
     $('view').innerHTML = `<div class="about"><h2>Откуда данные</h2>
       <p>Проценты посчитаны по открытым базам. Главные признаки (${by('W')}) взяты из атласа <a href="https://wals.info">WALS Online</a> под редакцией М. Драйера и М. Хаспельмата, уточняющие вопросы по грамматике (${by('G')}) – из базы <a href="https://grambank.clld.org">Grambank</a> (Skirgård и др., 2023). Звуки (${PH_LIST.length}) и ${by('P')} вопросов о них посчитаны по базе <a href="https://phoible.org">PHOIBLE 2.0</a> под редакцией С. Морана и Д. Макклоя. Все три набора данных распространяются по лицензии CC BY 4.0. Русские названия, пояснения и подбор примеров сделаны для этого приложения.</p>
       <h3 class="g">Как читать процент</h3><p>Это доля среди языков, описанных по данному признаку, а не среди всех языков Земли. Выборка у каждого признака своя, от ${lo} до ${hi} языков; её размер указан внизу карточки. Случаи, где источник ставит «неизвестно», не учтены. Родственные языки похожи друг на друга, поэтому процент показывает распространённость, а не «естественность».</p>
+      <h3 class="g">Как устроена очередь</h3><p>Признаки в каждом разделе стоят по важности. Первые две ступени составлены вручную по типологии языков: сначала то, что задаёт строй, причём для каждого типа языка порядок свой. Уточняющие признаки расставлены по данным: чем сильнее ответ меняет доли у других признаков, тем он выше. Доверить данным весь порядок нельзя, потому что на них влияют родство и соседство языков.</p>
+      <p>«Меняет доли у стольких-то признаков» значит, что знание ответа снимает не меньше 5% неопределённости у каждого из них. Учтены только пары, для которых описано не меньше 100 общих языков. Это связь в данных, а не доказательство причины.</p>
       <h3 class="g">Как языки разделены на типы</h3><p>Готового списка «какой язык к какому типу относится» нет, и лингвисты нередко спорят об отдельных языках. Здесь типы определены по правилу, и это приближение. Правило смотрит на признаки Grambank:</p>
       <ul><li>аналитический: аффиксами выражено меньше 28% из 36 проверяемых категорий;</li><li>полисинтетический: глагол согласуется и с деятелем, и с объектом, несёт много глагольных категорий и часто включает в себя дополнение;</li><li>флективный: аффиксов много, и не меньше трети признаков говорят о чередованиях и особых формах;</li><li>агглютинативный: аффиксов много, а чередований мало. Сюда попали и языки, которые не подошли к другим группам;</li><li>корневой: все семитские языки.</li></ul>
       <p>Для хорошо описанных семей (тюркских, индоевропейских, эскимосско-алеутских, ирокезских и других) и нескольких отдельных языков тип задан вручную, по традиционному описанию. Тип известен у ${all} языков из ${NL}. Остальные видны только в режиме «Любой тип». Часть отличий между группами следует из самого правила.</p>
@@ -559,21 +598,22 @@
       <h3 class="g">Примеры</h3><p>Язык каждого примера сверен с базой: он действительно отнесён к этому значению или имеет этот звук. Сами фразы подобраны вручную и частью взяты из примеров WALS; транскрипция упрощена. Для редких языков иногда дано описание вместо фразы. Примеры к типам и звуковым процессам с базами не сверялись: таких данных там нет. Перед научным использованием сверяйтесь с грамматиками.</p>
       <h3 class="g">Где хранится работа</h3><p>Только в этом браузере. Чтобы перенести её или не потерять, скопируйте код языка в разделе «Очерк грамматики».</p></div>`;
   }
-  function draw() {
+  function draw(keep) {
+    if (!keep) { batch = []; passed.clear(); }
     drawNav(); drawSentence();
-    if (view === 'tip') drawType(); else if (view === 'slova') drawLex(); else if (view === 'ocherk') drawSketch(); else if (view === 'dannye') drawAbout(); else drawSection();
+    if (view === 'tip') drawType(); else if (view === 'ochered') drawQueue(); else if (view === 'slova') drawLex(); else if (view === 'ocherk') drawSketch(); else if (view === 'dannye') drawAbout(); else drawSection();
   }
   // Перерисовать, не сдвигая карточку, на которой стоит пользователь
   function refresh(anchor, focus) {
     const top = anchor && $(anchor) ? $(anchor).getBoundingClientRect().top : null;
     drawNav(); drawSentence();
-    if ($('list')) drawList(); else draw();
+    if ($('list')) drawList(); else draw(true);
     if (top != null && $(anchor)) scrollBy({ top: $(anchor).getBoundingClientRect().top - top, behavior: 'instant' });
     if (focus && $(focus)) $(focus).focus({ preventScroll: true });
   }
   function route(jump) {
     const h = location.hash.slice(1);
-    view = S.some(s => s.id === h) || EXTRA.some(e => e[0] === h) ? h : 'tip';
+    view = S.some(s => s.id === h) || h === 'ochered' || EXTRA.some(e => e[0] === h) ? h : 'tip';
     query = ''; draw();
     const cur = $('nav').querySelector('[aria-current]');
     if (innerWidth <= 900 && cur) $('nav').scrollTo({ left: cur.offsetLeft - 16 });
@@ -593,10 +633,11 @@
     else if (b.id === 'phrand') { const l = pickSounds({}); change(() => setSounds(l)); drawNav(); drawSentence(); syncSounds(); }
     else if (b.id === 'phclear') { change(() => { for (const id in deriveSounds(st.ph)) delete st.ch[id]; st.ph = []; }); drawNav(); drawSentence(); syncSounds(); }
     else if (b.id === 'phwords') { let n; change(() => { n = newWords(st); }); drawSentence(); toast(n ? 'Слова придуманы, они в предложении наверху. Свои слова не изменены.' : 'Все слова уже вписаны вами, менять нечего.'); }
-    else if (b.id === 'undo') { st = clean(JSON.parse(hist.pop())); save(); draw(); }
+    else if (b.id === 'undo') { st = clean(JSON.parse(hist.pop())); save(); draw(true); }
     else if (b.id === 'clear') { change(() => { st = clean({}); }); seen = null; draw(); toast('Всё очищено. Вернуть можно кнопкой «Отменить».'); }
     else if (b.id === 'fill') { const n = F.length - Object.keys(st.ch).length; if (!n) return toast('Все признаки уже выбраны.'); change(() => { fill(st); st.sample = false; }); draw(); toast(`Дополнено: ${plural(n, 'признак', 'признака', 'признаков')}`); }
     else if (b.id === 'random') { change(() => { st = { ...st, ch: {}, ph: [], scr: '', wl: {}, notes: {}, sample: false }; fill(st); newWords(st); }); draw(); toast(st.type ? `Готова случайная грамматика, тип: ${typeById[st.type].title.toLowerCase()}` : 'Готова случайная грамматика'); }
+    else if (b.id === 'qnext') { nextBatch(); draw(true); document.querySelector('.tiers').scrollIntoView({ block: 'start', behavior: 'instant' }); const i = $('queue').querySelector('input'); if (i) i.focus({ preventScroll: true }); }
     else if (b.id === 'cpmd') copy(markdown(), 'Очерк скопирован');
     else if (b.id === 'cpjs') copy(JSON.stringify({ name: st.name, ch: st.ch, notes: st.notes, lex: st.lex, type: st.type, ph: st.ph, proc: st.proc, auto: st.auto, scr: st.scr, wl: st.wl }), 'Код языка скопирован');
     else if (b.id === 'load') {

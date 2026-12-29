@@ -203,3 +203,14 @@ main a{color:var(--pen)}
 .scr.ttb{max-width:100%;overflow-x:auto}
 .smp,#writing .o>*{min-width:0}
 .al>b,.al small{overflow-wrap:anywhere}
+
+/* очередь выбора */
+.tn{margin:4px 0 14px}
+.sway{margin:6px 0 10px;font-size:15px;max-width:76ch}
+.qn{margin:26px 0 0;font-size:15px;color:var(--soft)}
+.qn+.f{border-top:0;padding-top:4px}
+.tiers{display:grid;gap:8px;max-width:560px;margin:18px 0 6px;scroll-margin-top:70px}
+.tiers div{display:grid;grid-template-columns:150px minmax(0,1fr) 84px;gap:12px;align-items:center}
+.tiers i{height:9px;background:var(--grid);position:relative}
+.tiers u{position:absolute;inset:0 auto 0 0;background:var(--pen)}
+.tiers b{font-weight:500;text-align:right}
