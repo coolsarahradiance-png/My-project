@@ -1,0 +1,10 @@
+{
+  "name": "glossa",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "python3 -m http.server 8000",
+    "check": "node tools/check-course.mjs",
+    "test": "node tools/check-course.mjs && node --test tests/*.test.mjs"
+  }
+}
