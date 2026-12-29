@@ -160,7 +160,7 @@ function body(s, p) {
   const h = `<h1>${esc(HEAD[s.type](s))}</h1>`;
   const mood = p.state === 'good' ? 'joy' : p.state === 'bad' ? 'sad' : 'think';
   const ask = (q, extra = '', spoken) => `<div class="ask">${mascot(mood)}<div class="say">${spoken ? sound(q) : ''}${esc(q)}${extra}</div></div>`;
-  const small = x => (x ? `<small>${esc(x)}</small>` : '');
+  const small = x => (x ? `<small>${esc(x.replace(/-/g, '-\u2060'))}</small>` : ''); // корень s-w-l не рвётся на переносе
   const cls = o => (p.state && E.isRight(s, o) ? 'ok' : p.ans === o ? (p.state ? 'no' : 'sel') : '');
   const opts = () => `<div class="opts">${s.options.map((o, i) => `<button class="opt ${cls(o)}" data-opt="${i}" ${lock} aria-pressed="${p.ans === o}"><kbd aria-hidden="true">${i + 1}</kbd>${esc(o)}</button>`).join('')}</div>`;
   if (s.type === 'pick') return h + ask(s.q, (s.ipa ? `<small>[${esc(s.ipa)}]</small>` : '') + small(s.hint), s.dir === 'f') + opts();
@@ -175,7 +175,8 @@ function body(s, p) {
     const rows = Array.isArray(keys[0]); // полная раскладка языка: системная клавиатура не нужна
     const key = k => `<button class="tile" data-key="${esc(k)}" ${lock}>${esc(k)}</button>`;
     return `${h}${ask(s.q, small(s.hint))}<input id="answer" class="field" ${rows ? 'inputmode="none"' : ''} ${lock} value="${esc(p.ans)}" aria-label="Ответ" placeholder="${esc(course.title)}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
-      ${rows ? `<div class="board" role="group" aria-label="Клавиатура языка">${keys.map((r, i) => `<div>${r.map(key).join('')}${i === keys.length - 1 ? `<button class="tile wide" data-key=" " ${lock}>пробел</button><button class="tile" data-erase="1" ${lock} aria-label="Стереть">⌫</button>` : ''}</div>`).join('')}</div>`
+      ${rows ? `<div class="board" role="group" aria-label="Клавиатура языка"><div>${keys.map(r => `<div class="${r.every(k => /^[aeiouy]$/.test(k)) ? 'vowels' : ''}">${r.map(key).join('')}</div>`).join('')}</div>
+        <div class="side"><button class="tile" data-erase="1" ${lock} aria-label="Стереть">${icon.erase}</button><button class="tile" data-key=" " ${lock}>пробел</button></div></div>`
         : keys.length ? `<div class="keys" role="group" aria-label="Особые буквы">${keys.map(key).join('')}</div>` : ''}`;
   }
   const m = p.ans ||= { sel: null, done: [], miss: null };

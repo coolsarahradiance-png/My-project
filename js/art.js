@@ -33,6 +33,7 @@ export const icon = {
   check: I('<path d="m4 13 5 5L20 6" stroke-width="3.600"/>'),
   lock: I('<path d="M6 10V8a6 6 0 0 1 12 0v2h1v11H5V10zm3 0h6V8a3 3 0 0 0-6 0z"/>', 1),
   cup: I('<path d="M6 3h12v2h4v3a5 5 0 0 1-5 5 6 6 0 0 1-3.500 2.700V18H17v3H7v-3h3.500v-2.300A6 6 0 0 1 7 13a5 5 0 0 1-5-5V5h4zm0 4H4v1a3 3 0 0 0 2 2.800zm12 0v3.800A3 3 0 0 0 20 8V7z"/>', 1),
+  erase: I('<path d="M9 5h12v14H9l-6-7zM12.500 9.500l5 5M17.500 9.500l-5 5"/>'),
   close: I('<path d="M5 5l14 14M19 5 5 19"/>'),
   sound: I('<path d="M4 9v6h4l5 4V5L8 9zM16.500 9q2 3 0 6M19 6q4 6 0 12"/>'),
   heart: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="#e63e66"><path d="M12 21C5 16 2 12.500 2 8.500A5.300 5.300 0 0 1 12 6a5.300 5.300 0 0 1 10 2.500c0 4-3 7.500-10 12.500z"/></svg>',

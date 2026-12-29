@@ -102,10 +102,14 @@ svg{display:block}
 .forms div{background:#fff8;border-radius:14px;padding:10px 14px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:0 12px;text-align:start}
 .forms b{font-size:21px;grid-row:span 2}
 .forms small{font-size:15px}
-.board{display:grid;gap:7px}
-.board div{display:flex;gap:6px;justify-content:center}
-.board .tile{flex:1 1 0;max-width:76px;padding:4px 0;font-size:20px;text-align:center}
-.board .wide{flex:3 1 0;max-width:230px;font-size:16px}
+.board{display:grid;grid-template-columns:minmax(0,1fr) 68px;gap:6px}
+.board>div{display:grid;gap:6px}
+.board>div>div{display:flex;gap:6px}
+.board .tile{flex:1 1 0;min-height:46px;padding:2px 0;font-size:22px;text-align:center}
+.board .vowels .tile{background:#ffc928;color:#2b1230;border-color:#ffc928;box-shadow:0 4px 0 #c99700}
+.board .side .tile{font-size:15px;display:grid;place-items:center}
+.side svg{width:28px}
+.task:has(.board){gap:18px;padding-block:8px 16px}
 .opts{display:grid;gap:12px}
 .opt,.tile{background:var(--card);border:2px solid var(--line);border-radius:14px;box-shadow:0 4px 0 var(--line);min-height:52px;padding:8px 16px;font-size:18px;overflow-wrap:anywhere}
 .opt{text-align:start;display:flex;gap:14px;align-items:center}
@@ -126,7 +130,7 @@ svg{display:block}
 .field{width:100%;min-height:60px;border:2px solid var(--line);border-radius:14px;background:var(--card);padding:10px 16px;font-size:22px}
 .keys{display:flex;flex-wrap:wrap;gap:8px}
 .keys .tile{min-width:46px;padding:6px 10px;font-size:21px}
-.foot{border-top:2px solid var(--line);padding:18px 20px calc(18px + env(safe-area-inset-bottom))}
+.foot{position:sticky;bottom:0;background:var(--bg);border-top:2px solid var(--line);padding:18px 20px calc(18px + env(safe-area-inset-bottom))}
 .foot>div{max-width:960px;margin:auto;display:flex;align-items:center;gap:16px;justify-content:space-between}
 .foot .btn{min-width:170px}
 .foot.good{background:var(--good);color:var(--good-ink);border-color:transparent}
