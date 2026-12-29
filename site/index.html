@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Грамматика конланга</title>
-<meta name="claude:search" content="Конструктор грамматической основы для искусственного языка (конланга) на русском. Человек выбирает значения 310 грамматических признаков, видит, в каком проценте языков мира каждое встречается, и примеры. Схема предложения перестраивается по выбору, есть свои слова и аффиксы, очерк грамматики, проверка редких сочетаний и похожие языки. Вид школьной тетради с синтаксическим разбором.">
+<meta name="claude:search" content="Конструктор грамматической основы для искусственного языка (конланга) на русском. Человек выбирает тип языка (аналитический, агглютинативный, флективный, корневой, полисинтетический), набор звуков и значения 345 признаков фонетики, фонологии и грамматики, видит, в каком проценте языков мира каждое встречается, и примеры. Схема предложения перестраивается по выбору, есть свои слова и аффиксы, очерк грамматики, проверка редких сочетаний и похожие языки. Вид школьной тетради с синтаксическим разбором.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gentium+Plus:ital,wght@0,400;0,700;1,400&family=Golos+Text:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -35,7 +35,8 @@
   <div class="wrap">
     <p id="progress" aria-live="polite"></p>
     <div class="row">
-      <label>Взять за основу язык <select id="base"></select></label>
+      <label>Тип языка <select id="type"></select></label>
+      <label>За основу взять <select id="base"></select></label>
       <button id="fill">Дополнить правдоподобно</button>
       <button id="random">Случайная грамматика</button>
     </div>
@@ -49,6 +50,8 @@
 <div id="toast" role="status"></div>
 <script src="data/features.js"></script>
 <script src="data/languages.js"></script>
+<script src="data/phonemes.js"></script>
+<script src="sounds.js"></script>
 <script src="sentence.js"></script>
 <script src="app.js"></script>
 </body>

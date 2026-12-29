@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Собирает site/data/*.js из WALS и Grambank (CLDF) и русских текстов в content/.
+"""Собирает site/data/*.js из WALS, Grambank и PHOIBLE (CLDF) и русских текстов в content/.
 
-    python3 scripts/build_data.py --wals ПУТЬ/wals --grambank ПУТЬ/grambank
+    python3 scripts/build_data.py --wals ПУТЬ/wals --grambank ПУТЬ/grambank --phoible ПУТЬ/phoible
 
 Проценты считаются здесь же по values.csv, вручную они нигде не записаны.
 Скрипт сверяет язык каждого примера с кодировкой в базе и печатает расхождения.
@@ -28,7 +28,7 @@ def example(text):
 
 def parse():
     sections, feats = [], []
-    for name in ('wals-1', 'wals-2', 'wals-3', 'grambank'):
+    for name in ('wals-0', 'wals-1', 'wals-2', 'wals-3', 'grambank'):
         sec = None
         for n, line in enumerate((ROOT / f'content/{name}.txt').read_text(encoding='utf-8').splitlines(), 1):
             if not line.strip():
@@ -62,13 +62,164 @@ def parse():
     return sections, feats
 
 
+def lines(name):
+    for line in (ROOT / f'content/{name}.txt').read_text(encoding='utf-8').splitlines():
+        if line.strip() and line[0] != '#':
+            yield line
+
+
+def parse_phoible():
+    feats = []
+    for line in lines('phoible'):
+        if re.match(r'P\d+\|', line):
+            fid, sec, title, about = (line + '|').split('|')[:4]
+            feats.append(dict(id=fid, sec=sec, src='P', key=False, title=title, about=about, vals=[]))
+        else:                                       # в правиле бывает «|», поэтому края отрезаем отдельно
+            label, rest = line.split('|', 1)
+            rule, ex = rest.rsplit('|', 1)
+            v = feats[-1]['vals']
+            v.append(dict(v=len(v) + 1, label=label, rule=[] if rule == '*' else rule.split(' '), ex=example(ex) if ex else None))
+    return feats
+
+
+def holds(rule, inv):
+    """inv: {звук: 'C' | 'V'}; правило – список «C~шаблон»"""
+    return all(any(k == t[0] and re.search(t[2:], p) for p, k in inv.items()) for t in rule)
+
+
+def norm(p):
+    """Единая запись звука: PHOIBLE собран из описаний с разной точностью транскрипции."""
+    p = p.split('|')[-1]
+    p = re.sub('[\u033a\u033b\u0349\u0348\u031e\u031d\u031f\u0320\u0308\u032f\u0361]', '', p)
+    for a, b in (('ȵ', 'ɲ'), ('ȶ', 'c'), ('ȴ', 'ʎ'), ('R', 'r'), ('N', 'n'), ('lˠ', 'ɫ'), ('ˠ', ''), ('\u030a', '\u0325')):
+        p = p.replace(a, b)
+    p = re.sub('^k([ǀǃǁǂ])', r'\1', p)
+    return re.sub('^([bdɖɟɡɢ])(?:ʰ|\u0324)', r'\1ʱ', p)
+
+
+def inventories(path):
+    """glottocode -> [{звук: C|V}, …]: последний в списке идёт в подсчёт, остальные нужны для сверки примеров.
+    Если описаний несколько, в подсчёт идёт то, которое больше всего похоже на остальные."""
+    kind = {x['ID']: x['SegmentClass'] for x in rows(path / 'parameters.csv')}
+    raw = collections.defaultdict(lambda: collections.defaultdict(dict))
+    for x in rows(path / 'values.csv'):
+        k = kind[x['Parameter_ID']]
+        if k != 'tone' and x['Marginal'].lower() != 'true':
+            raw[x['Language_ID']][int(x['Inventory_ID'])][norm(x['Value'])] = 'C' if k == 'consonant' else 'V'
+    out = {}
+    for l, invs in raw.items():
+        out[l] = []
+        for i in sorted(invs):
+            inv = invs[i]
+            # зубной знак оставляем, только если язык различает зубной и альвеолярный
+            out[l].append({(p if (q := p.replace('\u032a', '')) in inv and q != p else q): k for p, k in inv.items()})
+        # описание совсем без «л» и «р» уступает тому, где они есть: чаще всего это пропуск
+        alike = lambda x: (any(re.search('[lɭʎɫrɾɽɹɻʀ]', p) for p in x), sum(len(x.keys() & y.keys()) / len(x.keys() | y.keys()) for y in out[l]))
+        out[l] = sorted(out[l], key=alike)          # не .sort(): во время неё список пуст. При равенстве побеждает более новое
+    return out
+
+
+MODS = [('ʰ', 'с придыханием'), ('ʱ', 'с придыхательным голосом'), ('\u0324', 'с придыхательным голосом'), ('\u0330', 'со скрипучим голосом'),
+        ('ʼ', 'абруптивный, резкий'), ('ʷ', 'огублённый'), ('ʲ', 'мягкий'), ('ˤ', 'со сжатым горлом'), ('ː', 'долгий'),
+        ('\u0303', 'носовой'), ('\u0325', 'глухой'), ('\u032a', 'зубной, рядом с альвеолярным')]
+SERIES = [('ʼ', 'Абруптивные'), ('ʰ', 'Придыхательные'), ('[ʱ\u0324]', 'С придыхательным голосом'), ('ʷ', 'Огублённые'), ('ʲ', 'Мягкие'), ('^[mnɲŋɳɱ].*[bdɡɖɟptkʈcszʒʃvfʑ]', 'Преназализованные'),
+          ('ː', 'Долгие'), ('\u0325', 'Глухие сонорные'), ('\u032a', 'Зубные рядом с альвеолярными')]
+VSERIES = [('[\u0324\u0330]', 'С особым голосом'), ('\u0303', 'Носовые'), ('^[^ː]$|^.ː$', 'Долгие'), ('', 'Дифтонги')]
+
+
+def phonemes(inv):
+    """Список звуков: ряды из content/phonemes.txt, затем производные звуки, известные хотя бы в 12 языках."""
+    base, groups = {}, []
+    for line in lines('phonemes'):
+        if line[0] == '@':
+            gid, kind, title = line[1:].split('|')
+            groups.append(dict(id=gid, k=kind, title=title, ph=[]))
+        else:
+            s, desc, ex = line.split('|')
+            base[s] = desc
+            groups[-1]['ph'].append(dict(s=s, d=desc, ex=example(ex) if ex else None))
+    cnt, kind = collections.Counter(), {}
+    for invs in inv.values():
+        cnt.update(list(invs[-1]))
+        kind.update(invs[-1])
+    extra = {}
+    for s, n in cnt.most_common():
+        if n < 12 or s in base:
+            continue
+        core, mods = s, []
+        for m, d in MODS:
+            if m in core and not (m == 'ʱ' and 'с придыхательным голосом' in mods):
+                core = core.replace(m, '')
+                mods.append(d)
+        if kind[s] == 'C':
+            t = next((t for r_, t in SERIES if re.search(r_, s)), 'Прочие согласные')
+            pre = re.match('^[mnɲŋɳɱ](?=.)', core)
+            if pre and core not in base:
+                mods.insert(0, 'с носовым началом')
+                core = core[1:]
+            d = base.get(core)
+            d = f"{', '.join(mods)}; основа {core}: {d}" if d and mods else 'редкий согласный'
+        else:
+            t = next(t for r_, t in VSERIES if re.search(r_, s))
+            d = base.get(core)
+            d = f"{', '.join(mods)}; основа {core}: {d}" if d and mods else 'скользящий гласный: от ' + core[0] + ' к ' + core[-1] + (', ' + ', '.join(mods) if mods else '')
+        extra.setdefault((kind[s], t), []).append(dict(s=s, d=d, ex=None))
+    order = [t for _, t in SERIES] + ['Прочие согласные'] + ['Долгие', 'Носовые', 'Дифтонги', 'С особым голосом']
+    for (k, t), ph in sorted(extra.items(), key=lambda x: (x[0][0], order.index(x[0][1]))):
+        groups.append(dict(id=f'x{len(groups)}', k=k, title=t, more=True, ph=ph))
+    return groups
+
+
+def parse_types():
+    types, fam, notfam, soft, lang = [], {}, {}, {}, {}
+    for line in lines('types'):
+        p = line[1:].split('|')
+        if line[0] == '@':
+            types.append(dict(id=p[0], title=p[1], short=p[2], about=p[3], ex=example(p[4])))
+        elif line[0] in '=-~':
+            {'=': fam, '-': notfam, '~': soft}[line[0]][p[0]] = p[1]
+        else:
+            name, t = line.split('|')
+            lang[name] = t
+    return types, fam, notfam, soft, lang
+
+
+BOUND = ('GB042 GB043 GB044 GB070 GB072 GB079 GB080 GB082 GB083 GB084 GB086 GB089 GB090 GB091 GB092 GB093 GB094 GB103 GB104 GB107 GB108 '
+         'GB113 GB114 GB115 GB147 GB148 GB149 GB151 GB152 GB155 GB275 GB286 GB312 GB431 GB432 GB433').split()
+FUSED = 'GB039 GB041 GB095 GB096 GB098 GB099 GB109 GB110 GB111 GB300 GB402 GB403'.split()
+VERBAL = 'GB103 GB104 GB108 GB113 GB114 GB115 GB147 GB148 GB149 GB155'.split()
+
+
+def guess_type(g, w):
+    """Тип по признакам: g – {признак Grambank: 0|1…}, w – значение WALS 26A. None, если данных мало."""
+    b = [g[k] for k in BOUND if k in g]
+    f = [g[k] for k in FUSED if k in g]
+    if len(b) < 18:
+        return 'i' if w == 1 else None
+    share = sum(b) / len(b)
+    if share < 0.28:
+        return 'i'
+    agent = g.get('GB091') or g.get('GB092')
+    patient = g.get('GB093') or g.get('GB094')
+    verbal = sum(g.get(k, 0) for k in VERBAL)
+    if agent and patient and ((g.get('GB124') and verbal >= 4 and share >= 0.42) or (verbal >= 6 and share >= 0.5 and not g.get('GB070'))):
+        return 'p'
+    return 'f' if len(f) >= 6 and sum(f) / len(f) >= 0.34 else 'a'
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--wals', required=True, type=pathlib.Path)
     ap.add_argument('--grambank', required=True, type=pathlib.Path)
+    ap.add_argument('--phoible', required=True, type=pathlib.Path)
     a = ap.parse_args()
     W, G = a.wals / 'cldf', a.grambank / 'cldf'
     sections, feats = parse()
+    feats += parse_phoible()
+    order = [s['id'] for s in sections]
+    feats.sort(key=lambda f: order.index(f['sec']))
+    inv = inventories(a.phoible / 'cldf')
+    groups = phonemes(inv)
     wids = {f['id'] for f in feats if f['src'] == 'W'}
     gids = {f['id'] for f in feats if f['src'] == 'G'}
 
@@ -88,6 +239,7 @@ def main():
     # строки: язык WALS и язык Grambank сливаются, если у них один glottocode
     wl = {x['ID']: x for x in rows(W / 'languages.csv')}
     gl = {x['ID']: x for x in rows(G / 'languages.csv')}
+    pl = {x['ID']: x for x in rows(a.phoible / 'cldf/languages.csv')}
     wn = collections.Counter(l for d in wv.values() for l in d)
     gn = collections.Counter(l for d in gv.values() for l in d)
     best = {}
@@ -110,10 +262,23 @@ def main():
         table.append((w, g))
     table += [(w, None) for w in wn if w not in used]
     table.sort(key=lambda t: (-(t[1] is not None), -wn.get(t[0], 0), t[0] or '', t[1] or ''))
+    # языки PHOIBLE: к строке с тем же glottocode, иначе новая строка
+    byp = {}
+    for i, (w, g) in enumerate(table):
+        code = g or wl[w]['Glottocode']
+        if code in inv:
+            byp.setdefault(code, i)
+        if w and wl[w]['Glottocode'] in inv:
+            byp.setdefault(wl[w]['Glottocode'], i)
+    fresh = sorted(l for l in inv if l not in byp)
+    byp.update({l: len(table) + n for n, l in enumerate(fresh)})
     byw = {w: i for i, (w, g) in enumerate(table) if w}
     byg = {g: i for i, (w, g) in enumerate(table) if g}
     names = [wl[w]['Name'] if w else gl[g]['Name'] for w, g in table]
     fams = [(wl[w]['Family'] if w else gl[g]['Family_name']) or '' for w, g in table]
+    names += [pl[l]['Name'] for l in fresh]
+    fams += [pl[l]['Family_Name'] or '' for l in fresh]
+    table += [(None, None)] * len(fresh)
     index, seen = {}, set()
     for name, (w, g) in ru.items():
         i = byw.get(w, byg.get(g))
@@ -125,12 +290,43 @@ def main():
         seen.add(i)
     rank = list(dict.fromkeys(index.values()))
 
+    # тип языка: ручная метка, семья, затем правило по признакам
+    types, fam, notfam, soft, bylang = parse_types()
+    code_of = {i: l for l, i in byp.items()}
+    typ = []
+    for i, (w, g) in enumerate(table):
+        gfam = gl[g]['Family_name'] if g else pl[code_of[i]]['Family_Name'] if i in code_of else ''
+        t = guess_type({k: d[g] for k, d in gv.items() if g in d}, wv['26A'].get(w))
+        for x in (gfam, fams[i]):
+            if notfam.get(x) == t and t:
+                t = 'a'
+            if x in soft and t != 'i':
+                t = soft[x]
+            t = fam.get(x, t)
+        if (g and 'semi1276' in gl[g]['lineage']) or (w and wl[w]['Genus'] == 'Semitic'):
+            t = 'r'
+        typ.append(bylang.get(names[i], t))
+    for n in bylang:
+        if n not in names:
+            sys.exit(f'types.txt: нет языка {n}')
+    for t in types:
+        t['n'] = typ.count(t['id'])
+        t['langs'] = [names[i] for i in rank if typ[i] == t['id']][:14]
+        if typ[index[t['ex'][0]]] != t['id']:
+            print('пример типа не из группы:', t['ex'])
+
     warn = 0
+    invs = {byp[l]: v for l, v in inv.items()}
     for f in feats:
-        d = wv[f['id']] if f['src'] == 'W' else gv[f['id']]
+        by = {'W': byw, 'G': byg}.get(f['src'])
+        if by:
+            d = wv[f['id']] if f['src'] == 'W' else gv[f['id']]
+        else:
+            d = {i: next(v['v'] for v in f['vals'] if holds(v['rule'], x[-1])) for i, x in invs.items()}
+            by = {i: i for i in d}
         col = ['.'] * len(table)
         for l, v in d.items():
-            col[(byw if f['src'] == 'W' else byg)[l]] = DIGITS[v]
+            col[by[l]] = DIGITS[v]
         f['n'] = len(d)
         f['col'] = ''.join(col).rstrip('.')
         cnt = collections.Counter(d.values())
@@ -151,6 +347,25 @@ def main():
         if sum(v['n'] for v in f['vals']) != f['n']:
             sys.exit(f"{f['id']}: сумма по значениям не равна выборке")
 
+    # звуки: язык -> строка номеров, доли и языки
+    flat = [p for g in groups for p in g['ph']]
+    num = {p['s']: i for i, p in enumerate(flat)}
+    if len(num) != len(flat):
+        sys.exit('phonemes.txt: звук повторён')
+    have = {i: {num[s] for s in x[-1] if s in num} for i, x in invs.items()}
+    for n, p in enumerate(flat):
+        p['n'] = sum(n in h for h in have.values())
+        lang = p['ex'] and p['ex'][0]
+        p['langs'] = [names[i] for i in rank if n in have.get(i, ()) and names[i] != lang][:6]
+        if not p['langs']:
+            p['langs'] = [names[i] for i in sorted(have) if n in have[i]][:6]
+        if not p['n']:
+            sys.exit(f"нет в PHOIBLE: {p['s']}")
+        if lang and not any(p['s'] in x for x in invs.get(index[lang], [])):
+            warn += 1
+            print(f"звук {p['s']}: {lang} не подтверждён | есть: {', '.join(p['langs'])}")
+    procs = [dict(zip(('id', 'title', 'about', 'ex'), (*l.split('|')[:3], example(l.split('|')[3])))) for l in lines('processes')]
+
     out = ROOT / 'site/data'
     out.mkdir(parents=True, exist_ok=True)
     cols = {f['id']: f.pop('col') for f in feats}
@@ -161,9 +376,16 @@ def main():
     (out / 'languages.js').write_text(
         '// Собрано scripts/build_data.py, не править вручную\n'
         f'window.LANGS={dump(names)};\nwindow.FAMILIES={dump(fams)};\nwindow.KNOWN={dump(rank)};\n'
+        f'window.TYPE="{"".join(t or "." for t in typ)}";\n'
         'window.COLS={\n' + ',\n'.join(f'"{k}":"{v}"' for k, v in cols.items()) + '};\n', encoding='utf-8')
+    (out / 'phonemes.js').write_text(
+        '// Собрано scripts/build_data.py, не править вручную\nwindow.TYPES=[\n' + ',\n'.join(map(dump, types)) +
+        '];\nwindow.PROCESSES=[\n' + ',\n'.join(map(dump, procs)) + '];\nwindow.PHONES=[\n' + ',\n'.join(map(dump, groups)) +
+        '];\n// язык -> номера звуков, символ = 0x100 + номер\nwindow.INV={\n' +
+        ',\n'.join(f'{i}:"' + ''.join(chr(0x100 + n) for n in sorted(h)) + '"' for i, h in sorted(have.items())) + '};\n', encoding='utf-8')
+    print('Типы:', {t['id']: t['n'] for t in types}, 'без типа', typ.count(None), '| звуков', len(flat), 'инвентарей', len(have))
     nv = sum(len(f['vals']) for f in feats)
-    print(f'Признаков {len(feats)} (WALS {len(wids)}, Grambank {len(gids)}), значений {nv}, языков {len(table)}, расхождений в примерах {warn}')
+    print(f'Признаков {len(feats)} (WALS {len(wids)}, Grambank {len(gids)}, PHOIBLE {len(feats) - len(wids) - len(gids)}), значений {nv}, языков {len(table)}, расхождений в примерах {warn}')
 
 
 if __name__ == '__main__':
