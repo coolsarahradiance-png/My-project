@@ -209,7 +209,8 @@ def parse_scripts():
         elif line[0] == '%':
             for o in line[1:].split(';'):
                 k, v = o.split('=')
-                out[-1]['opt'][k] = v
+                # добавочные знаки записаны кодами: в редакторе они сливаются с соседями
+                out[-1]['opt'][k] = [chr(int(x, 16)) for x in v.split()] if k == 'marks' else v
         else:
             for t in line.split():
                 k, v = t.split('=')

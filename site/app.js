@@ -241,7 +241,11 @@
   }
   // Буквы шрифтов Noto грузим, только когда они нужны
   const loaded = new Set();
-  const loadFont = f => { if (!f || loaded.has(f)) return; loaded.add(f); const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = `https://fonts.googleapis.com/css2?family=${f.replace(/ /g, '+')}&display=swap`; document.head.append(l); };
+  const loadFont = (f, text) => { if (!f || loaded.has(f)) return; loaded.add(f); const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = `https://fonts.googleapis.com/css2?family=${f.replace(/ /g, '+')}&display=swap${text ? '&text=' + encodeURIComponent(text) : ''}`; document.head.append(l); };
+  // Буква и знак над ней должны прийти в одном файле шрифта, иначе на телефоне вместо пары будут квадраты.
+  // Google делит шрифт по алфавитам, поэтому просим один файл со всеми знаками МФА, латиницы, кириллицы и греческого.
+  const GENT = [...new Set(PH_LIST.map(p => p.s).join('') + window.SCRIPTS.filter(x => !x.font).map(x => { const t = x.map.map(m => m[1]).join('') + Object.values(x.opt).join(''); return t + t.toUpperCase(); }).join('') + MARKS.join('') + 'ʼʻˇˆ˜²³⁴⁵⁶◌ ')].sort().join('');
+  loadFont('Gentium Plus', GENT);
   document.documentElement.style.setProperty('--scr', `"Gentium Plus",${[...new Set(window.SCRIPTS.map(x => x.font).filter(Boolean))].map(f => `"${f}"`).join(',')},serif`);
   const curFit = () => (scriptById[st.scr] ? fitScript(st.ph, scriptById[st.scr], st.ch['12A'], st.type === 'r') : { map: {}, unused: [] });
   const wr = (html, sc) => `<bdi class="scr ${sc?.dir || 'ltr'}" dir="${sc?.dir === 'rtl' ? 'rtl' : 'ltr'}">${html}</bdi>`;
@@ -250,6 +254,8 @@
     return (w.length ? capital(w[0], sc) + (w.length > 1 ? ' ' + w.slice(1).join(' ') : '') : '');
   }
   const written = m => (st.scr ? sentenceIn(scriptById[st.scr], curFit().map, st.wl, m) : '');
+  // У монгольского и японского шрифтов знаки тоже лежат отдельно от букв
+  const scriptFont = sc => { if (sc) loadFont(sc.font, sc.id === 'mong' || sc.id === 'hira' ? [...new Set(sc.map.map(m => m[1]).join('') + sc.opt.marks.join('') + sc.ex[1].replace(/[^ぁ-ゟ]/g, '') + ' ')].sort().join('') : ''); };
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   function drawSentence() {
     const { words, used } = buildSentence(st.ch, st.lex, mode), box = $('sentence');
@@ -262,7 +268,7 @@
         e.animate([{ transform: `translate(${a.left - b.left}px,${a.top - b.top}px)` }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.8,.2,1)' });
     }
     const sc = scriptById[st.scr], t = written(mode);
-    loadFont(sc?.font);
+    scriptFont(sc);
     $('inscript').hidden = !t || (st.scr === 'own' && !Object.keys(st.wl).length);
     $('inscript').innerHTML = t ? wr(esc(t), sc) : '';
     $('trans').textContent = { pos: '«Большая собака старика увидела этих двух кошек в доме»', neg: '«Большая собака старика не увидела этих двух кошек в доме»', q: '«Большая собака старика увидела этих двух кошек в доме?»' }[mode];
@@ -461,11 +467,11 @@
     if (sc.kind === 'h') return m.l.v.replace('+', '') + mk;
     const [a, b] = m.l.v.split('/');
     if (b == null) return a + mk;
-    return !b ? a + mk : (b.includes('◌') ? b : '◌' + b) + mk;
+    return !b ? a + mk : (b.includes('◌') ? b : (sc.code === 'Arab' ? 'ـ' : '◌') + b) + mk;
   }
   function drawWriting() {
     if (!$('writing')) return;
-    for (const x of window.SCRIPTS) loadFont(x.font);
+    for (const x of window.SCRIPTS) scriptFont(x);
     const plain = (id, t, d) => `<label class="o${st.scr === id ? ' on' : ''}"><input type="radio" name="scr" id="scr-${id || 'none'}" value="${id}"${st.scr === id ? ' checked' : ''}><span class="l">${t}</span><span class="g">${d}</span></label>`;
     const tail = plain('own', 'Своя письменность', 'Придумайте буквы сами: ниже появится таблица звуков, куда их можно вписать.') + plain('', 'Без письменности', 'Язык остаётся устным или вы решите позже.');
     if (st.ph.length < 3) { $('writing').innerHTML = `<p class="cond">Чтобы подобрать письменность, нужен набор звуков. <a href="#fonet">Выбрать звуки</a></p><fieldset aria-label="Письменность">${tail}</fieldset>${drawAlphabet()}`; return; }

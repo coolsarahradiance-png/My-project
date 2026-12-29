@@ -6,6 +6,8 @@ const SAME = ['e ɛ', 'o ɔ', 'a ɑ ɐ', 'i ɪ', 'u ʊ', 'y ʏ', 'r ɾ ɹ', 'h �
 // Цена записи: 1 – своя буква, 0 – записать нечем
 // near зависит от непохожести звуков: t буквой tʰ почти бесплатно, ŋ буквой ɣ – дорого
 const COST = { exact: 1, same: 0.95, rule: 0.9, seq: 0.6, mark: 0.25 };
+// Знаки по умолчанию – для латиницы, кириллицы и греческого. У остальных писем свои (marks в content/scripts.txt):
+// буква и знак должны быть в одном шрифте, иначе телефон рисует вместо них квадраты.
 const MARKS = ['\u0323', '\u0307', '\u0331', '\u0302', '\u0308'];
 const scriptById = Object.fromEntries(window.SCRIPTS.map(s => [s.id, s]));
 const isV = s => { const n = PH_NUM[s]; return n != null ? PH_LIST[n].k === 'V' : /^[aeiouyɑɒæɐəɛɔɪʊɨʉɯɤøœʌɜɘɵʏ]/.test(s); };
@@ -65,7 +67,7 @@ function fitScript(list, sc, syl, root) {
     if (alt) best = alt;
     if (!best) continue;
     const n = taken.get(best) || 0; taken.set(best, n + 1);
-    give(s, best, 'mark', sc.kind === 'h' ? '' : [opt.nukta || MARKS[0], ...MARKS.slice(1)][n % 5]);
+    give(s, best, 'mark', sc.kind === 'h' ? '' : pickMark(best, opt.marks || MARKS, n, sc));
   }
   let sum = 0;
   for (const s of list) {
@@ -82,6 +84,14 @@ function fitScript(list, sc, syl, root) {
   return { map, score: Math.min(1, score), unused, total };
 }
 
+// Знак не должен превращать букву в другую букву того же письма (か + ゙ = が)
+function pickMark(l, marks, n, sc) {
+  const forms = l.col != null ? [] : l.v.split(/[\/,]/), all = sc.map.map(([, v]) => v).join();
+  const ok = marks.filter(m => !forms.some(f => { const c = (f + m).normalize('NFC'); return c !== (f + m) && all.includes(c); }));
+  return ok[n % ok.length];
+}
+const spacing = m => m && !/\p{M}/u.test(m);
+
 function rankScripts(list, syl, root) {
   return window.SCRIPTS.map(sc => ({ sc, ...fitScript(list, sc, syl, root) })).sort((a, b) => b.score - a.score);
 }
@@ -91,7 +101,9 @@ function toSounds(text, list) {
   const own = [...list].sort((a, b) => b.length - a.length), out = [];
   let t = text.toLowerCase().normalize('NFD').replace(/c\u0327/g, 'ç').replace(/g/g, 'ɡ');
   while (t) {
-    const s = own.find(x => t.startsWith(x)) || SYMS.find(x => t.startsWith(x)) || [...t][0];
+    // берём самый длинный звук, но не отрываем от следующего его знак: a + iː, а не ai + ː
+    const fit = x => t.startsWith(x) && !/^[ː\p{M}]/u.test(t.slice(x.length));
+    const a = own.find(fit) || '', b = SYMS.find(fit) || '', s = (b.length > a.length ? b : a) || own.concat(SYMS).find(x => t.startsWith(x)) || [...t][0];
     out.push(s); t = t.slice(s.length);
   }
   return out;
@@ -115,6 +127,9 @@ function writeWord(text, sc, map, list, own = {}) {
     }
   }
   const mk = p => p.m?.mark || '';
+  // Знак внутри слога допустим только там, где так устроено письмо. Иначе он идёт после гласного, чтобы не появлялся пустой кружок.
+  const late = p => spacing(mk(p)) || (sc.kind === 'b' && !sc.opt.orders && sc.id !== 'thai' && !'\u093c\u09bc\u0f39'.includes(mk(p)));
+  const inner = p => (late(p) ? '' : mk(p)), after = p => (late(p) ? mk(p) : '');
   if (!sc || sc.kind === 'a') {
     let out = ph.map((p, i) => (p.v && sc?.opt.carrier && !ph[i - 1]?.m ? sc.opt.carrier : '') + (p.raw ?? p.m.l.v + mk(p))).join('');
     return finals(out, sc);
@@ -157,7 +172,7 @@ function writeWord(text, sc, map, list, own = {}) {
       else if (p.v) { if (!(ph[i - 1] && !ph[i - 1].v && ph[i - 1].m)) out += row('0')[p.m.l.col] + mk(p); }
       else {
         const r = p.m.l.v.split(','), n = next(i), fin = p.m.l.k.map(k => sc.map.find(([x]) => x[0] === '^' + k)).find(Boolean);
-        out += n?.v && n.m ? r[n.m.l.col] + mk(p) + mk(n) : (fin ? fin[1] : r[dflt]) + mk(p);
+        out += n?.v && n.m ? r[n.m.l.col] + inner(p) + mk(n) + after(p) : (fin ? fin[1] : r[dflt]) + mk(p);
       }
     });
     return out;
@@ -168,7 +183,7 @@ function writeWord(text, sc, map, list, own = {}) {
     ph.forEach((p, i) => {
       if (p.raw != null) out += p.raw;
       else if (p.v) { if (!(ph[i - 1] && !ph[i - 1].v && ph[i - 1].m)) out += at('አ', p.m.l.col) + mk(p); }
-      else { const n = next(i); out += at(p.m.l.v, n?.v && n.m ? n.m.l.col : 5) + mk(p) + (n?.v ? mk(n) : ''); }
+      else { const n = next(i); out += at(p.m.l.v, n?.v && n.m ? n.m.l.col : 5) + inner(p) + (n?.v && n.m ? mk(n) : '') + after(p); }
     });
     return out;
   }
@@ -177,12 +192,12 @@ function writeWord(text, sc, map, list, own = {}) {
     if (p.raw != null) out += p.raw;
     else if (p.v) { if (!(ph[i - 1] && !ph[i - 1].v && ph[i - 1].m)) out += p.m.l.v.split('/')[0] + mk(p); }
     else {
-      const c = p.m.l.v + mk(p);
+      const c = p.m.l.v + inner(p);
       if (n?.v && n.m) {
         let sign = n.m.l.v.split('/')[1];
         if (sign === 'ะ' && ph[i + 2] && coda(i + 2)) sign = 'ั';
-        out += (sign.includes('◌') ? sign.replace('◌', c) : c + sign) + mk(n);
-      } else out += c + (sc.opt.virama && !(n?.v) ? sc.opt.virama : '');
+        out += (sign.includes('◌') ? sign.replace('◌', c) : c + sign) + mk(n) + after(p);
+      } else out += c + (sc.opt.virama && !(n?.v) ? sc.opt.virama : '') + after(p);
     }
     out += sep;
   });
@@ -195,4 +210,4 @@ function finals(w, sc) {
 const lettersFor = (sc, s, list) => fitScript([...list.filter(x => x !== s), s], sc).map[s];
 const capital = (w, sc) => { if (!sc?.cased) return w; const [a, ...r] = [...w]; return (sc.id === 'latn-tr' ? a.toLocaleUpperCase('tr') : a.toUpperCase()) + r.join(''); };
 
-if (typeof module !== 'undefined') module.exports = { fitScript, rankScripts, writeWord, toSounds, capital, scriptById, soundDist };
+if (typeof module !== 'undefined') module.exports = { fitScript, rankScripts, writeWord, toSounds, capital, scriptById, soundDist, MARKS };

@@ -200,3 +200,6 @@ main a{color:var(--pen)}
 .sk dd bdi{display:block;font-size:22px;color:var(--pen)}
 .about .scr{font-size:20px}
 @media(max-width:600px){#writing .p{grid-row:auto}}
+.scr.ttb{max-width:100%;overflow-x:auto}
+.smp,#writing .o>*{min-width:0}
+.al>b,.al small{overflow-wrap:anywhere}
