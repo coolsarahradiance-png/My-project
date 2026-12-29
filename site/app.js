@@ -295,7 +295,7 @@
   let tt;
   const toast = m => { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 3200); };
   const copy = async (text, ok) => {
-    try { await navigator.clipboard.writeText(text); toast(ok); }
+    try { if (window.Phone) window.Phone.copy(text); else await navigator.clipboard.writeText(text); toast(ok); }
     catch { toast('Браузер не дал скопировать. Выделите текст и скопируйте вручную.'); }
   };
 
@@ -314,9 +314,9 @@
     if (role === 'V') return l.map(d => `<path d="${d.replace('100', w)}"/>`).join('');
     return `<path d="${l[0].replace('100', w)}"${l[1] ? ` stroke-dasharray="${l[1]}"` : ''}/>`;
   }
-  // Буквы шрифтов Noto грузим, только когда они нужны
+  // Буквы шрифтов Noto грузим, только когда они нужны. В приложении для Android шрифты лежат рядом (android/fonts.js)
   const loaded = new Set();
-  const loadFont = (f, text) => { if (!f || loaded.has(f)) return; loaded.add(f); const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = `https://fonts.googleapis.com/css2?family=${f.replace(/ /g, '+')}&display=swap${text ? '&text=' + encodeURIComponent(text) : ''}`; document.head.append(l); };
+  const loadFont = (f, text) => { if (!f || loaded.has(f)) return; loaded.add(f); const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = window.OFFLINE ? `fonts/${f.replace(/ /g, '-')}.css` : `https://fonts.googleapis.com/css2?family=${f.replace(/ /g, '+')}&display=swap${text ? '&text=' + encodeURIComponent(text) : ''}`; document.head.append(l); };
   // Буква и знак над ней должны прийти в одном файле шрифта, иначе на телефоне вместо пары будут квадраты.
   // Google делит шрифт по алфавитам, поэтому просим один файл со всеми знаками МФА, латиницы, кириллицы и греческого.
   const GENT = [...new Set(PH_LIST.map(p => p.s).join('') + window.SCRIPTS.filter(x => !x.font).map(x => { const t = x.map.map(m => m[1]).join('') + Object.values(x.opt).join(''); return t + t.toUpperCase(); }).join('') + MARKS.join('') + 'ʼʻˇˆ˜²³⁴⁵⁶◌ ')].sort().join('');
@@ -898,7 +898,7 @@
       <h3 class="g">Что значит красная метка</h3><p>Приложение находит среди ваших выборов тот, который сильнее всего меняет картину, и показывает долю только среди языков с таким же значением. Это совпадение в данных, а не закон. Фонетика, фонология и письменность в расчёт не берутся: их выбор не меняет доли ни у грамматики, ни друг у друга.</p>
       <h3 class="g">Насколько список полон</h3><p>Из Grambank вошли все 195 признаков. Из WALS вошли главы о звуках (1–19) и грамматике: морфология, имя, глагол, порядок слов, простое и сложное предложение. Не вошли цвета и другая лексика, жестовые языки, а также подробные разбивки тех же признаков (главы 90B–90G, 95–97, 143B–143G, 144A и 144C–144Y). Полного перечня всех мыслимых признаков в лингвистике не существует: это самый широкий набор, для которого есть сопоставимые подсчёты.</p>
       <h3 class="g">Примеры</h3><p>Язык каждого примера сверен с базой: он действительно отнесён к этому значению или имеет этот звук. Сами фразы подобраны вручную и частью взяты из примеров WALS; транскрипция упрощена. Для редких языков иногда дано описание вместо фразы. Примеры к типам и звуковым процессам с базами не сверялись: таких данных там нет. Перед научным использованием сверяйтесь с грамматиками.</p>
-      <h3 class="g">Где хранится работа</h3><p>Только в этом браузере. Чтобы перенести её или не потерять, скопируйте код языка в разделе «Очерк грамматики».</p></div>`;
+      <h3 class="g">Где хранится работа</h3><p>Только в этом ${window.OFFLINE ? "приложении. Если удалить его, она пропадёт" : "браузере"}. Чтобы перенести её или не потерять, скопируйте код языка в разделе «Очерк грамматики».</p></div>`;
   }
   function draw(keep) {
     if (!keep) { batch = []; passed.clear(); }
