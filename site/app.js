@@ -264,8 +264,9 @@
 
   // ---------- состояние ----------
   const SAMPLE = { ch: { '20A': 1, '26A': 2, '30A': 1, '33A': 2, '37A': 3, '49A': 6, '51A': 1, '66A': 1, '69A': 2, '81A': 1, '83A': 1, '85A': 1, '86A': 1, '87A': 1, '88A': 1, '89A': 1, '98A': 2, '102A': 2, '112A': 1, '143A': 4, '92A': 2, '116A': 1, '12A': 2, '13A': 1, '14A': 6 }, name: 'Тавори', notes: {}, lex: {}, sample: true, type: 'a', ph: 'p b t d k ɡ m n ŋ v s l r j w i u e o a'.split(' '), proc: ['nasal'], scr: 'geor' };
+  const natives = nativeList(), VOC = { new: ['придуманы с нуля', 1], half: ['частью знакомы', 0.5], known: ['почти все знакомы', 0.1] };
   const clean = o => {
-    const s = { ch: {}, notes: {}, lex: {}, name: '', sample: false, type: '', ph: [], proc: [], auto: [], scr: '', wl: {}, im: {}, op: [], keep: [] };
+    const s = { ch: {}, notes: {}, lex: {}, name: '', sample: false, type: '', ph: [], proc: [], auto: [], scr: '', wl: {}, im: {}, op: [], keep: [], nat: 'Русский', voc: 'new' };
     if (!o || typeof o !== 'object') return s;
     for (const [k, v] of Object.entries(o.ch || {})) if (byId[k] && valOf(byId[k], v)) s.ch[k] = v;
     for (const [k, v] of Object.entries(o.notes || {})) if (byId[k] && typeof v === 'string') s.notes[k] = v.slice(0, 400);
@@ -281,6 +282,8 @@
     for (const [k, v] of Object.entries(o.wl || {})) if (PH_NUM[k] != null && typeof v === 'string' && v) s.wl[k] = v.slice(0, 12);
     s.op = arr(o.op).filter(id => byId[id]);
     s.keep = arr(o.keep).filter(id => byId[id]);
+    if (natives.some(i => LANGS[i] === o.nat)) s.nat = o.nat;
+    if (VOC[o.voc]) s.voc = o.voc;
     for (const [k, m] of Object.entries(o.im || {})) if (byId[k] && m && typeof m === 'object') s.im[k] = { v: Number.isInteger(m.v) ? m.v : null, old: valOf(byId[k], m.old) ? m.old : null };
     Object.assign(s.ch, derive(s));
     settle(s);
@@ -371,7 +374,7 @@
     baseFor = st.type;
     $('base').innerHTML = '<option value="">выбрать…</option>' + rich.filter(([i]) => !st.type || window.TYPE[i] === st.type).map(([i, n]) => `<option value="${i}">${esc(LANGS[i])} (${n})</option>`).join('');
   }
-  const START = [['tip', 'Тип языка'], ['ochered', 'Очередь выбора']], EXTRA = [['slova', 'Слова и аффиксы'], ['ocherk', 'Очерк грамматики'], ['svodesh', 'Список Сводеша: 100 слов'], ['itog', 'Итог: сложность, уникальность, сходство'], ['dannye', 'Откуда данные']];
+  const START = [['tip', 'Тип языка'], ['ochered', 'Очередь выбора']], EXTRA = [['slova', 'Слова и аффиксы'], ['ocherk', 'Очерк грамматики'], ['svodesh', 'Список Сводеша: 100 слов'], ['itog', 'Итог: сложность, изучение, уникальность, сходство'], ['dannye', 'Откуда данные']];
   function drawNav() {
     const cnt = {}, all = {};
     for (const f of F) { all[f.sec] = (all[f.sec] || 0) + 1; if (st.ch[f.id] != null || shut(f.id)) cnt[f.sec] = (cnt[f.sec] || 0) + 1; }
@@ -728,6 +731,7 @@
     const c = complexity(st.ch), near = similar()[0];
     if (c.n >= 5) o.push('## Итог', '', `- Сложность: ${dec(c.score)} из 10 (${level(c.score)})`, ...(near ? [`- Больше всего похож на: ${LANGS[near.i]} (${Math.round(near.p * 100)}%)`] : []), `- Уникальность: ${dec(unique().score)} из 10 (${oddLevel(unique().score)})`, '');
     if (st.ph.length > 5) { const p = phonNow(); o.push(`Фонетическая сложность: ${dec(p.score)} из 10 (${level(p.score)})`, ''); }
+    const lc = learnNow(); if (enoughToLearn(lc)) o.push(`Сложность изучения для тех, чей родной язык ${st.nat.toLowerCase()}: ${dec(lc.score)} из 10, примерно ${learnHours(lc.hours)} часов`, '');
     if (swRows(st).filter(([k]) => st.lex[k]).length > 20) o.push('## Список Сводеша', '', ...swRows(st).map(([k, t], i) => `${i + 1}. ${t}: ${st.lex[k] || '–'}`), '');
     o.push('Доли языков: WALS Online, Grambank и PHOIBLE (CC BY 4.0); письменности: langtags (SIL, MIT).');
     return o.join('\n');
@@ -763,6 +767,7 @@
     const c = complexity(st.ch), near = similar()[0], sum = [];
     if (c.n >= 5) { sum.push(['Общая сложность', `${dec(c.score)} из 10, ${level(c.score)}`]); const u = unique(); if (u.n >= 15) sum.push(['Уникальность', `${dec(u.score)} из 10, ${oddLevel(u.score)}`]); }
     if (st.ph.length > 5) { const p = phonNow(); sum.push(['Фонетическая сложность', `${dec(p.score)} из 10, ${level(p.score)}`]); }
+    const lc = learnNow(); if (enoughToLearn(lc)) sum.push([`Сложность изучения (родной язык: ${st.nat.toLowerCase()})`, `${dec(lc.score)} из 10, ${learnLevel(lc.score)}, примерно ${learnHours(lc.hours)} часов`]);
     if (c.n >= 5 && near) sum.push(['Больше всего похож на', `${LANGS[near.i]}, ${Math.round(near.p * 100)}%`]);
     if (sum.length) o.push(['h1', 'Итог'], ['table', [40, 60], ['Показатель', 'Значение'], sum]);
     return [...o, ['small', 'Доли языков и примеры: WALS Online, Grambank и PHOIBLE (CC BY 4.0); письменности: langtags (SIL, MIT).']];
@@ -835,6 +840,30 @@
       ${scaleBar(p.score, PH_ON.map(n => [n, l.find(x => LANGS[x[0]] === n)?.[1]]).filter(x => x[1] != null), 'Фонетическая сложность')}
       <p>Сложнее, чем ${under(l, p.score)}% из ${l.length} языков с описанными звуками. 5 – средний из них. Считается, сколько звуков надо различать, насколько они близки и какие движения для них нужны.${miss.length ? ` Не учтены: ${miss.join(' и ')}, вы их ещё не выбрали.` : ''}</p>
       <div class="two"><section><h4>Усложняют звучание</h4>${list(p.parts.filter(x => x.d >= 0.05))}</section><section><h4>Упрощают звучание</h4>${list(p.parts.filter(x => x.d <= -0.05).reverse())}</section></div>`;
+  }
+  // ---------- сложность изучения ----------
+  const LEARN = [[2, 'очень легко'], [4, 'легко'], [6, 'средне'], [8, 'трудно'], [11, 'очень трудно']], learnLevel = x => LEARN.find(l => Math.round(x * 10) / 10 < l[0])[1];
+  const natId = () => LANGS.indexOf(st.nat), enoughToLearn = c => c.n >= 15 && c.w >= 5;
+  const learnNow = () => learnCost({ get: id => st.ch[id] ?? null, ph: st.ph, code: scriptById[st.scr]?.code, skip: shut }, natId(), VOC[st.voc][1]);
+  const learnHours = h => [0.85, 1.15].map(k => Math.round(h * k / 50) * 50).join('–');
+  function learnPart() {
+    const c = learnNow(), nat = natId();
+    const pick = `<div class="row"><label>Родной язык <select id="nat">${natives.map(i => [LANGS[i], i]).sort((a, b) => a[0].localeCompare(b[0], 'ru')).map(([n]) => `<option${n === st.nat ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+      <label>Слова конланга <select id="voc">${Object.entries(VOC).map(([k, [t]]) => `<option value="${k}"${k === st.voc ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div>`;
+    if (!enoughToLearn(c)) return `<h3 class="g">Сложность изучения</h3>${pick}<p>Для оценки нужно хотя бы 15 решений по грамматике.</p>`;
+    const parts = [['Общая практика: понимать, говорить, читать', HOURS.base, 1], ['Новые слова', c.h.words], ['Непривычная грамматика', c.h.gram], ['Звуки, слог и тон', c.h.sounds], ['Письмо', c.h.script]], big = Math.max(...parts.map(p => p[1]));
+    const refs = ['Английский', 'Русский', 'Китайский'].filter(n => n !== st.nat).map(n => [n, learnCost(realLang(LANGS.indexOf(n)), nat, newWordsShare(LANGS.indexOf(n), nat)).score]).sort((a, b) => a[1] - b[1]).filter(([, x], i, a) => !i || x - a[i - 1][1] > 2);
+    const row = up => ({ id, was }) => `<li><a href="#${byId[id].sec}" data-go="${id}">${named(id)}</a><small>${up ? 'В родном' : 'В родном языке сложнее'}: ${esc(valOf(byId[id], was).label)}</small></li>`;
+    const up = c.hard.filter(x => x.d >= 0.15).slice(0, 6), down = c.hard.filter(x => x.d <= -0.15).reverse().slice(0, 6), far = c.sounds.slice(0, 8);
+    const miss = [st.ph.length ? '' : 'звуки', st.ch.S1 == null ? 'письмо' : ''].filter(Boolean);
+    return `<h3 class="g">Сложность изучения: ${dec(c.score)} из 10, ${learnLevel(c.score)}</h3>
+      ${pick}
+      ${scaleBar(c.score, refs, 'Сложность изучения')}
+      <p><b>Примерно ${learnHours(c.hours)} часов занятий</b>, чтобы говорить и читать свободно, как на настоящем языке с большим словарём. На простой разговор уйдёт в несколько раз меньше. Оценка грубая: она зависит от человека, учителя и от того, сколько в конланге слов.${miss.length ? ` Не учтены: ${miss.join(' и ')}, вы их ещё не выбрали.` : ''}</p>
+      ${c.w < FULL * 0.5 ? '<p class="cond">Оценка предварительная: решений по грамматике пока мало.</p>' : ''}
+      <h4>На что уйдёт время</h4><ul class="hard">${parts.map(([t, h, base]) => `<li><span>${t}</span><i><u class="${base ? '' : 'up'}" style="width:${h / big * 100}%"></u></i><b>${Math.round(h / 10) * 10} ч</b></li>`).join('')}</ul>
+      <div class="two"><section><h4>Что будет трудно</h4><ul>${up.map(row(true)).join('')}${far.length ? `<li>Непривычные звуки: <span class="ipa">${far.map(x => esc(x.s)).join(', ')}</span>${c.sounds.length > far.length ? ` и ещё ${c.sounds.length - far.length}` : ''}</li>` : ''}${c.h.script > 0 ? `<li>Новое письмо: ${esc(scriptById[st.scr]?.title || valOf(byId.S1, st.ch.S1).label)}</li>` : ''}</ul>${up.length || far.length || c.h.script ? '' : '<p>Ничего особенного.</p>'}</section>
+      <section><h4>Что проще, чем в родном языке</h4>${down.length ? `<ul>${down.map(row(false)).join('')}</ul>` : '<p>Таких черт нет.</p>'}</section></div>`;
   }
   // ---------- уникальность ----------
   const meter = oddMeter({ stat, pair: (a, va, b, vb) => ({ na: both(bits[a][va], coded[b]), obs: both(bits[a][va], bits[b][vb]) }) });
@@ -938,7 +967,7 @@
   let oddOpen = false;
   function drawResult() {
     const c = complexity(st.ch), h = hardScale(), sim = similar(), own = Object.keys(st.ch).filter(id => !shut(id)).length;
-    const head = '<h2>Итог: сложность, уникальность, сходство</h2>';
+    const head = '<h2>Итог: сложность, изучение, уникальность, сходство</h2>';
     if (c.n < 5) { $('view').innerHTML = `${head}<p class="lead">Пока ответов мало. Примите хотя бы несколько решений в <a href="#ochered">очереди выбора</a>, и здесь появится оценка.</p>${phonPart()}`; return; }
     const biggest = Math.max(...c.parts.map(p => Math.abs(p[1])));
     const item = ([id, d]) => `<li><span><a href="#${byId[id].sec}" data-go="${id}">${named(id)}</a></span><i><u class="${d > 0 ? 'up' : ''}" style="width:${Math.abs(d) / biggest * 100}%"></u></i><b>${signed(d)}</b></li>`;
@@ -956,6 +985,7 @@
       ${c.share < 0.6 ? `<p class="cond">Оценка предварительная: учтено ${c.n} из ${Object.keys(window.HARD).length} признаков сложности. Чем больше решений, тем она точнее.</p>` : ''}
       <div class="two"><section><h3 class="g">Повышают сложность</h3>${list(up)}</section><section><h3 class="g">Понижают сложность</h3>${list(down)}</section></div>
       ${phonPart()}
+      ${learnPart()}
       ${uniqPart()}
       <h3 class="g">На кого больше всего похож язык</h3>
       ${!best || own < 8 ? '<p>Примите хотя бы восемь решений, и здесь появятся самые близкие языки.</p>' : `<p class="lead"><b>${esc(LANGS[best.i])}</b>: совпадение ${pc(best)}, ${best.m} из ${best.n} признаков, по которым есть данные.${known && known.i !== best.i ? ` Из более известных языков ближе всего <b>${esc(LANGS[known.i])}</b>, ${pc(known)}.` : ''}</p>
@@ -974,6 +1004,7 @@
       <h3 class="g">Почему часть вопросов закрывается сама</h3><p>Если падежей нет, спрашивать, какие они, незачем. Такие связи заданы правилами, а каждое правило сверено с базами. Большинство правил – ожидания, а не законы: у части языков без падежей у существительных они есть у местоимений. Поэтому у закрытого вопроса есть кнопка «Ответить самому». На реальных языках закрытые ответы совпадают с Grambank в 87% случаев.</p>
       <h3 class="g">Как считается сложность</h3><p>Каждому ответу по ${Object.keys(window.HARD).length} признакам приписана сложность от 0 до 1, у главных признаков вес больше. Веса заданы вручную, это оценка, а не измерение. Ответ сравнивается со средним по миру, поэтому пропущенные вопросы не сдвигают результат. Шкала выставлена по ${hardScale().langs.length} хорошо описанным языкам: 5 – средний из них, 0 и 10 – самые простые и самые сложные 2%.</p>
       <h3 class="g">Как считается фонетическая сложность</h3><p>Учитываются число согласных и гласных, особые группы звуков (абруптивные, щёлкающие, глоточные и другие), пары почти одинаковых звуков, звуки, которые есть меньше чем у 5% языков, сложность слога и тон. Веса заданы вручную, а шкала выставлена по ${phonScale().langs.length} языкам PHOIBLE: 5 – средний, 0 и 10 – края. Трудность для конкретного человека зависит от его родного языка, здесь она не учтена.</p>
+      <h3 class="g">Как считается сложность изучения</h3><p>За основу взяты ${HOURS.base} часов общей практики. К ним добавляется время на новые слова, на грамматику, которой нет в родном языке, на непривычные звуки и на новое письмо. Больше всего весят слова и иероглифы. Веса подобраны вручную и сверены со <a href="https://www.state.gov/foreign-language-training">сроками Института дипломатической службы США</a> для англоговорящих: оценка попадает в ту же группу у 39 языков из 48. Для арабского и корейского она заметно занижена. Для других родных языков таких сроков нет, поэтому там расчёт никто не проверял. Латиница считается знакомой всем.</p>
       <h3 class="g">Как считается уникальность</h3><p>Изюминка – ответ, который есть меньше чем у десятой части языков${st.type ? ' выбранного типа' : ''} и заметно реже обычного. Чем он реже, тем больше весит. Если одна редкость обычно влечёт другую, вторая почти не считается. Сумма сравнивается с тем, что набирают настоящие языки. Письменность и набор звуков не учитываются: звуки оценивает отдельная шкала. Противоречием считается пара ответов, которая встречается вместе в десять с лишним раз реже, чем можно ожидать. Это статистика, а не запрет: редкое сочетание может быть и просто неоткрытым.</p>
       <h3 class="g">Как языки разделены на типы</h3><p>Готового списка «какой язык к какому типу относится» нет, и лингвисты нередко спорят об отдельных языках. Здесь типы определены по правилу, и это приближение. Правило смотрит на признаки Grambank:</p>
       <ul><li>аналитический: аффиксами выражено меньше 28% из 36 проверяемых категорий;</li><li>полисинтетический: глагол согласуется и с деятелем, и с объектом, несёт много глагольных категорий и часто включает в себя дополнение;</li><li>флективный: аффиксов много, и не меньше трети признаков говорят о чередованиях и особых формах;</li><li>агглютинативный: аффиксов много, а чередований мало. Сюда попали и языки, которые не подошли к другим группам;</li><li>корневой: все семитские языки.</li></ul>
@@ -1038,7 +1069,7 @@
     else if (b.id === 'qnext') { nextBatch(); draw(true); document.querySelector('.tiers').scrollIntoView({ block: 'start', behavior: 'instant' }); const i = $('queue').querySelector('input'); if (i) i.focus({ preventScroll: true }); }
     else if (['dxsw', 'dxgr', 'dxall'].includes(b.id)) saveDoc(b.id.slice(2));
     else if (b.id === 'cpmd') copy(markdown(), 'Очерк скопирован');
-    else if (b.id === 'cpjs') copy(JSON.stringify({ name: st.name, ch: st.ch, notes: st.notes, lex: st.lex, type: st.type, ph: st.ph, proc: st.proc, auto: st.auto, scr: st.scr, wl: st.wl, im: st.im, op: st.op, keep: st.keep }), 'Код языка скопирован');
+    else if (b.id === 'cpjs') copy(JSON.stringify({ name: st.name, ch: st.ch, notes: st.notes, lex: st.lex, type: st.type, ph: st.ph, proc: st.proc, auto: st.auto, scr: st.scr, wl: st.wl, im: st.im, op: st.op, keep: st.keep, nat: st.nat, voc: st.voc }), 'Код языка скопирован');
     else if (b.id === 'load') {
       let o; try { o = clean(JSON.parse($('code').value)); } catch { o = null; }
       if (!o || !(Object.keys(o.ch).length || Object.keys(o.lex).length || o.ph.length)) return toast('Код не распознан. Вставьте его целиком, от { до }.');
@@ -1063,6 +1094,7 @@
     else if (t.dataset.proc) { const id = t.dataset.proc; change(() => { st.proc = t.checked ? [...st.proc, id] : st.proc.filter(x => x !== id); }); t.closest('.o').classList.toggle('on', t.checked); $('undo').disabled = false; }
     else if (t.type === 'radio') { const r = change(() => { st.ch[t.name] = +t.value; st.sample = false; }, t.name); refresh('f-' + t.name, t.id);
       const m = [r.more && `Закрыто автоматически: ${plural(r.more, 'вопрос', 'вопроса', 'вопросов')}.`, r.lost.length && `Снято, потому что противоречит: ${r.lost.slice(0, 3).map(id => byId[id].title).join('; ')}.`].filter(Boolean).join(' '); if (m) toast(m); }
+    else if (t.id === 'nat' || t.id === 'voc') { const id = t.id; change(() => { st[id] = t.value; }); draw(true); $(id)?.focus({ preventScroll: true }); }
     else if (t.dataset.keep) { const id = t.dataset.keep; change(() => { st.keep = t.checked ? [...st.keep, id] : st.keep.filter(x => x !== id); }); draw(true); $('keep-' + id)?.focus({ preventScroll: true }); }
     else if (t.id === 'takelang' && t.value) takeSounds(invOf[+t.value].map(n => PH_LIST[n].s), LANGS[+t.value]);
     else if (t.id === 'filter') { filter = t.value; drawList(); }
