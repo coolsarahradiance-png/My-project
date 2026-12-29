@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Калькулятор конланга</title>
-<meta name="claude:search" content="Калькулятор для полусинтетического конланга на русском: собирает слово из корня и аффиксов, строит фразу с падежами и согласованием, считает слоги и корни, переводит числа в другую основу и в счёт по телу, измеряет индекс синтеза. Лавандовая страница с фиолетовыми и коралловыми блоками. Conlang calculator, word builder, inflection tool.">
+<meta name="claude:search" content="Калькулятор телесного языка, полисинтетического конланга с суффиксами из частей тела. Собирает слово-предложение из корня и суффиксов, разбирает готовый текст на морфемы, строит фразы, считает по 21 точке тела, показывает все 66 слогов и звуковые законы. Лавандовая страница с фиолетовыми и коралловыми блоками. Conlang calculator, word builder, morphological parser.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@700;800&family=Alegreya+Sans:wght@400;500;700&family=Andika:wght@400;700&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#1b112b);--ink:light-dark(#26143f,#f1eafd);--field:light-dark(#c9b8f2,#3a2660);--pale:light-dark(#f1ecfc,#271a3e);--soft:light-dark(#5b4a78,#c3b4de);--root:light-dark(#4b2a86,#a98bee);--rt:light-dark(#fff,#1b112b);--aff:light-dark(#ff8a73,#ff9a85);--sun:light-dark(#ffe05c,#ffdc55);--dk:#26143f}
@@ -59,58 +59,56 @@ details{margin-top:18px;border-top:2px solid var(--field);padding-top:6px}summar
 .slot .g{grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:10px}.slot .g label{font-size:15px;line-height:1.2}.slot .g input{margin-top:3px}
 .lx{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1.5fr) 44px;gap:8px;margin-top:8px}
 @media(max-width:600px){.lx{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px;padding-bottom:10px;border-bottom:2px solid var(--field)}.lx select{grid-column:1/3;grid-row:2}.lx .x{grid-column:3;grid-row:1}.bars>div{grid-template-columns:minmax(0,1fr) auto;gap:2px 12px}.bars s{grid-column:1/-1;grid-row:2}.bars>div>span.sx{grid-column:1/-1;grid-row:2}}
+.m{position:relative}.m .mv{display:flex;justify-content:center;gap:2px;margin:4px -6px -4px}.m .mv button{border:0;border-radius:8px;min-width:32px;min-height:36px;padding:2px 6px;font-size:18px;color:var(--dk);background:#fff6}
+.m b{font-size:clamp(22px,3.4vw,32px)}#big{font-size:clamp(32px,6vw,60px)}
+.ch button{border:0;border-radius:12px;background:var(--pale);font-weight:500;padding:6px 13px;text-align:start}.ch button i{margin-inline-start:7px}.alt .ch button,.alt .ch span{background:var(--bg)}
+.alt .ch :checked+span{background:var(--aff)}
+.keys{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.keys button{font:700 18px Andika,sans-serif;min-width:44px;padding:4px;border-radius:10px;border-color:var(--soft)}
+.words{display:flex;flex-wrap:wrap;gap:14px;margin-top:20px}.words>div{background:var(--bg);border-radius:14px;padding:14px 16px;max-width:100%}.words .w{font:700 clamp(22px,3.2vw,30px)/1.3 Andika,sans-serif;overflow-wrap:anywhere}.words .s{font-family:Andika,sans-serif;font-size:15px;overflow-wrap:anywhere}.words .gl{font-weight:700;font-size:15px;overflow-wrap:anywhere}.words .no{background:var(--sun);color:var(--dk)}.words button{margin-top:8px}.words small{display:block;font-size:14px;margin-top:4px;overflow-wrap:anywhere}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,350px),1fr));gap:6px 24px;margin-top:18px}#grid>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}#grid span{background:var(--pale);border-radius:9px;padding:6px 9px;font-size:14px;line-height:1.2;overflow-wrap:anywhere}#grid b{display:block;font:700 19px Andika,sans-serif}#grid .free{background:var(--sun);color:var(--dk)}#grid .many{background:var(--field)}
+.steps{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}.steps div{background:var(--bg);border-radius:14px;padding:12px 16px;flex:0 1 230px}.steps b{display:block;font:700 28px/1.3 Andika,sans-serif}
+#lex{max-height:min(560px,70vh);overflow-y:auto;margin-top:12px;padding:3px}
+.lx{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,1.2fr) 44px}.bad{border-color:var(--aff);background:var(--sun);color:var(--dk)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style></head><body>
 <header class="band field" id="word"><div class="in">
-<h1>Калькулятор конланга</h1>
-<p>Соберите слово: впишите корень и выберите, что оно должно значить. Стыки, слоги и ударение посчитаются сами.</p>
-<div class="row"><label class="l" style="flex:1 1 170px">Корень<input id="root" class="f" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-<label class="l" style="flex:1 1 170px">Значение<input id="rootg" autocomplete="off"></label>
-<label class="l" style="flex:1 1 170px">Из словаря<select id="fromlex"></select></label>
-<div class="ch" id="kind" role="radiogroup" aria-label="Часть речи"><label><input type="radio" name="kind" id="kind-n" value="n"><span>Имя</span></label><label><input type="radio" name="kind" id="kind-v" value="v"><span>Глагол</span></label></div></div>
-<div id="out" aria-live="polite"><div class="bl" id="blocks"></div><p id="big"></p><p id="line"></p></div>
-<div class="st" id="wst"></div>
-<div class="row"><button class="main" id="save">Сохранить слово</button><button id="reset">Сбросить показатели</button></div>
+<h1>Калькулятор телесного языка</h1>
+<p>Соберите слово-предложение: корень, кусочки, окончания. Порядок мест и ударение калькулятор держит сам.</p>
+<div class="g" style="margin-top:14px"><label class="l">Корень<select id="W-root"></select></label><label class="l" id="incl">Имя внутри глагола<select id="W-inc"></select></label><label class="l" id="plal">Место внутри глагола<select id="W-place"></select></label><label class="l" id="dirl">Направление<select id="W-dir"></select></label></div>
+<div id="out" aria-live="polite"><div class="bl" id="blocks"></div><p id="big"></p><p id="line"></p></div><div class="st" id="wst"></div>
+<div class="row"><button class="main" id="save">Сохранить слово</button><button id="toph">Добавить в текст</button><button id="back">Отменить шаг</button><button id="reset">Очистить до корня</button></div>
 </div></header>
-<nav id="tabs" aria-label="Разделы"><a href="#word">Слово</a><a href="#phrase">Фраза</a><a href="#sounds">Звуки</a><a href="#numbers">Счёт</a><a href="#synth">Синтез</a><a href="#setup">Правила языка</a></nav>
+<nav id="tabs" aria-label="Разделы"><a href="#word">Слово</a><a href="#parse">Разбор</a><a href="#phrase">Фраза</a><a href="#numbers">Счёт</a><a href="#sounds">Слоги</a><a href="#history">История</a><a href="#setup">Словарь и правила</a></nav>
 <main>
-<section class="band"><div class="in"><h2>Что выражает слово</h2><p class="note" id="forms"></p><div id="picks"></div>
+<section class="band" id="build"><div class="in"><h2 id="bt">Что добавить</h2><p class="note" id="bn"></p><div id="picks"></div>
+<h3>Примеры из грамматики</h3><div class="ch" id="ex" style="margin-top:12px"></div>
 <div id="savedbox"><h3>Сохранённые слова</h3><ul id="saved"></ul><div class="row"><button id="copysaved">Скопировать список</button></div></div></div></section>
 
-<section class="band field" id="phrase"><div class="in"><h2>Фраза</h2><p>Порядок слов, падежи, отрицание и лицо глагола берутся из правил языка.</p>
-<div class="g"><label class="l">Кто<select id="q-s"></select></label><label class="l">Что делает<select id="q-v"></select></label><label class="l">Кого, что<select id="q-o"></select></label><label class="l">Где<select id="q-place"></select></label><label class="l">Время<select id="q-tense"></select></label><label class="l">Вид<select id="q-asp"></select></label></div>
-<div class="row" style="margin-top:8px"><label class="c"><input type="checkbox" id="q-spl">Их много (кто)</label><label class="c"><input type="checkbox" id="q-opl">Их много (кого)</label><label class="c"><input type="checkbox" id="q-neg">Отрицание</label></div>
-<div id="ph" aria-live="polite"></div><p id="phn"></p><div class="row"><button class="main" id="copyph">Скопировать фразу с разбором</button></div></div></section>
+<section class="band alt" id="parse"><div class="in"><h2>Разбор текста</h2><p>Впишите слова на телесном языке, дефисы не нужны. Калькулятор найдёт корни и суффиксы.</p>
+<label class="l" style="margin-top:14px">Текст<textarea id="text" class="f" rows="3" spellcheck="false" autocapitalize="off"></textarea></label><div class="keys" id="keys" role="group" aria-label="Особые буквы"></div>
+<div class="row"><button id="sample">Взять «Маленький текст»</button><button id="copyan">Скопировать разбор</button><button id="cleart">Очистить</button></div>
+<div class="words" id="an" aria-live="polite"></div>
+<h3>Насколько текст синтетический</h3><p id="stt"></p><div class="bars" id="sbar"></div><p class="note">Индекс Гринберга – число морфем на слово: до 2 язык аналитический, от 2 до 3 синтетический, от 3 полисинтетический. Числа других языков приведены по памяти из статьи Дж. Гринберга (1960).</p></div></section>
 
-<section class="band" id="sounds"><div class="in"><h2>Хватит ли звуков</h2><p class="note">Сколько разных корней может дать ваш набор звуков и какой длины они должны быть.</p>
-<div class="g" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))"><label class="l">Согласные<textarea id="cons" class="f" rows="2" spellcheck="false" autocapitalize="off"></textarea></label><label class="l">Гласные<textarea id="vows" class="f" rows="2" spellcheck="false" autocapitalize="off"></textarea></label></div>
-<div class="g"><label class="l">Сколько корней нужно<input id="target" type="number" min="1" max="1000000" inputmode="numeric"></label><label class="l">Занять сочетаний, %<input id="load" type="number" min="1" max="100" inputmode="numeric"></label></div>
-<p class="warn" id="invw" hidden></p><div class="row" id="invfix" hidden><button id="fixinv">Подобрать набор по паспорту</button></div>
-<div class="bars" id="bud"></div><p id="budt"></p>
-<h3>Придумать корни</h3><div class="row"><label class="l">Слогов в корне<select id="rsyl"><option>1</option><option>2</option><option>3</option></select></label><button class="main" id="gen">Придумать</button></div><div id="roots" aria-live="polite"></div><p class="note">Нажмите на корень, и он перейдёт в сборку слова. Уже занятые корни не предлагаются.</p></div></section>
+<section class="band field" id="phrase"><div class="in"><h2>Фраза</h2><p>Порядок: глагол, дополнение, подлежащее. Падежи и лицо подставляются по правилам.</p>
+<div class="g"><label class="l">Кто<select id="q-s"></select></label><label class="l">Сколько их<select id="q-sn"></select></label><label class="l">Что делает<select id="q-v"></select></label><label class="l">Кусочек<select id="q-piece"></select></label><label class="l">Кого, что<select id="q-o"></select></label><label class="l">Сколько их<select id="q-on"></select></label><label class="l">Какой объект<select id="q-how"><option value="inc">любой, внутри глагола</option><option value="su">какой-то, отдельно</option><option value="lu">этот, определённый</option></select></label><label class="l">Время<select id="q-tense"></select></label><label class="l">Источник, вопрос<select id="q-ev"></select></label><label class="l">Часть тела-место<select id="q-place"></select></label><label class="l">Место у предмета<select id="q-ground"></select></label><label class="l">Направление<select id="q-dir"></select></label><label class="l">Союз в конце<select id="q-link"></select></label></div>
+<label class="c" style="margin-top:8px"><input type="checkbox" id="q-neg">Отрицание</label>
+<div class="words" id="ph" aria-live="polite"></div><p id="phn"></p><div class="row"><button class="main" id="phadd">Добавить в текст</button><button id="copyph">Скопировать с разбором</button></div></div></section>
 
-<section class="band alt" id="numbers"><div class="in"><h2>Счёт</h2><div class="two"><div>
-<div class="g"><label class="l">Число<input id="n" type="number" min="0" max="999999" inputmode="numeric"></label><label class="l">Система<select id="nmode"><option value="10">Десятками</option><option value="mix">Двадцатками и десятками</option><option value="20">Двадцатками</option><option value="b">Другая основа</option><option value="body">По частям тела</option><option value="few">Ограниченный</option></select></label><label class="l" id="nbl">Основа<input id="nb" type="number" min="2" max="36" inputmode="numeric"></label></div>
-<div id="num" aria-live="polite"></div></div>
-<div><div id="body"></div><div id="nset"><label class="l">Цифры от 1, через пробел<textarea id="digits" class="f" rows="3" spellcheck="false" autocapitalize="off"></textarea></label>
-<div class="g"><label class="l">Разряды: 1-й, 2-й…<input id="powers" class="f" spellcheck="false" autocapitalize="off"></label><label class="l">Ноль<input id="zero" class="f" autocapitalize="off"></label><label class="l">Связка «и»<input id="and" class="f" placeholder="нет" autocapitalize="off"></label></div>
-<label class="c" style="margin-top:8px"><input type="checkbox" id="low">Сначала единицы, потом старшие разряды</label></div></div></div></div></section>
+<section class="band" id="numbers"><div class="in"><h2>Счёт по телу</h2><div class="two"><div>
+<div class="g"><label class="l">Число<input id="n" type="number" min="1" max="461" inputmode="numeric"></label><label class="l">Или словами<input id="nw" class="f" placeholder="wira dama" autocapitalize="off" spellcheck="false"></label></div><div id="num" aria-live="polite"></div><p class="note">После wira «человек» прибавляем, перед wira умножаем. Правил для чисел больше 461 в грамматике нет.</p></div><div id="body"></div></div></div></section>
 
-<section class="band" id="synth"><div class="in"><h2>Насколько язык синтетический</h2><p class="note">Индекс Гринберга: число морфем, делённое на число слов. Вставьте текст, где морфемы разделены дефисами, а слова пробелами.</p>
-<label class="l" style="margin-top:14px">Текст с разбором<textarea id="stx" class="f" rows="3" spellcheck="false" autocapitalize="off"></textarea></label><div class="row"><button id="takeph">Взять фразу сверху</button></div>
-<div class="bars" id="sbar"></div><p id="stt"></p><p class="note">До 2 язык считают аналитическим, от 2 до 3 синтетическим, от 3 полисинтетическим. Для сравнения взяты числа из статьи Дж. Гринберга «Квантитативный подход к морфологической типологии» (1960), он считал их по коротким отрывкам в 100 слов.</p></div></section>
+<section class="band" id="sounds" style="padding-top:0"><div class="in"><h2>Слоги и корни</h2><p id="gridt"></p><div id="grid"></div>
+<h3>Придумать корни</h3><p id="budt"></p><div class="row"><label class="l">Слогов в корне<select id="rsyl"><option>2</option><option>3</option></select></label><button class="main" id="gen">Придумать</button></div><div id="roots" aria-live="polite"></div><p class="note">Нажмите на корень, и он добавится в словарь. Занятые корни не предлагаются.</p></div></section>
 
-<section class="band alt" id="setup"><div class="in"><h2>Правила языка</h2><p>Формы аффиксов и слова здесь придуманы для примера. Замените их своими, и весь калькулятор пересчитается.</p>
+<section class="band alt" id="history"><div class="in"><h2>Историческая грамматика</h2><p>Впишите древнюю форму, и к ней по очереди применятся звуковые законы. Придыхание можно писать буквой h: th, dh, ph, kh.</p>
+<div class="g"><label class="l">Древняя форма<input id="old" class="f" autocapitalize="off" spellcheck="false"></label></div><div class="ch" id="oldex" style="margin-top:12px"></div><div class="steps" id="evo" aria-live="polite"></div><p id="evot"></p></div></section>
+
+<section class="band" id="setup"><div class="in"><h2>Словарь и правила</h2><p>Формы взяты из «Грамматики телесного языка». Если вы измените документ, поправьте их здесь: сам калькулятор его не перечитывает.</p>
 <p id="sync" class="note" role="status"></p><p class="warn" id="clash" hidden></p>
-<details open><summary>Паспорт языка</summary><p>Скопируйте паспорт в «Конструкторе конланга» и вставьте сюда или выберите признаки вручную.</p>
-<label class="l" style="margin-top:12px">Текст паспорта<textarea id="ptext" rows="2" placeholder="Паспорт языка&#10;Сколько согласных: Средне, 19–25"></textarea></label><div class="row"><button class="main" id="pgo">Применить паспорт</button></div><p id="pmsg" role="status"></p>
-<div class="g" id="pass"></div><p id="pnote"></p></details>
-<details><summary>Стыки морфем</summary><div class="g"><label class="l">Гласный для вставки<input id="ep" class="f" autocapitalize="off"></label><label class="l">Два гласных подряд<select id="hiatus"><option value="keep">Оставить оба</option><option value="glide">Вставить согласный</option><option value="drop">Убрать первый</option></select></label><label class="l">Согласный для вставки<input id="glide" class="f" autocapitalize="off"></label></div></details>
-<details><summary>Аффиксы имени</summary><div id="aff-n"></div></details>
-<details><summary>Аффиксы глагола</summary><div id="aff-v"></div></details>
-<details><summary>Свой показатель</summary><div class="g"><label class="l">Что значит<input id="c-name" placeholder="уменьшительное"></label><label class="l">Глосса<input id="c-g" placeholder="DIM"></label><label class="l">Форма<input id="c-f" class="f" autocapitalize="off"></label><label class="l">Для чего<select id="c-kind"><option value="n">Имя</option><option value="v">Глагол</option></select></label></div><div class="row"><button class="main" id="c-add">Добавить</button></div></details>
-<details><summary>Местоимения и служебные слова</summary><div class="g" id="free"></div></details>
-<details><summary>Словарь корней</summary><div id="lex"></div><div class="row"><button class="main" id="l-add">Добавить корень</button></div></details>
-<details><summary>Перенос и сброс</summary><p>Здесь весь язык одной строкой: скопируйте её как запасную копию или вставьте сохранённую.</p><label class="l" style="margin-top:12px">Копия языка<textarea id="dump" rows="3" spellcheck="false"></textarea></label><div class="row"><button class="main" id="d-copy">Скопировать язык</button><button id="d-load">Загрузить из поля</button><button id="d-reset">Вернуть пример</button><button id="undo" hidden>Отменить</button></div><p id="dmsg" role="status"></p></details>
+<details open><summary>Словарь корней</summary><label class="l" style="margin-top:8px;max-width:340px">Найти<input id="find" autocomplete="off"></label><div class="row"><button class="main" id="l-add">Добавить корень</button></div><div id="lex"></div></details>
+<details><summary>Суффиксы</summary><div id="affs"></div></details>
+<details><summary>Точки счёта</summary><div class="g" id="digits"></div></details>
+<details><summary>Перенос и сброс</summary><p>Весь язык одной строкой: скопируйте её как запасную копию или вставьте сохранённую.</p><label class="l" style="margin-top:12px">Копия языка<textarea id="dump" rows="3" spellcheck="false"></textarea></label><div class="row"><button class="main" id="d-copy">Скопировать язык</button><button id="d-load">Загрузить из поля</button><button id="d-reset">Вернуть формы из грамматики</button><button id="undo" hidden>Отменить</button></div><p id="dmsg" role="status"></p></details>
 </div></section></main>
 <script src="engine.js"></script><script src="app.js"></script></body></html>

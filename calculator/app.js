@@ -1,39 +1,33 @@
 {
-const E = Engine, $ = i => document.getElementById(i), KEY = 'conlang-calculator';
+const E = Engine, A = E.AFF, $ = i => document.getElementById(i), KEY = 'body-language-calculator';
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt() + ';');
 const plural = (n, a, b, c) => { const d = n % 10, h = n % 100; return h > 10 && h < 20 ? c : d === 1 ? a : d > 1 && d < 5 ? b : c; };
-const dec = (x, k = 2) => x.toFixed(k).replace('.', ',');
-const big = x => { if (x < 1e6) return Math.round(x).toLocaleString('ru-RU'); for (const [v, w] of [[1e12, 'трлн'], [1e9, 'млрд'], [1e6, 'млн']]) if (x >= v) return x >= v * 1e4 ? 'больше ' + (v === 1e12 ? '10 000 трлн' : '') : dec(x / v, 1) + ' ' + w; };
-const fresh = () => {
-  const P = E.defaultPassport(), i = E.inventory(P);
-  return { P, cons: i.cons.join(' '), vows: i.vows.join(' '), ep: 'i', hiatus: 'keep', glide: 'j', forms: {}, off: {}, place: {}, custom: [],
-    lex: [['niru', 'кошка', 'n'], ['sapi', 'рыба', 'n'], ['talu', 'человек', 'n'], ['kumi', 'дом', 'n'], ['mak', 'есть', 'vt'], ['lani', 'видеть', 'vt'], ['paku', 'бежать', 'va'], ['tir', 'спать', 'vp']],
-    kind: 'n', root: 'niru', rootg: 'кошка', picks: { n: { num: 'PL', poss: 'P1', case: 'ACC' }, v: { asp: 'PFV', tense: 'PST', pers: '1SG' } },
-    q: { s: 'n:0', v: 4, o: 'n:1', place: '', tense: 'PST', asp: 'IPFV', spl: false, opl: false, neg: false },
-    target: 2000, load: 10, rsyl: 2, n: 47, nmode: '10', nb: 6, digits: 'pa ti ku na si mo lu ke ra to pin tas kul nam sir mul lis kes rin', powers: 'mun kal ris pul tor', zero: 'su', and: '', low: false, stx: null, saved: [], ts: 0 };
-};
-// Чужая или старая копия: берём только поля нужного вида, остальное из примера.
-const clean = d => {
+const dec = x => x.toFixed(2).replace('.', ','), num = x => x.toLocaleString('ru-RU'), copyOf = x => JSON.parse(JSON.stringify(x));
+const LONG = { root: 'tiða', chain: ['big', 'make', 'again', 'for', 'want', 'neg'], tense: 'long', ev: 'say', obj: 'b1p', subj: 's3p', link: 'since' };
+const SAMPLE = 'Tiðasunaŋu wira. Naθimulakaŋubu miwu, kušuŋulu. – Θigaŋidiki? – ðamuŋu. – Θigaŋitafu lufaθakuduta. Lufaθakudaŋuluju sunajiŋura.';
+const EX = [['tiðagapagifadušaŋulapirafu', 'потому что, говорят, они давно не хотели снова строить нам большой дом'], ['θakudušata', 'я не хочу есть'], ['θakušaduta', 'я хочу не есть'], ['tiðapafaŋumi', 'он давно построил мне дом'], ['jaluxuzuŋula', 'говорят, он давно перестал пить воду'], ['simakušucita', 'я вижу твоё лицо'], ['naθimulaðata', 'я выхожу'], ['tiðapaniŋiduni', 'тот, кто хочет быть строителем домов'], ['miwuraθu', 'кошек'], ['xiŋagaguta', 'я злюсь']];
+const fresh = () => ({ aff: {}, lex: copyOf(E.LEX), digits: [...E.DIGITS], W: copyOf(LONG), text: SAMPLE, saved: [], n: 30, rsyl: 2, old: 'kʰeŋas',
+  q: { s: 'miwu', sn: '', v: 'θaku', piece: '', neg: false, tense: '', ev: '', o: 'lufa', on: '', how: 'lu', place: '', ground: '', dir: 'loc', link: '' }, ts: 0 });
+const cleanW = w => { const o = { root: String(w?.root || 'θaku'), chain: (Array.isArray(w?.chain) ? w.chain : []).filter(i => A[i]) }; for (const g of [...E.END_N, ...E.END_V]) if (A[w?.[g]]?.[3] === g) o[g] = w[g]; for (const k of ['inc', 'place']) if (w?.[k]) o[k] = String(w[k]); o.dir = E.DIR.includes(w?.dir) ? w.dir : 'loc'; return o; };
+const clean = d => { // копия из хранилища или поля: берём только данные нужного вида
   const f = fresh(); if (!d || typeof d !== 'object') return f;
-  for (const k in f) if (d[k] != null && typeof d[k] === typeof (f[k] ?? '') && Array.isArray(d[k]) === Array.isArray(f[k])) f[k] = d[k];
-  for (const x of E.FEATURES) if (!x.opts[f.P[x.id]]) f.P[x.id] = x.def;
-  f.lex = f.lex.filter(Array.isArray).map(r => [String(r[0] ?? ''), String(r[1] ?? ''), ['n', 'vt', 'va', 'vp'].includes(r[2]) ? r[2] : 'n']);
-  f.custom = f.custom.filter(c => c && /^c\w+$/.test(c.id)).map(c => ({ id: c.id, kind: c.kind === 'v' ? 'v' : 'n', name: String(c.name), g: String(c.g), f: String(c.f) }));
-  f.saved = f.saved.filter(Array.isArray).map(r => r.map(String)); f.picks = { n: f.picks.n || {}, v: f.picks.v || {} }; f.q = { ...fresh().q, ...f.q };
-  for (const k in f.forms) f.forms[k] = String(f.forms[k]);
-  if (f.kind !== 'v') f.kind = 'n';
+  for (const k in A) if (typeof d.aff?.[k] === 'string') f.aff[k] = d.aff[k];
+  if (Array.isArray(d.lex)) f.lex = d.lex.filter(Array.isArray).map(r => { const o = [String(r[0] ?? ''), String(r[1] ?? ''), ['n', 't', 'v', 's'].includes(r[2]) ? r[2] : 'n']; if (r[3]) o.push(String(r[3])); return o; });
+  if (Array.isArray(d.digits)) f.digits = f.digits.map((x, i) => String(d.digits[i] ?? x));
+  if (Array.isArray(d.saved)) f.saved = d.saved.filter(Array.isArray).map(r => [String(r[0]), String(r[1])]);
+  for (const k of ['text', 'old']) if (typeof d[k] === 'string') f[k] = d[k];
+  f.n = Math.max(1, Math.min(E.MAXN, +d.n || 30)); f.rsyl = +d.rsyl === 3 ? 3 : 2; f.ts = +d.ts || 0; f.W = cleanW(d.W);
+  for (const k in f.q) if (typeof d.q?.[k] === typeof f.q[k]) f.q[k] = d.q[k];
   return f;
 };
-let S = fresh(), prev = null, last = null, lastW = null;
-const lang = () => E.lang(S);
+let S = fresh(), hist = [], prev = null, last = null, an = null;
 
 // ---------- хранение: база страницы, иначе этот браузер ----------
 let ref = null, ready = false, busy = false, wait = 0;
 const status = t => $('sync').textContent = t;
 const local = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
 const push = async () => {
-  if (!ref || !ready || busy) return; busy = true;
-  const ts = S.ts;
+  if (!ref || !ready || busy) return; busy = true; const ts = S.ts;
   try { await ref.set({ json: JSON.stringify(S), ts }); status('Сохранено, видно на всех ваших устройствах.'); }
   catch (e) { status('Сохранено только в этом браузере: база не приняла запись.'); busy = false; return; }
   busy = false; if (S.ts !== ts) push();
@@ -41,179 +35,177 @@ const push = async () => {
 const touch = () => { S.ts = Date.now(); local(); clearTimeout(wait); wait = setTimeout(push, 900); };
 const connect = async () => {
   status('Сохраняется в этом браузере. Подключаю общее хранилище…');
-  const slow = setTimeout(() => status('Сохраняется только в этом браузере.'), 10000);
+  const off = () => { clearTimeout(slow); status('Сохраняется только в этом браузере.'); }, slow = setTimeout(() => off(), 10000);
   try {
-    const db = window.claude?.use ? await window.claude.use('db') : null;
-    if (!db) { clearTimeout(slow); return status('Сохраняется только в этом браузере.'); }
-    ref = db.doc('calc/main');
+    const db = window.claude?.use ? await window.claude.use('db') : null; if (!db) return off();
+    ref = db.doc('calc/body');
     ref.onSnapshot(snap => {
       const d = snap.exists ? snap.data() : null;
       if (d && d.ts > S.ts) { try { S = clean(JSON.parse(d.json)); local(); all(); } catch (e) {} }
       if (snap.metadata?.fromCache) return;
       clearTimeout(slow); const first = !ready; ready = true;
       if (first) { status('Сохраняется на всех ваших устройствах.'); if (S.ts && (!d || S.ts > d.ts)) push(); }
-    }, () => { clearTimeout(slow); status('Сохраняется только в этом браузере.'); });
-  } catch (e) { clearTimeout(slow); status('Сохраняется только в этом браузере.'); }
+    }, off);
+  } catch (e) { off(); }
 };
 
-// ---------- вывод ----------
+// ---------- слово ----------
 const copy = async (btn, text) => { const t = btn.textContent; try { await navigator.clipboard.writeText(text); btn.textContent = 'Скопировано'; } catch (e) { btn.textContent = 'Не удалось скопировать'; } setTimeout(() => btn.textContent = t, 1800); };
-const segHtml = (w, i) => w.segs.filter(s => s.m === i).map(s => s.ins ? `<u>${esc(s.s)}</u>` : esc(s.s)).join('');
-const blocks = ws => ws.map(w => w.morphs.map((m, i) => `<div class="m${m.root ? ' r' : ''}"><b>${segHtml(w, i) || '–'}</b><span>${esc(m.label || m.g)}</span></div>`).join('')).join('<div class="gap"></div>');
-const picks = () => S.picks[S.kind];
-
+const opt = (v, t, cur) => `<option value="${esc(v)}"${String(v) === String(cur ?? '') ? ' selected' : ''}>${esc(t)}</option>`;
+const lexOpts = (f, cur) => S.lex.filter(f).filter(r => r[0]).map(r => opt(r[0], `${r[0]} – ${r[1]}`, cur)).join('');
+const placeOpts = cur => opt('', 'нет', cur) + S.lex.filter(r => r[3]).map(r => opt(r[0], `${r[3]} (${r[0]} ${r[1]})`, cur)).join('');
+const NAMES = { loc: 'где', all: 'куда', abl: 'откуда', per: 'через' };
+const dirOpts = cur => E.DIR.map(d => opt(d, NAMES[d], cur)).join('');
+const change = f => { hist.push(copyOf(S.W)); if (hist.length > 60) hist.shift(); f(S.W); drawWord(); touch(); };
+const okChain = c => E.category(c, E.isN(S, S.W.root));
 const drawWord = () => {
-  const ws = E.build(S, S.kind, S.root, S.rootg || 'корень', picks()).map(m => E.word(m, lang())).filter(w => w.text);
-  lastW = ws;
-  $('blocks').innerHTML = blocks(ws); $('big').textContent = ws.map(w => w.text).join(' ') || 'Впишите корень';
-  $('line').textContent = ws.length ? `[${ws.map(w => w.ipa).join(' ')}]  ${ws.map(w => w.gloss).join(' ')}` : '';
-  const sum = f => ws.reduce((a, w) => a + f(w), 0), mo = sum(w => w.morphs.length), sy = sum(w => w.syl.length), so = sum(w => w.segs.length), ins = sum(w => w.segs.filter(s => s.ins).length);
-  const unk = [...new Set(ws.flatMap(w => w.segs.filter(s => !s.known).map(s => s.s)))];
-  $('wst').innerHTML = [[mo, plural(mo, 'морфема', 'морфемы', 'морфем')], [sy, plural(sy, 'слог', 'слога', 'слогов')], [so, plural(so, 'звук', 'звука', 'звуков')]].concat(ins ? [[ins, plural(ins, 'вставка', 'вставки', 'вставок') + ' на стыке']] : []).map(([a, b]) => `<div><b>${a}</b>${b}</div>`).join('') + (unk.length ? `<p class="warn" style="flex-basis:100%;margin:0">Этих звуков нет в наборе языка: ${esc(unk.join(', '))}</p>` : '');
+  const W = S.W, startN = E.isN(S, W.root), b = E.build(S, W), chain = W.chain;
+  if (!E.entry(S, W.root)) S.lex.unshift([W.root, '', 'n']);
+  $('W-root').innerHTML = `<optgroup label="Глаголы">${lexOpts(r => r[2] !== 'n', W.root)}</optgroup><optgroup label="Имена">${lexOpts(r => r[2] === 'n', W.root)}</optgroup><optgroup label="Точки счёта">${S.digits.map((d, i) => opt(d, `${d} – ${i + 1}, ${E.POINTS[i]}`, W.root)).join('')}</optgroup>`;
+  $('W-inc').innerHTML = opt('', 'нет', W.inc) + lexOpts(r => r[2] === 'n', W.inc); $('W-place').innerHTML = placeOpts(W.place); $('W-dir').innerHTML = dirOpts(W.dir);
+  $('incl').hidden = $('plal').hidden = startN; $('dirl').hidden = startN || !W.place;
+  $('blocks').innerHTML = b.morphs.map(m => { const i = m.chain, sw = d => { const c = [...chain]; if (!(i + d in c)) return false; [c[i], c[i + d]] = [c[i + d], c[i]]; return okChain(c); };
+    return `<div class="m${m.root ? ' r' : ''}"><b>${esc(m.f)}</b><span>${esc(m.label)}</span>${i != null ? `<div class="mv">${sw(-1) ? `<button data-mv="${i},-1" aria-label="${esc(m.f)} левее">←</button>` : ''}${okChain(chain.filter((_, k) => k !== i)) ? `<button data-rm="${i}" aria-label="Убрать ${esc(m.f)}">×</button>` : ''}${sw(1) ? `<button data-mv="${i},1" aria-label="${esc(m.f)} правее">→</button>` : ''}</div>` : ''}</div>`; }).join('');
+  $('big').textContent = b.accent; $('line').textContent = b.gloss;
+  $('wst').innerHTML = [[b.morphs.length, plural(b.morphs.length, 'морфема', 'морфемы', 'морфем')], [b.syl, plural(b.syl, 'слог', 'слога', 'слогов')]].map(([a, t]) => `<div><b>${a}</b>${t}</div>`).join('') + `<div>сейчас это ${b.cat === 'N' ? 'имя' : 'глагол'}</div>`;
+  $('back').disabled = !hist.length;
+  $('bn').textContent = (b.cat === 'N' ? 'Слово сейчас имя. Сделайте из него глагол или поставьте владельца, число и падеж.' : 'Кусочек встаёт справа и действует на всё, что стоит слева. Порядок меняется стрелками под блоками.');
+  const can = g => E.ids(g).filter(i => okChain([...chain, i])), groups = (b.cat === 'N' ? ['size', 'n2v'] : [...E.PIECES, 'v2n']).map(g => [g, can(g)]).filter(x => x[1].length);
+  const btn = i => `<button data-add="${i}">${esc(A[i][2])} <i>-${esc(E.form(S, i))}</i></button>`;
+  $('picks').innerHTML = groups.map(([g, l]) => `<fieldset><legend>${E.GROUPS[g]}</legend><div class="ch">${l.map(btn).join('')}</div></fieldset>`).join('')
+    + (b.cat === 'N' ? E.END_N : E.END_V).map(g => `<fieldset><legend>${E.GROUPS[g]}</legend><div class="ch">${['', ...E.ids(g)].map(i => `<label><input type="radio" name="e-${g}" id="e-${g}-${i || '0'}" data-end="${g}" value="${i}"${(W[g] || '') === i ? ' checked' : ''}><span>${i ? `${esc(A[i][2])} <i>-${esc(E.form(S, i))}</i>` : E.NONE[g]}</span></label>`).join('')}</div></fieldset>`).join('');
 };
-const drawPicks = () => {
-  const sl = E.slots(S, S.kind).filter(s => s.on), n = E.formCount(S, S.kind);
-  $('forms').textContent = `У каждого ${S.kind === 'n' ? 'имени' : 'глагола'} ${n.toLocaleString('ru-RU')} ${plural(n, 'форма', 'формы', 'форм')}: ${sl.map(s => s.opts.length).join(' × ')}.`;
-  $('picks').innerHTML = sl.map(s => { const cur = s.opts.some(o => o.id === picks()[s.id]) ? picks()[s.id] : s.opts[0].id;
-    return `<fieldset><legend>${esc(s.name)}</legend><div class="ch">${s.opts.map(o => `<label><input type="radio" name="p-${s.id}" id="p-${s.id}-${o.id}" data-slot="${s.id}" value="${o.id}"${o.id === cur ? ' checked' : ''}><span>${esc(o.label)}${o.f ? ` <i>${s.place === 'suf' ? '-' : ''}${esc(o.f)}${s.place === 'pre' ? '-' : ''}</i>` : ''}</span></label>`).join('')}</div></fieldset>`; }).join('');
+const loadWord = W => { hist.push(copyOf(S.W)); S.W = cleanW(W); drawWord(); touch(); $('word').scrollIntoView(); };
+const drawSaved = () => { $('savedbox').hidden = !S.saved.length; $('saved').innerHTML = S.saved.map((r, i) => `<li><div><b>${esc(r[0])}</b><small>${esc(r[1])}</small></div><button class="x" data-del="${i}" aria-label="Удалить ${esc(r[0])}">×</button></li>`).join(''); };
+
+// ---------- разбор ----------
+const card = (b, extra = '') => `<div><div class="w">${esc(b.accent || b.text)}</div><div class="s">${esc(b.split)}</div><div class="gl">${esc(b.gloss)}</div>${extra}</div>`;
+const REFS = [['вьетнамский', 1.06], ['английский', 1.68], ['якутский', 2.17], ['суахили', 2.55], ['санскрит', 2.59], ['эскимосский', 3.72]];
+const drawText = () => {
+  an = E.analyse(S, S.text);
+  $('an').innerHTML = an.words.map((x, i) => x.best ? card({ ...x.best, accent: E.accent(x.w) }, x.parses.slice(1, 3).map(W => `<small>или ${esc(E.show(S, W).split)}: ${esc(E.show(S, W).gloss)}</small>`).join('') + (x.parses[0].far ? '' : `<button data-open="${i}">Открыть в сборке</button>`))
+    : `<div class="no"><div class="w">${esc(x.w)}</div>${esc(E.badForm(x.w, true) || 'не нашлось корня или нарушен порядок суффиксов')}</div>`).join('');
+  const r = an, un = r.words.length - r.known, max = Math.max(4, r.index), rows = [...REFS, ...(r.known ? [['ваш текст', r.index, 1]] : [])].sort((a, b) => a[1] - b[1]);
+  $('stt').textContent = r.known ? `${r.morphs} ${plural(r.morphs, 'морфема', 'морфемы', 'морфем')} на ${r.known} ${plural(r.known, 'слово', 'слова', 'слов')}: ${E.synthType(r.index)} тип.` + (un ? ` Не разобрано слов: ${un}, в индекс они не вошли.` : '') + (r.known < 30 ? ' Для надёжной оценки возьмите хотя бы 100 слов.' : '') : 'Пока нечего считать.';
+  $('sbar').innerHTML = rows.map(([a, v, me]) => `<div class="${me ? 'me' : ''}"><span>${a}</span><span class="sx"><s style="width:${v / max * 100}%"></s></span><span>${dec(v)}</span></div>`).join('');
 };
-const drawSaved = () => {
-  $('savedbox').hidden = !S.saved.length;
-  $('saved').innerHTML = S.saved.map((r, i) => `<li><div><b>${esc(r[0])}</b><small>${esc(r[1])}</small></div><button class="x" data-del="${i}" aria-label="Удалить ${esc(r[0])}">×</button></li>`).join('');
-};
-const opt = (v, t, cur) => `<option value="${esc(v)}"${String(v) === String(cur) ? ' selected' : ''}>${esc(t)}</option>`;
+const addText = t => { S.text = (S.text.trim() + ' ' + t).trim(); $('text').value = S.text; drawText(); touch(); };
+
+// ---------- фраза ----------
+const P3 = { p1: 'я', p2: 'ты', p3: 'он, она', p1p: 'мы', p2p: 'вы', p3p: 'они' };
 const drawLists = () => {
-  const nouns = S.lex.map((r, i) => [r, i]).filter(([r]) => r[2] === 'n'), verbs = S.lex.map((r, i) => [r, i]).filter(([r]) => r[2] !== 'n');
-  const who = [...nouns.map(([r, i]) => ['n:' + i, r[1] || r[0]]), ...Object.keys(E.FREE).slice(0, 6).map(k => [k.slice(1), E.FREE[k][1]])];
-  if (!who.some(w => w[0] === S.q.s)) S.q.s = who[0][0]; if (!who.some(w => w[0] === S.q.o)) S.q.o = who[0][0];
-  if (!verbs.some(([, i]) => i === +S.q.v)) S.q.v = verbs[0]?.[1] ?? -1;
-  if (S.q.place !== '' && !nouns.some(([, i]) => i === +S.q.place)) S.q.place = '';
-  $('q-s').innerHTML = who.map(w => opt(...w, S.q.s)).join(''); $('q-o').innerHTML = who.map(w => opt(...w, S.q.o)).join('');
-  $('q-v').innerHTML = verbs.map(([r, i]) => opt(i, r[1] || r[0], S.q.v)).join('');
-  $('q-place').innerHTML = opt('', 'не указано', S.q.place) + nouns.map(([r, i]) => opt(i, r[1] || r[0], S.q.place)).join('');
-  for (const [id, sl] of [['tense', 'tense'], ['asp', 'asp']]) { const o = E.slots(S, 'v').find(s => s.id === sl).opts; if (!o.some(x => x.id === S.q[id])) S.q[id] = o[0].id; $('q-' + id).innerHTML = o.map(x => opt(x.id, x.label, S.q[id])).join(''); }
-  $('fromlex').innerHTML = opt('', 'выбрать корень', '') + S.lex.map((r, i) => opt(i, `${r[0]} – ${r[1]}`, null)).join('');
+  const q = S.q, has = f => S.lex.some(r => r[0] === f), nouns = S.lex.filter(r => r[2] === 'n' && r[0]), verbs = S.lex.filter(r => r[2] !== 'n' && r[0]);
+  if (!(q.s in P3) && !has(q.s)) q.s = 'p1'; if (q.o && !(q.o in P3) && !has(q.o)) q.o = ''; if (!verbs.some(r => r[0] === q.v)) q.v = verbs[0]?.[0] || ''; for (const k of ['place', 'ground']) if (!has(q[k])) q[k] = '';
+  const who = c => Object.entries(P3).map(([k, t]) => opt(k, t, c)).join('') + nouns.map(r => opt(r[0], r[1] || r[0], c)).join(''), cnt = c => opt('', 'один', c) + opt('du', 'два', c) + opt('pl', 'много', c), end = (g, c) => opt('', E.NONE[g], c) + E.ids(g).map(i => opt(i, A[i][2], c)).join('');
+  $('q-s').innerHTML = who(q.s); $('q-o').innerHTML = opt('', 'никого, ничего', q.o) + who(q.o); $('q-v').innerHTML = verbs.map(r => opt(r[0], r[1] || r[0], q.v)).join('');
+  $('q-sn').innerHTML = cnt(q.sn); $('q-on').innerHTML = cnt(q.on); $('q-piece').innerHTML = opt('', 'нет', q.piece) + E.PIECES.filter(g => g !== 'neg').map(g => `<optgroup label="${E.GROUPS[g]}">${E.ids(g).map(i => opt(i, A[i][2], q.piece)).join('')}</optgroup>`).join('');
+  for (const g of ['tense', 'ev', 'link']) $('q-' + g).innerHTML = end(g, q[g]);
+  $('q-place').innerHTML = placeOpts(q.place); $('q-ground').innerHTML = opt('', 'не указан', q.ground) + nouns.map(r => opt(r[0], r[1] || r[0], q.ground)).join(''); $('q-dir').innerHTML = dirOpts(q.dir); $('q-how').value = q.how; $('q-neg').checked = q.neg;
 };
 const drawPhrase = () => {
-  const r = last = E.phrase(S, S.q);
-  $('ph').innerHTML = r.words.map(w => `<div><div class="w">${esc(w.text)}</div><div class="s">${esc(w.split)}</div><div class="gl">${esc(w.gloss)}</div></div>`).join('');
-  $('phn').textContent = (r.order ? `Порядок ${r.order}. ` : '') + r.notes.join(' ');
-  if (S.stx == null) drawSynth();
+  const q = S.q; last = E.sentence(S, q); $('ph').innerHTML = last.words.map(w => card(w)).join(''); $('phn').textContent = last.notes.join(' ');
+  $('q-sn').disabled = q.s in P3; $('q-on').disabled = !q.o || q.o in P3; $('q-how').disabled = !q.o || q.o in P3; $('q-dir').disabled = !q.place && !q.ground;
 };
-const phraseText = () => last ? last.words.map(w => w.split).join(' ') : '';
-const drawSounds = () => {
-  const L = lang(), nC = L.cons.length, nV = L.vows.length, b = E.budget(nC, nV, E.countLiquids(L.cons), L.syl), load = Math.min(100, Math.max(1, +S.load || 10)) / 100, need = Math.max(1, +S.target || 1);
-  const off = (k, n) => { const [a, z] = E.RANGE[k][S.P[k]]; return n < a || n > z; };
-  const w = [off('cons', nC) && `согласных ${nC}`, off('vow', nV) && `гласных ${nV}`].filter(Boolean);
-  $('invw').hidden = $('invfix').hidden = !w.length; $('invw').textContent = `Набор расходится с паспортом: ${w.join(', ')}.`;
-  const rows = [1, 2, 3, 4].map(n => [n, Math.pow(b, n)]), min = E.minSyllables(b, need, load), top = Math.log10(rows[3][1] + 1) || 1;
-  $('bud').innerHTML = rows.map(([n, v]) => `<div class="${n === min ? 'me' : ''}"><span>${n} ${plural(n, 'слог', 'слога', 'слогов')}</span><span class="sx"><s style="width:${Math.max(1, Math.log10(v + 1) / top * 100)}%"></s></span><span>${big(v)}</span></div>`).join('');
-  $('budt').textContent = `${nC} ${plural(nC, 'согласный', 'согласных', 'согласных')} и ${nV} ${plural(nV, 'гласный', 'гласных', 'гласных')} дают до ${big(b)} разных слогов. ` + (min === Infinity ? 'Этого мало для словаря.' : `Чтобы ${need.toLocaleString('ru-RU')} ${plural(need, 'корень занял', 'корня заняли', 'корней заняли')} не больше ${Math.round(load * 100)}% сочетаний, хватит корней длиной до ${min} ${min === 1 ? 'слога' : 'слогов'}.`) + ' Полосы в логарифмическом масштабе; это верхняя граница, без ваших личных запретов на сочетания.';
-};
-const drawRoots = () => {
-  const L = lang(), used = new Set(S.lex.map(r => r[0])), out = new Set();
-  if (!L.vows.length) return $('roots').textContent = 'Сначала добавьте хотя бы один гласный.';
-  for (let i = 0; i < 400 && out.size < 14; i++) { const r = E.word([{ f: E.randomRoot(+S.rsyl, L, L.syl), g: '' }], L).text; if (r && !used.has(r)) out.add(r); }
-  $('roots').innerHTML = [...out].map(r => `<button data-root="${esc(r)}">${esc(r)}</button>`).join('');
-};
+
 // ---------- счёт ----------
-const PTS = [[34, 214], [42, 206], [52, 201], [62, 202], [72, 208], [66, 184], [86, 164], [108, 142], [126, 112], [146, 84], [174, 76], [200, 98]];
-const pos = k => k <= 12 ? PTS[k - 1] : [400 - PTS[23 - k][0], PTS[23 - k][1]];
-const drawBody = n => {
-  const b = n > 0 ? E.bodyNumber(n) : null;
-  return `<svg viewBox="0 0 400 270" role="group" aria-label="Человек с отмеченными точками счёта"><g fill="none" stroke="var(--root)" stroke-linecap="round" stroke-linejoin="round"><path d="M66 184L108 142L146 84M334 184L292 142L254 84" stroke-width="26"/><path d="M34 214L62 188M42 206L64 186M52 201L66 186M62 202L68 186M72 208L68 188M366 214L338 188M358 206L336 186M348 201L334 186M338 202L332 186M328 208L332 188" stroke-width="7"/></g><path d="M146 71C170 66 184 64 186 52H214C216 64 230 66 254 71C262 110 246 170 250 270H150C154 170 138 110 146 71Z" fill="var(--root)"/><ellipse cx="200" cy="30" rx="24" ry="29" fill="var(--root)"/><path d="M191 41Q200 48 209 41" fill="none" stroke="var(--rt)" stroke-width="2.5" stroke-linecap="round"/><circle cx="192" cy="27" r="2.6" fill="var(--rt)"/><circle cx="208" cy="27" r="2.6" fill="var(--rt)"/>`
-    + Array.from({ length: E.LAP }, (_, i) => { const k = i + 1, [x, y] = pos(k), hand = Math.min(k, 24 - k) <= 5, on = b && k === b.point; return `<g data-p="${k}"><title>${k}: ${E.BODY[k <= 12 ? k - 1 : 23 - k]}</title><circle cx="${x}" cy="${y}" r="14" fill="transparent"/><circle cx="${x}" cy="${y}" r="${on ? 11 : hand ? 4.5 : 8}" fill="${on ? 'var(--sun)' : b && k < b.point ? 'var(--aff)' : 'var(--field)'}" stroke="#26143f" stroke-width="1.2"/>${on || !hand ? `<text x="${x}" y="${y + 4}" text-anchor="middle" font-size="${on ? 12 : 9.5}" font-weight="700" font-family="Alegreya Sans,sans-serif" fill="${!on && !(b && k < b.point) ? 'var(--ink)' : '#26143f'}" pointer-events="none">${k}</text>` : ''}</g>`; }).join('') + '</svg><p class="note">Нажмите на точку, чтобы выбрать число. Схема на 23 точки: от мизинца одной руки через грудь к мизинцу другой.</p>';
-};
+const PTS = [[34, 214], [42, 206], [52, 201], [62, 202], [72, 208], [66, 184], [92, 158], [120, 122], [146, 84], [174, 76], [200, 98]];
+const pos = k => k <= 11 ? PTS[k - 1] : [400 - PTS[21 - k][0], PTS[21 - k][1]];
 const drawNum = () => {
-  const n = Math.max(0, Math.min(999999, Math.floor(+S.n || 0))), mode = S.nmode, isB = mode === 'body', few = mode === 'few';
-  $('nbl').hidden = mode !== 'b'; $('nset').hidden = isB || few; $('body').hidden = !isB;
-  if (isB) {
-    $('body').innerHTML = drawBody(n); const b = n ? E.bodyNumber(n) : null;
-    $('num').innerHTML = b ? `<div class="bl">${b.laps ? `<div class="m"><b>${b.laps}</b><span>${plural(b.laps, 'полный круг', 'полных круга', 'полных кругов')} по ${E.LAP}</span></div>` : ''}<div class="m r"><b>${E.BODY[b.idx]}</b><span>${b.idx === 11 ? 'середина' : b.far ? 'другая сторона' : 'первая сторона'}, точка ${b.point}</span></div></div>` : '<p>Счёт по телу начинается с единицы.</p>'; return;
-  }
-  if (few) { $('num').innerHTML = `<div class="bl"><div class="m r"><b>${['нисколько', 'один', 'два'][n] || (n < 6 ? 'несколько' : 'много')}</b><span>точных чисел дальше двух нет</span></div></div>`; return; }
-  const base = mode === 'mix' ? 20 : mode === 'b' ? Math.max(2, Math.min(36, Math.floor(+S.nb) || 6)) : +mode, kind = mode === 'mix' ? 'mix' : 'b';
-  const C = { digits: E.splitList2(S.digits), powers: E.splitList2(S.powers), zero: S.zero, and: S.and, low: S.low }, ws = E.numeral(n, kind, base, C, lang());
-  const parts = E.decompose(n, kind, base), sum = parts.map(x => x.p ? `${x.d} × ${x.v}` : x.d).join(' + ');
-  $('num').innerHTML = `<div class="bl">${blocks(ws)}</div>` + (kind === 'b' ? `<p>Запись с основой ${base}: <b>${E.toBase(n, base).join(base > 10 ? ' · ' : '')}</b></p>` : '') + (parts.length ? `<p>${n} = ${sum}</p>` : '') + (ws.some(w => w.miss) ? `<p class="warn">Не хватает слов: для этой системы нужны цифры от 1 до ${base - 1}, а для этого числа ещё и ${Math.max(0, ...parts.map(x => x.p))} ${plural(Math.max(0, ...parts.map(x => x.p)), 'разряд', 'разряда', 'разрядов')}.</p>` : '');
+  const n = S.n, parts = E.numeral(S, n), on = n % E.LAP || E.LAP, p = E.point(on), laps = Math.floor(n / E.LAP);
+  $('num').innerHTML = `<div class="bl" style="margin-top:18px">${parts.map(x => `<div class="m${x.w === 'wira' ? ' r' : ''}"><b>${esc(x.w)}</b><span>${x.w === 'wira' && x.v === E.LAP ? '21, человек' : x.v}</span></div>`).join('')}</div><p>${n} = ${laps ? (laps > 1 ? laps + ' × 21' : '21') + (n % 21 ? ' + ' + n % 21 : '') : n}. Точка ${on}: ${E.POINTS[p.idx]}${p.far ? ', другая сторона' : ''}.</p>`;
+  $('body').innerHTML = `<svg viewBox="0 0 400 270" role="group" aria-label="Человек с точками счёта"><g fill="none" stroke="var(--root)" stroke-linecap="round" stroke-linejoin="round"><path d="M66 184L108 142L146 84M334 184L292 142L254 84" stroke-width="26"/><path d="M34 214L62 188M42 206L64 186M52 201L66 186M62 202L68 186M72 208L68 188M366 214L338 188M358 206L336 186M348 201L334 186M338 202L332 186M328 208L332 188" stroke-width="7"/></g><path d="M146 71C170 66 184 64 186 52H214C216 64 230 66 254 71C262 110 246 170 250 270H150C154 170 138 110 146 71Z" fill="var(--root)"/><ellipse cx="200" cy="30" rx="24" ry="29" fill="var(--root)"/><path d="M191 41Q200 48 209 41" fill="none" stroke="var(--rt)" stroke-width="2.5" stroke-linecap="round"/><circle cx="192" cy="27" r="2.6" fill="var(--rt)"/><circle cx="208" cy="27" r="2.6" fill="var(--rt)"/>`
+    + Array.from({ length: 21 }, (_, i) => { const k = i + 1, [x, y] = pos(k), hand = Math.min(k, 22 - k) <= 5, me = k === on, lit = me || k < on; return `<g data-p="${k}"><title>${k}: ${E.POINTS[E.point(k).idx]}</title><circle cx="${x}" cy="${y}" r="${hand ? 8 : 15}" fill="transparent"/><circle cx="${x}" cy="${y}" r="${me ? 11 : hand ? 4.5 : 8}" fill="${me ? 'var(--sun)' : lit ? 'var(--aff)' : 'var(--field)'}" stroke="#26143f" stroke-width="1.2"/>${me || !hand ? `<text x="${x}" y="${y + 4}" text-anchor="middle" font-size="${me ? 12 : 9.5}" font-weight="700" font-family="Alegreya Sans,sans-serif" fill="${lit ? '#26143f' : 'var(--ink)'}" pointer-events="none">${k}</text>` : ''}</g>`; }).join('') + '</svg><p class="note">Нажмите на точку, чтобы выбрать число от 1 до 21.</p>';
 };
-E.splitList2 = s => String(s).trim().split(/[\s,;]+/).filter(Boolean); // повторы важны: место в списке = число
-const REFS = [['вьетнамский', 1.06], ['английский', 1.68], ['якутский', 2.17], ['суахили', 2.55], ['санскрит', 2.59], ['эскимосский', 3.72]];
-const drawSynth = () => {
-  if (S.stx == null) $('stx').value = phraseText();
-  const r = E.synthesis($('stx').value), rows = [...REFS, ...(r.index ? [['ваш текст', r.index, 1]] : [])].sort((a, b) => a[1] - b[1]), max = Math.max(4, r.index);
-  $('sbar').innerHTML = rows.map(([a, v, me]) => `<div class="${me ? 'me' : ''}"><span>${a}</span><span class="sx"><s style="width:${v / max * 100}%"></s></span><span>${dec(v)}</span></div>`).join('');
-  $('stt').textContent = r.words ? `${r.morphs} ${plural(r.morphs, 'морфема', 'морфемы', 'морфем')} на ${r.words} ${plural(r.words, 'слово', 'слова', 'слов')}: ${E.synthType(r.index)} тип. В самом длинном слове ${r.longest} ${plural(r.longest, 'морфема', 'морфемы', 'морфем')}.${r.words < 30 ? ' Для надёжной оценки возьмите хотя бы 100 слов: одна фраза легко искажает индекс.' : ''}` : 'Текста пока нет.';
+
+// ---------- слоги, корни, история ----------
+const drawGrid = () => {
+  const g = E.grid(S), free = [];
+  $('grid').innerHTML = E.CONS.map(c => `<div>${E.VOW.map(v => { const s = c + v, l = g[s]; if (!l) free.push(s); return `<span class="${!l ? 'free' : l.length > 1 ? 'many' : ''}"><b>${s}</b>${l ? l.map(i => esc(A[i][2])).join(' / ') : 'свободен'}</span>`; }).join('')}</div>`).join('');
+  const many = Object.values(g).filter(l => l.length > 1).length;
+  $('gridt').textContent = (free.length ? `Свободные слоги: ${free.join(', ')}.` : 'Все 66 слогов вида CV заняты суффиксами, так что новый суффикс должен быть двусложным.') + ` Двойное значение у ${many} ${plural(many, 'слога', 'слогов', 'слогов')}: их различает место в слове.`;
+  // совпадения внутри одного места слова действительно неразличимы
+  const bad = [], sets = [['size', 'n2v', 'owner', 'num', 'case'], [...E.PIECES, 'v2n', 'tense', 'ev', 'obj', 'subj', 'link']];
+  for (const st of sets) { const seen = {}; for (const i of st.flatMap(E.ids)) { const f = E.form(S, i); if (seen[f]) bad.push(`-${f}: «${A[seen[f]][2]}» и «${A[i][2]}»`); else seen[f] = i; } }
+  $('clash').hidden = !bad.length; $('clash').textContent = 'Эти суффиксы легко спутать: ' + bad.join('; ') + '.';
+  const c = [2, 3].map(k => S.lex.filter(r => E.syl(r[0]).length === k).length);
+  $('budt').textContent = `Двусложных корней возможно ${num(E.rootCount(2))}, трёхсложных ${num(E.rootCount(3))}. В словаре их сейчас ${c[0]} и ${c[1]}.`;
 };
-// ---------- правила ----------
-const drawPass = () => {
-  $('pass').innerHTML = E.FEATURES.map(f => `<label class="l">${f.name}<select id="P-${f.id}">${f.opts.map((o, i) => opt(i, o, S.P[f.id])).join('')}</select></label>`).join('');
-  $('pnote').textContent = [2, 3, 4, 5].includes(S.P.fuse) ? 'Тон и чередование гласных внутри корня калькулятор пока не строит: он только присоединяет показатели или ставит их отдельно.' : '';
-};
+const drawRoots = () => { const used = new Set([...S.lex.map(r => r[0]), ...S.digits]), out = new Set(); while (out.size < 14) { const r = E.randomRoot(S.rsyl); if (!used.has(r)) out.add(r); } $('roots').innerHTML = [...out].map(r => `<button data-root="${r}">${r}</button>`).join(''); };
+const OLD = [['tʰigal', 'живот'], ['kʰeŋas', 'печень'], ['kekat', 'кость'], ['tjowan', 'глаз'], ['senim', 'нос'], ['sjakʰa', 'кожа'], ['tʰigalo', 'голод']];
+const drawOld = () => { const r = E.evolve(S.old), known = E.entry(S, r.w); $('evo').innerHTML = r.steps.filter(s => s.w).map((s, i) => `<div><b>${i ? '' : '*'}${esc(s.w)}</b>${s.law}</div>`).join(''); $('evot').textContent = !r.w ? 'Впишите древнюю форму.' : (r.bad ? `Получилось ${r.w}, но это не подходит языку: ${r.bad}. Законы из грамматики такой случай не описывают.` : `Современная форма: ${r.w}.`) + (known ? ` В словаре это «${known[1]}».` : ''); };
+
+// ---------- словарь и правила ----------
+const TYPES = [['n', 'имя'], ['t', 'глагол с объектом'], ['v', 'глагол без объекта'], ['s', 'состояние']];
+const drawLex = () => { const f = $('find').value.trim().toLowerCase(); $('lex').innerHTML = S.lex.map((r, i) => f && !(r[0] + ' ' + r[1]).toLowerCase().includes(f) ? '' : `<div class="lx"><input class="f${E.badForm(r[0]) ? ' bad' : ''}" title="${esc(E.badForm(r[0]))}" id="L-${i}-0" data-lex="${i},0" value="${esc(r[0])}" aria-label="Корень" placeholder="корень" autocapitalize="off" spellcheck="false"><input id="L-${i}-1" data-lex="${i},1" value="${esc(r[1])}" aria-label="Значение" placeholder="значение"><select id="L-${i}-2" data-lex="${i},2" aria-label="Тип">${TYPES.map(o => opt(...o, r[2])).join('')}</select><button class="x" data-ldel="${i}" aria-label="Удалить ${esc(r[0])}">×</button></div>`).join(''); };
 const drawAff = () => {
-  for (const k of ['n', 'v']) $('aff-' + k).innerHTML = E.slots(S, k).map(s => `<div class="slot${s.on ? '' : ' off'}"><div class="row"><h4>${esc(s.name)}</h4><label class="c"><input type="checkbox" id="on-${s.id}" data-on="${s.id}"${s.on ? ' checked' : ''}>Есть в языке</label><select id="pl-${s.id}" data-place="${s.id}" aria-label="Место: ${esc(s.name)}">${[['', 'По паспорту: ' + { pre: 'до корня', suf: 'после корня', sep: 'отдельно' }[s.auto]], ['pre', 'До корня'], ['suf', 'После корня'], ['sep', 'Отдельным словом']].map(o => opt(...o, S.place[s.id] || '')).join('')}</select>${s.custom ? `<button class="x" data-cdel="${s.id}" aria-label="Удалить ${esc(s.name)}">×</button>` : ''}</div><div class="g">${s.opts.filter(o => !(s.custom && o.label === 'нет')).map(o => `<label>${esc(o.label)}<input class="f" id="F-${o.id}" data-form="${o.id}" value="${esc(o.f)}" placeholder="без показателя" autocapitalize="off" spellcheck="false"></label>`).join('')}</div></div>`).join('');
-  $('free').innerHTML = Object.entries(E.FREE).map(([k, v]) => `<label class="l">${v[1]}<input class="f" id="F-${k}" data-form="${k}" value="${esc(S.forms[k] ?? v[2])}" autocapitalize="off" spellcheck="false"></label>`).join('');
+  $('affs').innerHTML = Object.keys(E.GROUPS).map(g => `<div class="slot"><h4>${E.GROUPS[g]}</h4><div class="g" style="margin-top:8px">${E.ids(g).map(i => `<label>${esc(A[i][2])}<input class="f" id="A-${i}" data-aff="${i}" value="${esc(E.form(S, i))}" autocapitalize="off" spellcheck="false"></label>`).join('')}</div></div>`).join('');
+  $('digits').innerHTML = S.digits.map((d, i) => `<label class="l">${i + 1}, ${E.POINTS[i]}<input class="f" id="D-${i}" data-dig="${i}" value="${esc(d)}" autocapitalize="off" spellcheck="false"></label>`).join('');
 };
-const drawLex = () => $('lex').innerHTML = S.lex.map((r, i) => `<div class="lx"><input class="f" id="L-${i}-0" data-lex="${i},0" value="${esc(r[0])}" aria-label="Корень" placeholder="корень" autocapitalize="off" spellcheck="false"><input id="L-${i}-1" data-lex="${i},1" value="${esc(r[1])}" aria-label="Значение" placeholder="значение"><select id="L-${i}-2" data-lex="${i},2" aria-label="Тип">${[['n', 'имя'], ['vt', 'глагол: есть кого, что'], ['va', 'глагол: сам делает'], ['vp', 'глагол: с ним происходит']].map(o => opt(...o, r[2])).join('')}</select><button class="x" data-ldel="${i}" aria-label="Удалить ${esc(r[1])}">×</button></div>`).join('');
-const drawClash = () => { const c = E.clashes(S); $('clash').hidden = !c.length; $('clash').textContent = c.join('. ') + '.'; };
-const FIELDS = ['root', 'rootg', 'cons', 'vows', 'target', 'load', 'rsyl', 'n', 'nmode', 'nb', 'digits', 'powers', 'zero', 'and', 'ep', 'hiatus', 'glide'];
-const calc = () => { drawWord(); drawPhrase(); drawSounds(); drawNum(); drawSynth(); drawClash(); };
-const all = () => {
-  FIELDS.forEach(k => { if ($(k).value !== String(S[k])) $(k).value = S[k]; }); $('low').checked = S.low; $('kind-' + S.kind).checked = true;
-  if (S.stx != null) $('stx').value = S.stx;
-  drawLists(); ['spl', 'opl', 'neg'].forEach(k => $('q-' + k).checked = S.q[k]);
-  drawPass(); drawAff(); drawLex(); drawPicks(); drawSaved(); calc(); drawRoots();
-};
+const calc = () => { drawWord(); drawLists(); drawPhrase(); drawText(); drawNum(); drawGrid(); drawOld(); };
+const all = () => { $('text').value = S.text; $('n').value = S.n; $('rsyl').value = S.rsyl; $('old').value = S.old; drawAff(); drawLex(); drawSaved(); calc(); drawRoots(); };
+
 // ---------- действия ----------
-const setPass = p => { const inv = ['cons', 'vow', 'rare'].some(k => p[k] != null && p[k] !== S.P[k]); Object.assign(S.P, p); if (inv) fixInv(); if (p.count != null) S.nmode = ['10', 'mix', '20', 'b', 'body', 'few'][p.count]; all(); touch(); };
-const fixInv = () => { const i = E.inventory(S.P); S.cons = i.cons.join(' '); S.vows = i.vows.join(' '); if (!i.vows.includes(S.ep)) S.ep = 'i'; };
-const keepUndo = () => { prev = JSON.stringify(S); $('undo').hidden = false; };
+let focus = $('text');
+document.addEventListener('focusin', e => { if (e.target.matches('.f')) focus = e.target; });
 document.addEventListener('input', e => {
   const t = e.target, d = t.dataset, v = t.value;
-  if (t.name === 'kind') { S.kind = v; drawPicks(); drawWord(); }
-  else if (d.slot) { picks()[d.slot] = v; drawWord(); }
-  else if (t.id.startsWith('q-')) { const k = t.id.slice(2); S.q[k] = t.type === 'checkbox' ? t.checked : k === 'v' ? +v : v; drawPhrase(); }
-  else if (t.id === 'fromlex') { const r = S.lex[v]; if (!r || v === '') return; S.root = r[0]; S.rootg = r[1]; S.kind = r[2] === 'n' ? 'n' : 'v'; $('root').value = r[0]; $('rootg').value = r[1]; $('kind-' + S.kind).checked = true; t.value = ''; drawPicks(); drawWord(); }
-  else if (t.id === 'stx') { S.stx = v; drawSynth(); }
-  else if (t.id === 'low') { S.low = t.checked; drawNum(); }
-  else if (FIELDS.includes(t.id)) { S[t.id] = v; if (t.id === 'rsyl') drawRoots(); else calc(); }
-  else if (t.id.startsWith('P-')) { setPass({ [t.id.slice(2)]: +v }); return; }
-  else if (d.form) { S.forms[d.form] = v.trim(); drawPicks(); calc(); }
-  else if (d.on) { if (t.checked) delete S.off[d.on]; else S.off[d.on] = true; t.closest('.slot').classList.toggle('off', !t.checked); drawPicks(); calc(); }
-  else if (d.place != null) { if (v) S.place[d.place] = v; else delete S.place[d.place]; drawPicks(); calc(); }
-  else if (d.lex) { const [i, j] = d.lex.split(','); S.lex[i][j] = v; drawLists(); calc(); }
+  if (t.id.startsWith('W-')) { const k = t.id.slice(2); return change(W => { if (k === 'root') { const was = E.isN(S, W.root), now = E.isN(S, v); W.root = v; if (was !== now || !okChain(W.chain)) { W.chain = []; delete W.inc; delete W.place; } } else W[k] = v; }); }
+  if (d.end) return change(W => { if (v) W[d.end] = v; else delete W[d.end]; });
+  if (t.id.startsWith('q-')) { S.q[t.id.slice(2)] = t.type === 'checkbox' ? t.checked : v; drawPhrase(); }
+  else if (t.id === 'text') { S.text = v; drawText(); }
+  else if (t.id === 'n') { const n = Math.floor(+v); if (!(n >= 1 && n <= E.MAXN)) { $('num').innerHTML = `<p class="warn">Нужно число от 1 до ${E.MAXN}.</p>`; return; } S.n = n; $('nw').value = ''; drawNum(); }
+  else if (t.id === 'nw') { const n = E.readNumber(S, v); if (!n) { if (v.trim()) $('num').innerHTML = '<p class="warn">Такого числительного не получается. Пример: cupa wira kinaðu.</p>'; else drawNum(); return; } S.n = n; $('n').value = n; drawNum(); }
+  else if (t.id === 'rsyl') { S.rsyl = +v; drawRoots(); }
+  else if (t.id === 'old') { S.old = v; drawOld(); }
+  else if (t.id === 'find') return drawLex();
+  else if (d.aff) { const f = E.clean(v), b = E.badForm(f, true); t.classList.toggle('bad', !!b); t.title = b; if (!f) return; S.aff[d.aff] = f; calc(); }
+  else if (d.dig) { const f = E.clean(v); t.classList.toggle('bad', !!E.badForm(f)); if (!f) return; S.digits[d.dig] = f; calc(); }
+  else if (d.lex) {
+    const [i, j] = d.lex.split(','), r = S.lex[i], old = r[0], x = j === '0' ? E.clean(v) : v;
+    if (j === '0') { const b = E.badForm(x) || (S.lex.some((y, k) => k !== +i && y[0] === x) ? 'такой корень уже есть' : ''); t.classList.toggle('bad', !!b); t.title = b; if (old) { for (const k of ['root', 'inc', 'place']) if (S.W[k] === old && x) S.W[k] = x; for (const k of ['s', 'o', 'v', 'place', 'ground']) if (S.q[k] === old) S.q[k] = x; } }
+    r[j] = x; if (!okChain(S.W.chain)) S.W.chain = []; calc();
+  }
   else return;
   touch();
 });
 document.addEventListener('click', e => {
   const t = e.target.closest('button,[data-p]'); if (!t) return; const d = t.dataset;
-  if (d.p) { S.n = +d.p; $('n').value = d.p; drawNum(); }
-  else if (d.root) { S.root = d.root; S.rootg = ''; $('root').value = d.root; $('rootg').value = ''; drawWord(); $('word').scrollIntoView(); $('rootg').focus({ preventScroll: true }); }
-  else if (d.del) { S.saved.splice(+d.del, 1); drawSaved(); }
-  else if (d.ldel) { const i = +d.ldel, sh = r => r.startsWith?.('n:') ? (+r.slice(2) > i ? 'n:' + (r.slice(2) - 1) : +r.slice(2) === i ? '' : r) : r; S.lex.splice(i, 1); S.q.s = sh(S.q.s); S.q.o = sh(S.q.o); if (S.q.v > i) S.q.v--; if (S.q.place !== '') S.q.place = +S.q.place === i ? '' : S.q.place > i ? S.q.place - 1 : S.q.place; drawLex(); drawLists(); calc(); }
-  else if (d.cdel) { S.custom = S.custom.filter(c => c.id !== d.cdel); drawAff(); drawPicks(); calc(); }
-  else return;
-  touch();
+  if (d.add) change(W => { W.chain.push(d.add); });
+  else if (d.rm) change(W => { W.chain.splice(+d.rm, 1); });
+  else if (d.mv) change(W => { const [i, k] = d.mv.split(',').map(Number), c = W.chain;[c[i], c[i + k]] = [c[i + k], c[i]]; });
+  else if (d.open) loadWord(an.words[+d.open].parses[0]);
+  else if (d.ex) loadWord(E.parse(S, d.ex)[0] || S.W);
+  else if (d.key) { const f = focus, a = f.selectionStart ?? f.value.length; f.setRangeText(d.key, a, f.selectionEnd ?? a, 'end'); f.focus(); f.dispatchEvent(new Event('input', { bubbles: true })); }
+  else if (d.old) { S.old = d.old; $('old').value = d.old; drawOld(); touch(); }
+  else if (d.p) { S.n = +d.p; $('n').value = d.p; $('nw').value = ''; drawNum(); touch(); }
+  else if (d.root) { S.lex.unshift([d.root, '', 'n']); $('find').value = ''; drawLex(); calc(); t.remove(); $('setup').querySelector('details').open = true; $('L-0-1').focus(); touch(); }
+  else if (d.del) { S.saved.splice(+d.del, 1); drawSaved(); touch(); }
+  else if (d.ldel) { const [f] = S.lex.splice(+d.ldel, 1)[0]; if (S.W.inc === f) delete S.W.inc; if (S.W.place === f) delete S.W.place; if (S.W.root === f) S.W = { root: S.lex[0]?.[0] || 'miwu', chain: [] }; hist = []; drawLex(); calc(); touch(); }
 });
-const on = (id, f) => $(id).addEventListener('click', f);
-on('save', () => { const w = lastW.map(x => x.text).join(' '); if (!w) return; const row = [w, lastW.map(x => x.gloss).join(' ')]; if (!S.saved.some(r => r[0] === row[0] && r[1] === row[1])) S.saved.unshift(row); drawSaved(); touch(); $('save').textContent = 'Сохранено'; setTimeout(() => $('save').textContent = 'Сохранить слово', 1500); });
-on('reset', () => { S.picks[S.kind] = {}; drawPicks(); drawWord(); touch(); });
+const on = (id, f) => $(id).addEventListener('click', f), keepUndo = () => { prev = JSON.stringify(S); $('undo').hidden = false; };
+on('save', () => { const b = E.build(S, S.W), row = [b.text, b.gloss]; if (!S.saved.some(r => r[0] === row[0] && r[1] === row[1])) S.saved.unshift(row); drawSaved(); touch(); $('save').textContent = 'Сохранено'; setTimeout(() => $('save').textContent = 'Сохранить слово', 1500); });
+on('toph', () => { addText(E.build(S, S.W).text); $('toph').textContent = 'Добавлено в разбор'; setTimeout(() => $('toph').textContent = 'Добавить в текст', 1500); });
+on('back', () => { if (hist.length) { S.W = hist.pop(); drawWord(); touch(); } });
+on('reset', () => change(W => { S.W = { root: W.root, chain: [] }; }));
 on('copysaved', e => copy(e.currentTarget, S.saved.map(r => r.join('\t')).join('\n')));
-on('copyph', e => copy(e.currentTarget, ['text', 'split', 'gloss'].map(k => last.words.map(w => w[k]).join(' ')).join('\n')));
-on('fixinv', () => { fixInv(); all(); touch(); });
+on('sample', () => { S.text = SAMPLE; $('text').value = SAMPLE; drawText(); touch(); });
+on('cleart', () => { S.text = ''; $('text').value = ''; drawText(); touch(); $('text').focus(); });
+on('copyan', e => copy(e.currentTarget, an.words.map(x => x.best ? `${x.w}\t${x.best.split}\t${x.best.gloss}` : `${x.w}\t?`).join('\n')));
+on('phadd', () => { addText(last.text); $('phadd').textContent = 'Добавлено в разбор'; setTimeout(() => $('phadd').textContent = 'Добавить в текст', 1500); });
+on('copyph', e => copy(e.currentTarget, [last.text, last.words.map(w => w.split).join(' '), last.words.map(w => w.gloss).join(' ')].join('\n')));
 on('gen', drawRoots);
-on('takeph', () => { S.stx = null; drawSynth(); touch(); });
-on('pgo', () => { const r = E.parsePassport($('ptext').value), n = Object.keys(r.found).length; if (n) { keepUndo(); setPass(r.found); } $('pmsg').textContent = n ? `Применено признаков: ${n}. Тон и место прилагательного на расчёт не влияют.${r.missed.length ? ' Не выбраны или не распознаны: ' + r.missed.join(', ') + '.' : ''}` : 'В тексте не нашлось признаков. Нужен текст кнопки «Скопировать паспорт» из конструктора.'; });
-on('c-add', () => { const name = $('c-name').value.trim(), f = $('c-f').value.trim(); if (!name || !f) return $(name ? 'c-f' : 'c-name').focus(); S.custom.push({ id: 'c' + Date.now().toString(36), kind: $('c-kind').value, name, g: $('c-g').value.trim() || name, f }); ['c-name', 'c-g', 'c-f'].forEach(i => $(i).value = ''); drawAff(); drawPicks(); calc(); touch(); });
-on('l-add', () => { S.lex.push(['', '', 'n']); drawLex(); drawLists(); $(`L-${S.lex.length - 1}-0`).focus(); touch(); });
+on('l-add', () => { S.lex.unshift(['', '', 'n']); $('find').value = ''; drawLex(); $('L-0-0').focus(); touch(); });
 on('d-copy', e => { const t = JSON.stringify(S); $('dump').value = t; copy(e.currentTarget, t); });
-on('d-load', () => { try { const d = JSON.parse($('dump').value); if (!d.P || !d.lex) throw 0; keepUndo(); S = clean(d); all(); touch(); $('dmsg').textContent = 'Язык загружен.'; } catch (e) { $('dmsg').textContent = 'Это не похоже на копию языка. Текущие данные не изменены.'; } });
-on('d-reset', () => { keepUndo(); S = fresh(); all(); touch(); $('dmsg').textContent = 'Вернулся язык-пример. Можно отменить.'; });
-on('undo', () => { S = clean(JSON.parse(prev)); $('undo').hidden = true; all(); touch(); $('dmsg').textContent = 'Отменено.'; });
+on('d-load', () => { try { const d = JSON.parse($('dump').value); if (!d.lex || !d.digits) throw 0; keepUndo(); S = clean(d); hist = []; all(); touch(); $('dmsg').textContent = 'Язык загружен.'; } catch (e) { $('dmsg').textContent = 'Это не похоже на копию этого языка. Текущие данные не изменены.'; } });
+on('d-reset', () => { keepUndo(); const s = S.saved; S = fresh(); S.saved = s; hist = []; all(); touch(); $('dmsg').textContent = 'Вернулись словарь и суффиксы из грамматики. Сохранённые слова остались. Можно отменить.'; });
+on('undo', () => { S = clean(JSON.parse(prev)); $('undo').hidden = true; hist = []; all(); touch(); $('dmsg').textContent = 'Отменено.'; });
 
+$('ex').innerHTML = EX.map(([w, t]) => `<button data-ex="${w}">${t}</button>`).join('');
+$('oldex').innerHTML = OLD.map(([w, t]) => `<button data-old="${w}">*${w} <i>${t}</i></button>`).join('');
+$('keys').innerHTML = [...'θðŋšč'].map(c => `<button data-key="${c}">${c}</button>`).join('');
 const start = hot => {
   let d = null; try { d = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
-  if (hot && hot.ts && (!d || hot.ts >= d.ts)) d = hot;
+  if (hot && hot.lex && hot.digits && hot.ts && (!d || hot.ts >= d.ts)) d = hot; // снимок прежней версии страницы не подходит
   if (d) S = clean(d);
   all(); connect();
 };

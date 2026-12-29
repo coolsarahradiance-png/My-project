@@ -1,38 +1,44 @@
 const test = require('node:test'), assert = require('node:assert'), E = require('./engine.js');
-const L = (o = {}) => ({ cons: 'm n p t k s l r j w t͡ʃ θ'.split(' '), vows: 'a i u'.split(' '), syl: 1, stress: 5, ep: 'i', hiatus: 'keep', glide: 'j', ...o });
-const w = (s, o) => E.word(s.split('-').map(f => ({ f, g: f })), L(o));
-const S = (P = {}) => { const p = { ...E.defaultPassport(), ...P }, i = E.inventory(p); return { P: p, cons: i.cons.join(' '), vows: i.vows.join(' '), ep: 'i', hiatus: 'keep', glide: 'j', forms: {}, off: {}, place: {}, custom: [], lex: [['niru', 'кошка', 'n'], ['sapi', 'рыба', 'n'], ['mak', 'есть', 'vt'], ['tir', 'спать', 'vp']] }; };
-const txt = r => r.words.map(x => x.gloss).join(' ');
+const S = { aff: {}, lex: E.LEX, digits: E.DIGITS };
+const splits = w => E.parse(S, w, 99).map(W => E.show(S, W).split);
+// Все примеры из грамматики с разбором
+const EX = `tiða-θu lufa-su tiða-li tiða-ka tiða-ða tiða-wi tiða-ma miwu-ja miwu-ra miwu-ra-θu tiða-ta tiða-ki tiða-nu wira-θu tiða-ga tiða-bi laŋa-ni laŋa
+kušu-pi-ki kušu-ru-ta θaku-du-ša-ta θaku-ša-du-ta tiða-gu-ta tiða-pa-du-ta tiða-ga-pa-du-ša-ŋu-ta naθi-ji-du-ta kušu-zi-ri-tu jalu-xu-zu-ŋu-la
+lufa-θaku-ta fata-θaku-ta tiða-suna-ta sima-kušu-ci-ta naθi-mula-ka-ta naθi-mula-ða-ta suna-tipu-li-ta suna-mula-li-lu mula-nu-li mula-nu-ka mula-nu-ða mula-nu-wi sima-ta-li
+tiða-pa-fa-ŋu-mi tiða-pa tiða-pa-ni tiða-pa-ni-ŋi-du tiða-pa-ni-ŋi-du-ni naθi-mula-ka-wa-bu kušu-wa-lu-ta θiga-ŋi-ki-ŋa θaku-da-fi-ci-ta θiga-ŋi-ta-fu θaku-du-ta kušu-ci-ta-θa naθi-wa-ta θiga-ŋi-ta-xa θaku-wa-ta-ju suna-wa-ta
+tiða-ga-pa-gi-fa-du-ša-ŋu-la-pi-ra-fu θaku-lu θaku-da-lu batu-ga-gu-ta xiŋa-ga-gu-ta šaxa-gu-ša-ta θiga-ŋi-ta cuwa-gu-ša-ki giku-pa-ta suna-ša-ta
+tiða-suna-ŋu naθi-mula-ka-ŋu-bu kušu-ŋu-lu θiga-ŋi-di-ki ðamu-ŋu lufa-θaku-du-ta lufa-θaku-da-ŋu-lu-ju suna-ji-ŋu-ra kina-ðu`.split(/\s+/);
 
-test('слог (C)V: ни одного скопления и закрытого слога', () => {
-  assert.equal(w('mak-n', { syl: 0 }).text, 'makini');
-  for (let i = 0; i < 500; i++) assert.match(w([0, 1, 2].map(() => E.randomRoot(2, L(), 2)).join('-').replace(/[^a-zθ͡ʃ-]/g, ''), { syl: 0 }).segs.map(s => s.v ? 'V' : 'C').join(''), /^(C?V)*$/);
+test('разбираются все примеры грамматики', () => { for (const x of EX) assert.ok(splits(x.replace(/-/g, '')).includes(x), `${x}: ${splits(x.replace(/-/g, ''))}`); });
+test('маленький текст разбирается целиком', () => {
+  const r = E.analyse(S, 'Tiðasunaŋu wira. Naθimulakaŋubu miwu, kušuŋulu. – Θigaŋidiki? – ðamuŋu. – Θigaŋitafu lufaθakuduta. Lufaθakudaŋuluju sunajiŋura.');
+  assert.equal(r.known, r.words.length); assert.equal(r.words.length, 11); assert.ok(r.index > 3);
 });
-test('умеренный слог: допустимы CVC и C+плавный', () => {
-  assert.equal(w('mak-ta').text, 'makta'); assert.equal(w('mak-n').text, 'makin'); assert.equal(w('mak-s-ta').text, 'maksita'); assert.equal(w('pra').text, 'pra');
-  for (let i = 0; i < 500; i++) { const r = w(['pstak', 'nks', 'trimp', 'k', 'ata', 'str'].sort(() => Math.random() - .5).join('-')); assert.ok(r.syl.every(x => /^C{0,2}VC?$/.test(x.map(s => s.v ? 'V' : 'C').join(''))), r.ipa); }
+test('сборка и разбор обратимы', () => {
+  const pick = a => a[Math.floor(Math.random() * a.length)], vs = E.LEX.filter(r => r[2] !== 'n').map(r => r[0]), ns = E.LEX.filter(r => r[2] === 'n').map(r => r[0]);
+  for (let i = 0; i < 400; i++) {
+    const W = { root: pick(i % 2 ? vs : ns), chain: [] }; if (i % 4 === 1) W.inc = pick(ns);
+    for (let k = 0; k < 4; k++) { const id = pick(Object.keys(E.AFF)); if (E.category([...W.chain, id], E.isN(S, W.root))) W.chain.push(id); }
+    for (const g of E.category(W.chain, E.isN(S, W.root)) === 'N' ? E.END_N : E.END_V) if (Math.random() < .5) W[g] = pick(E.ids(g));
+    const b = E.build(S, W); assert.ok(splits(b.text).includes(b.split), b.split); assert.equal(E.badForm(b.text, true), '');
+  }
 });
-test('стык гласных', () => { assert.equal(w('ta-i').text, 'tai'); assert.equal(w('ta-i', { hiatus: 'glide' }).text, 'taji'); assert.equal(w('ta-i-u', { hiatus: 'drop' }).text, 'tu'); });
-test('ударение и диграфы', () => {
-  assert.equal(w('nirukati').ipa, 'ni.ruˈka.ti'); assert.equal(w('nirukati', { stress: 1 }).ipa, 'ˈni.ru.ka.ti'); assert.equal(w('nirukati', { stress: 4 }).ipa, 'niˈru.ka.ti');
-  assert.equal(w('nirukati', { stress: 0 }).ipa, 'ni.ru.ka.ti'); assert.equal(w('t͡ʃa').segs.length, 2);
+const q = { s: 'miwu', v: 'θaku', o: 'lufa' };
+test('фразы грамматики', () => {
+  const t = (o) => E.sentence(S, { ...q, ...o }).text;
+  assert.equal(t({ how: 'su' }), 'Θaku lufasu miwu.'); assert.equal(t({ how: 'lu' }), 'Θakulu lufa miwuθu.'); assert.equal(t({ how: 'inc', s: 'p1' }), 'Lufaθakuta.');
+  assert.equal(t({ v: 'suna', o: '' }), 'Suna miwu.'); assert.equal(t({ s: 'wira', o: 'miwu', piece: 'cause', how: 'lu' }), 'Θakudalu miwu wiraθu.');
+  assert.equal(t({ v: 'suna', o: '', place: 'mula', dir: 'loc', ground: 'tiða' }), 'Sunamulalilu tiða miwuθu.');
+  assert.equal(t({ v: 'kušu', s: 'p2', o: 'p1p' }), 'Kušupiki.'); assert.equal(t({ o: '', s: 'p1', piece: 'want', neg: true }), 'Θakudušata.');
+  assert.equal(t({ how: 'lu', place: 'mula', dir: 'loc', ground: 'tiða' }), 'Θakulu lufa miwuθu mulanuli tiðaθu.');
+  assert.equal(t({ v: 'naθi', s: 'p3', o: '', place: 'mula', dir: 'all', tense: 'today', link: 'when' }), 'Naθimulakawabu,');
 });
-test('бюджет звуков', () => { assert.equal(E.budget(10, 5, 2, 0), 55); assert.equal(E.budget(10, 5, 2, 1), (1 + 10 + 16) * 5 * 11); assert.equal(E.minSyllables(100, 1000, .1), 2); assert.equal(E.minSyllables(1, 10, .1), Infinity); });
-test('падежи: число соответствует паспорту', () => { for (let a = 0; a < 6; a++) [2, 3, 4, 5, 6, 8, 12].forEach((n, i) => { const c = E.caseList({ align: a, cases: i + 1 }).length; if (a === 0) assert.ok(c <= n); else assert.equal(c, a === 4 ? Math.max(3, n) : n); }); });
-test('фраза: порядок и падеж', () => {
-  const q = { s: 'n:0', o: 'n:1', v: 2, tense: 'PST' };
-  assert.equal(txt(E.phrase(S(), q)), 'кошка рыба-ACC есть-PST');
-  assert.equal(txt(E.phrase(S({ align: 3, order: 3 }), q)), 'есть-PST рыба кошка-ERG');
-  assert.equal(txt(E.phrase(S({ align: 3 }), { ...q, v: 3 })), 'кошка спать-PST');
-  assert.equal(txt(E.phrase(S({ align: 5 }), { ...q, v: 3 })), 'кошка-PAT спать-PST');
-  assert.equal(txt(E.phrase(S({ aff: 1 }), { ...q, s: '1SG' })), 'рыба-ACC есть-PST-1SG');
-  assert.equal(txt(E.phrase(S({ neg: 5 }), { ...q, neg: true })), 'кошка рыба-ACC NEG есть-NEG-PST');
-  assert.equal(txt(E.phrase(S({ neg: 2, aff: 1 }), { ...q, s: '1SG', neg: true })), 'рыба-ACC NEG-1SG есть-PST');
-  assert.equal(txt(E.phrase(S({ cases: 0, subj: 2 }), { ...q, s: '1SG' })), 'рыба-1SG есть-PST');
+test('ударение на предпоследнем слоге', () => { assert.equal(E.accent('miwu'), 'míwu'); assert.equal(E.accent('miwuθu'), 'miwúθu'); });
+test('счёт', () => {
+  const w = n => E.numeral(S, n).map(x => x.w).join(' ');
+  assert.equal(w(30), 'wira dama'); assert.equal(w(100), 'cupa wira kinaðu'); assert.equal(w(21), 'wira'); assert.equal(w(12), 'liðaðu'); assert.equal(w(20), 'ruduðu'); assert.equal(E.readNumber(S, 'nibiðu'), 21);
+  const seen = new Set(); for (let n = 1; n <= E.MAXN; n++) { assert.equal(E.readNumber(S, w(n)), n, w(n)); assert.ok(!seen.has(w(n))); seen.add(w(n)); }
 });
-test('все сочетания паспорта собираются без ошибок', () => { for (let i = 0; i < 4000; i++) { const P = {}; E.FEATURES.forEach(f => P[f.id] = Math.floor(Math.random() * f.opts.length)); const s = S(P); E.formCount(s, 'n'); E.clashes(s); const r = E.phrase(s, { s: i % 2 ? 'n:0' : '2PL', o: i % 3 ? 'n:1' : '1SG', v: 2 + i % 2, place: i % 2 ? 1 : '', neg: i % 5 == 0, tense: 'FUT', spl: i % 7 == 0 }); assert.ok(r.words.length && r.words.every(x => x.text)); const v = E.inventory(P); assert.equal(new Set(v.cons).size, v.cons.length); const [a, b] = E.RANGE.cons[P.cons]; assert.ok(v.cons.length >= a && v.cons.length <= b); } });
-test('формы по умолчанию не совпадают', () => { for (let i = 0; i < 3000; i++) { const P = {}; E.FEATURES.forEach(f => P[f.id] = Math.floor(Math.random() * f.opts.length)); assert.deepEqual(E.clashes(S(P)), []); } });
-test('числа: разложение обратимо', () => { for (const [m, b] of [['b', 6], ['b', 10], ['b', 20], ['mix', 20]]) for (let n = 1; n < 3000; n++) assert.equal(E.decompose(n, m, b).reduce((s, x) => s + x.d * x.v, 0), n); });
-test('счёт по телу', () => { assert.equal(E.LAP, 23); assert.equal(E.bodyNumber(12).idx, 11); assert.deepEqual(E.bodyNumber(13), { point: 13, laps: 0, far: true, idx: 10 }); assert.equal(E.bodyNumber(23).idx, 0); assert.equal(E.bodyNumber(24).laps, 1); });
-test('индекс синтеза', () => { const r = E.synthesis('niru sapi-n mak-si. — ok'); assert.equal(r.words, 4); assert.equal(r.morphs, 6); assert.equal(r.index, 1.5); });
-test('паспорт из конструктора', () => { const r = E.parsePassport('Паспорт языка\nСколько согласных: Средне, 19–25\nСлог: Простой: (C)V\nПорядок слов: VOS\nТон: Нет тона\nСчёт: не выбрано'); assert.deepEqual(r.found, { cons: 2, syl: 0, order: 3 }); assert.deepEqual(r.missed, ['Счёт']); });
+test('звуковые законы', () => { for (const [a, b] of Object.entries({ 'tʰigal': 'θiga', 'kʰeŋas': 'xiŋa', kekat: 'čika', tjowan: 'cuwa', senim: 'šini', molan: 'mula', 'pʰatam': 'fata', 'dʰokan': 'ðuka', sonat: 'suna', 'sjakʰa': 'šaxa', tap: 'ta', '*tʰigalo': 'θigalu' })) assert.equal(E.evolve(a).w, b, a); });
+test('все 66 слогов заняты, как сказано в грамматике', () => { const g = E.grid(S), free = E.CONS.flatMap(c => E.VOW.map(v => c + v)).filter(x => !g[x]); assert.deepEqual(free, []); });
+test('словарь соблюдает звуковые правила', () => { for (const r of E.LEX) assert.equal(E.badForm(r[0]), '', r[0]); for (const d of E.DIGITS) assert.equal(E.badForm(d), '', d); for (const id in E.AFF) assert.equal(E.badForm(E.AFF[id][0], true), ''); assert.equal(new Set(E.LEX.map(r => r[0])).size, E.LEX.length); });

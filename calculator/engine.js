@@ -1,341 +1,211 @@
-// Расчётная часть калькулятора: звуки, сборка слов, фраза, числа, индекс синтеза.
+// Расчёты для телесного языка по документу «Грамматика телесного языка».
 // Работает и в браузере (window.Engine), и в Node (require) для тестов.
 (function (root) {
 'use strict';
+const CONS = 'p b t d k g m n ŋ f θ ð s z š x c č l r j w'.split(' '), VOW = ['a', 'i', 'u'];
 
-// Паспорт. Названия признаков и вариантов совпадают с «Конструктором конланга», чтобы разбирать его скопированный текст.
-const FEATURES = [
-  ['cons', 'Сколько согласных', ['Мало, 6–14', 'Скорее мало, 15–18', 'Средне, 19–25', 'Скорее много, 26–33', 'Много, 34 и больше'], 2],
-  ['vow', 'Сколько гласных', ['Мало, 2–4', 'Средне, 5–6', 'Много, 7–14'], 1],
-  ['syl', 'Слог', ['Простой: (C)V', 'Умеренно сложный', 'Сложный'], 1],
-  ['stress', 'Место ударения', ['Не фиксировано', 'Первый слог', 'Второй слог', 'Третий слог', 'Третий от конца', 'Предпоследний слог', 'Последний слог'], 5],
-  ['rare', 'Необычные согласные', ['Нет', 'Щелчки', 'Губно-велярные', 'Фарингальные', 'Межзубные θ, ð', 'Щелчки, фарингальные и θ', 'Фарингальные и θ'], 0],
-  ['fuse', 'Как грамматика крепится к слову', ['Только присоединение', 'Только изоляция', 'Только тон', 'Тон и изоляция', 'Тон и присоединение', 'Чередование и присоединение', 'Изоляция и присоединение'], 6],
-  ['aff', 'Приставки или суффиксы', ['Почти нет аффиксов', 'В основном суффиксы', 'Чуть больше суффиксов', 'Поровну', 'Чуть больше приставок', 'В основном приставки'], 2],
-  ['cases', 'Сколько падежей', ['Нет падежей', '2 падежа', '3 падежа', '4 падежа', '5 падежей', '6–7 падежей', '8–9 падежей', '10 и больше', 'Только пограничные'], 2],
-  ['gender', 'Роды и классы', ['Нет', 'Два', 'Три', 'Четыре', 'Пять и больше'], 0],
-  ['past', 'Прошедшее время', ['Есть, одно', 'Есть, 2–3 степени', 'Есть, 4 и больше', 'Нет'], 0],
-  ['neg', 'Отрицание', ['Аффикс', 'Частица', 'Вспомогательный глагол', 'Слово: глагол или частица, неясно', 'То слово, то аффикс', 'Двойное'], 1],
-  ['subj', 'Где живёт «я»', ['Обязательное местоимение', 'Аффикс на глаголе', 'Клитика на любом слове', 'Местоимение на особом месте', 'Можно опустить', 'Смешанный тип'], 1],
-  ['order', 'Порядок слов', ['SOV', 'SVO', 'VSO', 'VOS', 'OVS', 'OSV', 'Нет основного'], 0],
-  ['adp', 'Предлог или послелог', ['Послелоги', 'Предлоги', 'Внутри группы', 'Нет основного', 'Нет совсем'], 0],
-  ['align', 'Кто отмечен падежом', ['Нейтральная', 'Номинатив – аккузатив', 'Отмеченный номинатив', 'Эргативная', 'Трёхчастная', 'Активная'], 1],
-  ['count', 'Счёт', ['Десятками', 'Двадцатками и десятками', 'Только двадцатками', 'Другая основа', 'По частям тела', 'Ограниченный'], 0]
-].map(([id, name, opts, def]) => ({ id, name, opts, def }));
-
-const defaultPassport = () => Object.fromEntries(FEATURES.map(f => [f.id, f.def]));
-const norm = s => s.toLowerCase().replace(/[–—−]/g, '-').replace(/ё/g, 'е').replace(/\s+/g, ' ').trim();
-function parsePassport(text) {
-  const found = {}, missed = [];
-  for (const line of String(text).split('\n')) {
-    const l = norm(line);
-    const f = FEATURES.find(f => l.startsWith(norm(f.name) + ':'));
-    if (!f) continue;
-    const v = l.slice(norm(f.name).length + 1).trim();
-    const i = f.opts.findIndex(o => norm(o) === v);
-    if (i >= 0) found[f.id] = i; else missed.push(f.name);
-  }
-  return { found, missed };
-}
-
-// ---------- Звуки ----------
-const CONS = 'm n p t k s l r j w h b d ɡ f v z ʃ ʒ x t͡ʃ ŋ ʔ q ɲ ɣ β t͡s d͡z d͡ʒ pʰ tʰ kʰ ʎ ɬ pʼ tʼ kʼ χ ʁ'.split(' ');
-const VOW = 'a i u e o ɛ ɔ y ø'.split(' ');
-const RARE = [[], ['ǀ', 'ǃ', 'ǁ'], ['k͡p', 'ɡ͡b'], ['ʕ', 'ħ'], ['θ', 'ð'], ['ǃ', 'ʕ', 'θ'], ['ʕ', 'θ']];
-const VLETTERS = 'aeiouyøœæɐɑɒɔəɘɛɜɞɤɨɪɯɵʉʊʌʏаеёиоуыэюя';
-const LIQUID = 'l r j w ɹ ɾ ɻ ɭ ʎ ʁ'.split(' ');
-const RANGE = { cons: [[6, 14], [15, 18], [19, 25], [26, 33], [34, 99]], vow: [[2, 4], [5, 6], [7, 14]] };
-function inventory(P) {
-  const r = RARE[P.rare];
-  return { cons: CONS.slice(0, [8, 16, 22, 30, 40][P.cons] - r.length).concat(r), vows: VOW.slice(0, [3, 5, 9][P.vow]) };
-}
-const splitList = s => [...new Set(String(s).normalize('NFC').split(/[\s,;/]+/).filter(Boolean))];
-
-function segment(word, inv) {
-  const all = [...inv.cons, ...inv.vows].sort((a, b) => b.length - a.length);
-  const w = String(word).normalize('NFC').toLowerCase().replace(/g/g, inv.cons.includes('g') ? 'g' : 'ɡ').replace(/[^\p{L}\p{M}ʼǀǁǂǃˀ\u0361]/gu, '');
-  const out = [];
-  let i = 0;
-  while (i < w.length) {
-    let s = all.find(x => w.startsWith(x, i));
-    const known = !!s;
-    if (!s) s = String.fromCodePoint(w.codePointAt(i));
-    i += s.length;
-    // диакритика и надстрочные знаки остаются при своём звуке
-    while (i < w.length && /[\p{M}ʰʲʷˠˤʼː\u0361]/u.test(w[i])) { const tie = w[i] === '\u0361'; s += w[i++]; if (tie && i < w.length) s += w[i++]; }
-    out.push({ s, v: inv.vows.includes(s) || (!inv.cons.includes(s) && VLETTERS.includes(s.normalize('NFD')[0])), known });
-  }
-  return out;
-}
-
-const cluster = (a, b) => !LIQUID.includes(a.s) && LIQUID.includes(b.s); // «пра», «кла»
-// Сколько согласных максимум и где вставлять гласный. Возвращает место вставки внутри цепочки или -1.
-function breakAt(run, where, syl) {
-  const n = run.length;
-  if (syl === 0) return n > 1 || where === 'end' || where === 'only' ? 1 : -1;
-  const lim = syl === 1
-    ? { start: n >= 2 && cluster(run[0], run[1]) ? 2 : 1, mid: n >= 3 && cluster(run[n - 2], run[n - 1]) ? 3 : 2, end: 1, only: 0 }[where]
-    : { start: 3, mid: 5, end: 2, only: 0 }[where];
-  if (n <= lim) return -1;
-  if (where === 'only') return n;
-  const max = where === 'end' ? n - 1 : where === 'mid' ? (syl === 1 ? 2 : 3) : 1;
-  const min = where === 'end' ? n - 1 : 1;
-  for (let i = max; i >= min; i--) if (i < n && run[i].m !== run[i - 1].m) return i; // охотнее на стыке морфем
-  return max;
-}
-// morphs: [{f, root, ...}] -> цепочка звуков с номером морфемы (m) и пометкой вставки (ins)
-function join(morphs, L) {
-  let segs = [];
-  morphs.forEach((m, i) => segment(m.f, L).forEach(s => segs.push({ ...s, m: i })));
-  const ep = L.ep || L.vows[0] || 'a', glide = L.glide || 'j';
-  for (let i = 1; i < segs.length; i++) {
-    if (segs[i].v && segs[i - 1].v && segs[i].m !== segs[i - 1].m) {
-      if (L.hiatus === 'glide') segs.splice(i++, 0, { s: glide, v: false, m: segs[i - 1].m, ins: true, known: true });
-      else if (L.hiatus === 'drop') segs.splice(--i, 1);
-    }
-  }
-  for (let guard = 0; guard < 200; guard++) {
-    let done = true;
-    for (let i = 0; i < segs.length;) {
-      if (segs[i].v) { i++; continue; }
-      let j = i; while (j < segs.length && !segs[j].v) j++;
-      const where = i === 0 && j === segs.length ? 'only' : i === 0 ? 'start' : j === segs.length ? 'end' : 'mid';
-      const b = breakAt(segs.slice(i, j), where, L.syl);
-      if (b >= 0) { segs.splice(i + b, 0, { s: ep, v: true, m: segs[i + b - 1].m, ins: true, known: true }); done = false; break; }
-      i = j;
-    }
-    if (done) break;
-  }
-  return segs;
-}
-function syllables(segs, syl) {
-  const nuc = segs.map((s, i) => s.v ? i : -1).filter(i => i >= 0);
-  if (!nuc.length) return segs.length ? [segs] : [];
-  const cuts = [0];
-  for (let k = 1; k < nuc.length; k++) {
-    const a = nuc[k - 1] + 1, b = nuc[k], n = b - a;
-    let onset = Math.min(n, 1);
-    if (syl > 0 && n >= 2 && cluster(segs[b - 2], segs[b - 1])) onset = 2;
-    if (syl === 2 && n - onset > 2) onset = Math.min(3, n - 2);
-    cuts.push(b - onset);
-  }
-  return cuts.map((c, i) => segs.slice(c, cuts[i + 1] ?? segs.length));
-}
-const stressIndex = (n, stress) => n < 1 || stress === 0 ? -1
-  : [0, 0, 1, 2, n - 3, n - 2, n - 1].map(i => Math.max(0, Math.min(n - 1, i)))[stress];
-function word(morphs, L) {
-  const kept = morphs.filter(m => m.f);
-  const segs = join(kept, L), syl = syllables(segs, L.syl), st = stressIndex(syl.length, L.stress);
-  return {
-    morphs: kept, segs, syl, stress: st,
-    text: segs.map(s => s.s).join(''),
-    ipa: syl.map((x, i) => (i === st && syl.length > 1 ? 'ˈ' : i ? '.' : '') + x.map(s => s.s).join('')).join(''),
-    split: kept.map((_, i) => segs.filter(s => s.m === i).map(s => s.s).join('')).join('-'),
-    gloss: kept.map(m => m.g).join('-')
-  };
-}
-
-function budget(nC, nV, nL, syl) {
-  const C = nC, l = Math.min(nL, nC);
-  const on = [1 + C, 1 + C + (C - l) * l, 1 + C + C * C + C * C * C][syl];
-  const cod = [1, 1 + C, 1 + C + C * C][syl];
-  return on * nV * cod;
-}
-const minSyllables = (s, target, load) => { if (s < 2) return Infinity; let n = 1; while (Math.pow(s, n) * load < target && n < 99) n++; return n; };
-const countLiquids = cons => cons.filter(c => LIQUID.includes(c)).length;
-
-function randomRoot(nSyl, inv, syl, rnd = Math.random) {
-  const pick = a => a[Math.floor(rnd() * a.length)];
-  const liq = inv.cons.filter(c => LIQUID.includes(c)), hard = inv.cons.filter(c => !LIQUID.includes(c));
-  let out = '';
-  for (let i = 0; i < nSyl; i++) {
-    if (syl > 0 && liq.length && hard.length && rnd() < .15) out += pick(hard) + pick(liq);
-    else if (i || rnd() < .85) out += pick(inv.cons) || '';
-    out += pick(inv.vows) || '';
-    if (syl > 0 && rnd() < (i === nSyl - 1 ? .45 : .2)) out += pick(inv.cons) || '';
-  }
-  return out;
-}
-
-// ---------- Морфология ----------
-// id: [глосса, название, форма-пример]
-const AFFIX = {
-  SG: ['SG', 'единственное', ''], PL: ['PL', 'множественное', 'ka'],
-  P0: ['', 'ничей', ''], P1: ['1POSS', 'мой', 'mi'], P2: ['2POSS', 'твой', 'su'], P3: ['3POSS', 'его, её', 'na'],
-  G1: ['I', 'класс I', ''], G2: ['II', 'класс II', 'u'], G3: ['III', 'класс III', 'i'], G4: ['IV', 'класс IV', 'lu'], G5: ['V', 'класс V', 'ra'],
-  BASE: ['', 'основа', ''], NOM: ['NOM', 'именительный', ''], NOMM: ['NOM', 'именительный отмеченный', 's'], ABS: ['ABS', 'абсолютив', ''], INTR: ['INTR', 'непереходный', ''],
-  ACC: ['ACC', 'винительный', 'n'], ACC0: ['ACC', 'винительный без показателя', ''], ERG: ['ERG', 'эргатив', 'k'], AGT: ['AGT', 'деятель', 'k'], PAT: ['PAT', 'испытывающий', 'n'],
-  GEN: ['GEN', 'родительный: чей', 'ru'], DAT: ['DAT', 'дательный: кому', 'lu'], LOC: ['LOC', 'местный: где', 'ti'], INS: ['INS', 'орудный: чем', 'mu'], ABL: ['ABL', 'исходный: откуда', 'pa'],
-  ALL: ['ALL', 'направительный: куда', 'si'], COM: ['COM', 'совместный: с кем', 'nu'], PRIV: ['PRIV', 'лишительный: без чего', 'tu'], ESS: ['ESS', 'назначительный: в роли', 'la'], PERL: ['PERL', 'продольный: через', 'ri'],
-  V0: ['', 'обычный', ''], PASS: ['PASS', 'пассив', 'ta'], CAUS: ['CAUS', 'каузатив: заставить', 'mu'],
-  IPFV: ['', 'без вида', ''], PFV: ['PFV', 'завершённый', 'pi'], HAB: ['HAB', 'обычно, часто', 'lu'],
-  AFF: ['', 'утверждение', ''], NEG: ['NEG', 'отрицание', 'pa'],
-  PRS: ['PRS', 'настоящее', ''], PST: ['PST', 'прошедшее', 'si'], PST1: ['PST1', 'прошедшее недавнее', 'si'], PST2: ['PST2', 'прошедшее вчера', 'sa'], PST3: ['PST3', 'прошедшее давнее', 'ku'], PST4: ['PST4', 'прошедшее древнее', 'kula'], FUT: ['FUT', 'будущее', 'ra'],
-  IND: ['', 'изъявительное', ''], IMP: ['IMP', 'повеление', 'hu'], COND: ['COND', 'условие', 'nu'],
-  '1SG': ['1SG', 'я', 'm'], '2SG': ['2SG', 'ты', 's'], '3SG': ['3SG', 'он, она', ''], '1PL': ['1PL', 'мы', 'mun'], '2PL': ['2PL', 'вы', 'sun'], '3PL': ['3PL', 'они', 'n']
+// id: [форма, глосса, значение, группа]
+const AFF = {
+  big: ['ga', 'большой', 'большой', 'size'], small: ['bi', 'маленький', 'маленький', 'size'],
+  o1: ['ta', 'мой', 'мой', 'owner'], o2: ['ki', 'твой', 'твой', 'owner'], o3: ['nu', 'его', 'его, её, их', 'owner'], o1p: ['tu', 'наш', 'наш', 'owner'], o2p: ['ku', 'ваш', 'ваш', 'owner'],
+  du: ['ja', 'два', 'два', 'num'], pl: ['ra', 'много', 'много', 'num'],
+  erg: ['θu', 'ERG', 'деятель; чей', 'case'], ins: ['su', 'INS', 'чем; какой-то объект', 'case'], loc: ['li', 'LOC', 'где', 'case'], all: ['ka', 'ALL', 'куда, кому', 'case'], abl: ['ða', 'ABL', 'откуда', 'case'], per: ['wi', 'PERL', 'через, по', 'case'], sim: ['ma', 'SIM', 'как', 'case'],
+  have: ['gu', 'иметь', 'иметь', 'n2v'], make: ['pa', 'делать', 'делать', 'n2v'], cons: ['xu', 'есть.пить', 'есть или пить', 'n2v'], be: ['ŋi', 'быть', 'быть кем-то', 'n2v'],
+  want: ['du', 'хотеть', 'хотеть', 'will'], can: ['ja', 'мочь', 'мочь', 'will'], need: ['θi', 'нуждаться', 'нуждаться', 'will'], must: ['či', 'должен', 'быть должным', 'will'], love: ['ba', 'любить', 'любить делать', 'will'], try: ['na', 'пробовать', 'пробовать', 'will'],
+  start: ['ti', 'начинать', 'начинать', 'phase'], now: ['pu', 'сейчас', 'как раз сейчас', 'phase'], still: ['wu', 'всё.ещё', 'всё ещё', 'phase'], again: ['gi', 'снова', 'снова', 'phase'], done: ['ðu', 'закончить', 'уже закончить', 'phase'], stop: ['zu', 'перестать', 'перестать', 'phase'], become: ['ca', 'стать', 'становиться', 'phase'], almost: ['sa', 'почти', 'почти', 'phase'],
+  self: ['mu', 'себя', 'самого себя', 'part'], each: ['zi', 'друг.друга', 'друг друга', 'part'], together: ['ji', 'вместе', 'вместе', 'part'], for: ['fa', 'для', 'для кого-то', 'part'], cause: ['da', 'заставить', 'заставлять', 'part'], tell: ['ði', 'велеть', 'велеть', 'part'],
+  well: ['za', 'хорошо', 'хорошо', 'degree'], very: ['ga', 'очень', 'очень', 'degree'], too: ['ča', 'слишком', 'слишком', 'degree'], bit: ['bi', 'чуть-чуть', 'чуть-чуть', 'degree'], fierce: ['xi', 'яростно', 'яростно', 'degree'], seem: ['si', 'казаться', 'казаться', 'degree'], poor: ['šu', 'бедняга', '«бедняга»', 'degree'],
+  neg: ['ša', 'не', 'не', 'neg'], nom: ['ni', 'тот.кто', 'тот, кто', 'v2n'],
+  today: ['wa', 'сегодня', 'сегодня', 'tense'], recent: ['ri', 'недавно', 'недавно', 'tense'], long: ['ŋu', 'давно', 'давно', 'tense'], fut: ['fi', 'буд', 'будущее', 'tense'],
+  see: ['cu', 'видел', 'вижу сам', 'ev'], say: ['la', 'говорят', 'говорят', 'ev'], guess: ['ši', 'похоже', 'похоже, что', 'ev'], ask: ['di', 'ВОПРОС', 'вопрос', 'ev'],
+  b1: ['mi', 'меня', 'меня, мне', 'obj'], b2: ['ci', 'тебя', 'тебя, тебе', 'obj'], b3: ['lu', 'его', 'его, её, это', 'obj'], b1p: ['pi', 'нас', 'нас, нам', 'obj'], b2p: ['ču', 'вас', 'вас, вам', 'obj'], b3p: ['ru', 'их', 'их, им', 'obj'],
+  s1: ['ta', 'я', 'я', 'subj'], s2: ['ki', 'ты', 'ты', 'subj'], s1p: ['tu', 'мы', 'мы', 'subj'], s2p: ['ku', 'вы', 'вы', 'subj'], s3p: ['ra', 'они', 'они', 'subj'],
+  when: ['bu', 'когда', 'когда', 'link'], if: ['ŋa', 'если', 'если', 'link'], since: ['fu', 'потому.что', 'потому что', 'link'], so: ['θa', 'чтобы', 'чтобы', 'link'], though: ['xa', 'хотя', 'хотя', 'link'], and: ['ju', 'и', 'и, затем', 'link']
 };
-const FREE = { // отдельные слова
-  W1SG: ['1SG', 'я', 'mina'], W2SG: ['2SG', 'ты', 'sina'], W3SG: ['3SG', 'он, она', 'tana'], W1PL: ['1PL', 'мы', 'minaka'], W2PL: ['2PL', 'вы', 'sinaka'], W3PL: ['3PL', 'они', 'tanaka'],
-  WNEG: ['NEG', 'не (отдельное слово)', 'ma'], WIN: ['in', 'в, на (предлог или послелог)', 'ti']
-};
-function caseList(P) {
-  if (P.cases === 0) return [];
-  if (P.cases === 8) return ['BASE', 'LOC', 'INS', 'ABL', 'ALL'];
-  const core = [['BASE'], ['NOM', 'ACC'], ['ACC0', 'NOMM'], ['ABS', 'ERG'], ['INTR', 'ERG', 'ACC'], ['AGT', 'PAT']][P.align];
-  const total = [0, 2, 3, 4, 5, 6, 8, 12][P.cases];
-  const obl = ['GEN', 'DAT', 'LOC', 'INS', 'ABL', 'ALL', 'COM', 'PRIV', 'ESS', 'PERL'];
-  return core.concat(obl.slice(0, Math.max(0, total - core.length)));
+const GROUPS = { size: 'Размер', n2v: 'Имя становится глаголом', will: 'Желание и возможность', phase: 'Ход действия', part: 'Участники', degree: 'Степень и оценка', neg: 'Отрицание', v2n: 'Глагол становится именем', owner: 'Чей', num: 'Число', case: 'Падеж', tense: 'Время', ev: 'Источник знания, вопрос', obj: 'Кого, кому', subj: 'Кто', link: 'Союз' };
+const NONE = { owner: 'ничей', num: 'один', case: 'абсолютив', tense: 'настоящее', ev: 'не указан', obj: 'не назван', subj: 'он, она, оно', link: 'нет' };
+const ids = g => Object.keys(AFF).filter(k => AFF[k][3] === g);
+const PIECES = ['will', 'phase', 'part', 'degree', 'neg'], END_N = ['owner', 'num', 'case'], END_V = ['tense', 'ev', 'obj', 'subj', 'link'], DIR = ['loc', 'all', 'abl', 'per'];
+
+// [слово, значение, тип, место]; типы: n имя, t глагол с объектом, v глагол без объекта, s состояние
+const LEX = [
+  ['θaku', 'есть', 't'], ['kušu', 'видеть', 't'], ['naθi', 'идти', 'v'], ['suna', 'спать', 'v'], ['ðamu', 'говорить', 'v'], ['laŋa', 'быть большим', 's'], ['cibu', 'быть маленьким', 's'],
+  ['miwu', 'кошка', 'n'], ['wira', 'человек', 'n'], ['tiða', 'дом', 'n'], ['lufa', 'рыба', 'n'], ['jalu', 'вода', 'n'],
+  ['mula', 'нутро', 'n', 'внутри'], ['šaxa', 'кожа', 'n', 'снаружи'], ['sima', 'лицо', 'n', 'перед'], ['ðuka', 'спина', 'n', 'за'], ['čaŋa', 'темя', 'n', 'над'], ['tipu', 'стопа', 'n', 'под'], ['fata', 'ладонь', 'n', 'на'], ['jiba', 'бок', 'n', 'рядом'], ['zizu', 'зубы', 'n', 'между'], ['pubu', 'пупок', 'n', 'посреди'], ['giku', 'колено', 'n', 'за углом'], ['batu', 'сердце', 'n', 'слева'], ['xiŋa', 'печень', 'n', 'справа'],
+  ['cuwa', 'глаз', 'n'], ['laxu', 'ухо', 'n'], ['šini', 'нос', 'n'], ['ðimu', 'рот', 'n'], ['dasi', 'рука', 'n'], ['θiga', 'живот', 'n'], ['čika', 'кость', 'n'], ['wudu', 'лёгкие', 'n'], ['naru', 'язык', 'n'], ['biθu', 'палец', 'n'],
+  ['θura', 'кровь', 'n'], ['lita', 'таз', 'n'], ['kala', 'нога', 'n'], ['ðaki', 'пятка', 'n'], ['wima', 'глотка', 'n'], ['suba', 'кулак', 'n'], ['maru', 'тень', 'n'], ['walu', 'вдох', 'n'], ['rina', 'ноготь', 'n'], ['ŋuda', 'пуповина', 'n'], ['fiša', 'лоб', 'n'],
+  ['buxa', 'веко', 'n'], ['ŋaru', 'сустав', 'n'], ['fuli', 'позвоночник', 'n'], ['xami', 'шрам', 'n'], ['juna', 'сухожилие', 'n'],
+  ['θigalu', 'голод', 'n'], ['cuwana', 'свидетель', 'n'], ['šinimu', 'запах', 'n'], ['mulana', 'душа', 'n']
+];
+const DIGITS = 'nibi rudu zaŋu cupa puxu kina rilu wuka dama liða θaba'.split(' ');
+const POINTS = ['мизинец', 'безымянный', 'средний', 'указательный', 'большой палец', 'запястье', 'предплечье', 'локоть', 'плечо', 'ключица', 'грудина'];
+
+const form = (S, id) => (S.aff && S.aff[id]) ?? AFF[id][0];
+const clean = s => String(s).normalize('NFC').toLowerCase().normalize('NFD').replace(/\u0301/g, '').normalize('NFC').replace(/[^\p{L}]/gu, '');
+const syl = w => String(w).match(/[^aiu]*[aiu]|[^aiu]+$/g) || [];
+const accent = w => { const s = syl(w); if (s.length < 2) return w; const i = s.length - 2; s[i] = s[i].replace(/[aiu]/, v => v + '\u0301'); return s.join('').normalize('NFC'); };
+// Что не так с формой по звуковым правилам; '' если всё в порядке
+function badForm(w, suffix) {
+  if (!w) return 'пустая форма';
+  const un = [...new Set([...w].filter(c => !CONS.includes(c) && !VOW.includes(c)))];
+  if (un.length) return 'нет таких звуков: ' + un.join(', ');
+  if (!/^[^aiu]?[aiu]([^aiu][aiu])*$/.test(w)) return 'слоги должны быть вида (C)V';
+  const n = syl(w).length;
+  if (!suffix && (n < 2 || n > 3)) return 'в корне 2–3 слога';
+  return '';
 }
-const PREFIXED = [[], [], ['pers'], ['pers', 'neg', 'poss', 'cls'], ['pers', 'neg', 'tense', 'poss', 'cls', 'num'], ['cls', 'num', 'poss', 'case', 'val', 'asp', 'neg', 'tense', 'mood', 'pers']];
-// Ячейки слова от корня наружу. S: {P, forms, off, place, custom}
-function slots(S, kind) {
-  const P = S.P;
-  const base = kind === 'n' ? [
-    ['cls', 'Класс', ['G1', 'G2', 'G3', 'G4', 'G5'].slice(0, [0, 2, 3, 4, 5][P.gender])],
-    ['num', 'Число', ['SG', 'PL']],
-    ['poss', 'Чей', ['P0', 'P1', 'P2', 'P3']],
-    ['case', 'Падеж', caseList(P)]
-  ] : [
-    ['val', 'Залог', ['V0', 'PASS', 'CAUS']],
-    ['asp', 'Вид', ['IPFV', 'PFV', 'HAB']],
-    ['neg', 'Отрицание', [0, 4, 5].includes(P.neg) ? ['AFF', 'NEG'] : []],
-    ['tense', 'Время', ['PRS', ...[['PST'], ['PST1', 'PST2', 'PST3'], ['PST1', 'PST2', 'PST3', 'PST4'], []][P.past], 'FUT']],
-    ['mood', 'Наклонение', ['IND', 'IMP', 'COND']],
-    ['pers', 'Лицо', [1, 5].includes(P.subj) ? ['3SG', '1SG', '2SG', '1PL', '2PL', '3PL'] : []]
-  ];
-  const auto = id => P.fuse === 1 || P.fuse === 3 || P.aff === 0 || (P.fuse === 6 && id === 'mood') ? 'sep' : PREFIXED[P.aff].includes(id) ? 'pre' : 'suf';
-  const all = base.filter(b => b[2].length).map(([id, name, ids]) => ({
-    id, name, auto: auto(id), opts: ids.map(k => ({ id: k, g: AFFIX[k][0], label: AFFIX[k][1], f: S.forms[k] ?? AFFIX[k][2] }))
-  }));
-  for (const c of S.custom || []) if (c.kind === kind) all.push({ id: c.id, name: c.name, custom: true, auto: auto(c.id), opts: [{ id: c.id + '0', g: '', label: 'нет', f: '' }, { id: c.id + '1', g: c.g, label: c.name, f: S.forms[c.id + '1'] ?? c.f }] });
-  return all.map(s => ({ ...s, on: !(S.off || {})[s.id], place: (S.place || {})[s.id] || s.auto }));
-}
-const formCount = (S, kind) => slots(S, kind).filter(s => s.on).reduce((n, s) => n * s.opts.length, 1);
-function build(S, kind, rootForm, rootGloss, picks) {
-  const pre = [], suf = [], sep = [];
-  for (const s of slots(S, kind)) {
-    if (!s.on) continue;
-    const o = s.opts.find(o => o.id === picks[s.id]) || s.opts[0];
-    if (!o.f) continue;
-    const m = { f: o.f, g: o.g, slot: s.id, label: o.label };
-    if (s.place === 'pre') pre.unshift(m); else if (s.place === 'suf') suf.push(m); else sep.push([m]);
+
+// ---------- слово ----------
+// W: {inc, root, place, dir, chain[], owner, num, case, tense, ev, obj, subj, link}; inc, root, place – сами слова
+const entry = (S, f) => S.lex.find(r => r[0] === f) || (S.digits.includes(f) ? [f, POINTS[S.digits.indexOf(f)] + '; ' + (S.digits.indexOf(f) + 1), 'n'] : null);
+const isN = (S, f) => { const e = entry(S, f); return !e || e[2] === 'n'; };
+// Часть речи после цепочки или null, если порядок невозможен
+function category(chain, startN) {
+  let N = startN, fresh = startN;
+  for (const id of chain) {
+    const g = AFF[id]?.[3];
+    if (g === 'size') { if (!N || !fresh) return null; fresh = false; }
+    else if (g === 'n2v') { if (!N) return null; N = false; }
+    else if (g === 'v2n') { if (N) return null; N = fresh = true; }
+    else if (PIECES.includes(g)) { if (N) return null; }
+    else return null;
   }
-  return [[...pre, { f: rootForm, g: rootGloss, root: true, slot: 'root', label: rootGloss }, ...suf], ...sep];
+  return N ? 'N' : 'V';
 }
-function clashes(S) {
-  const out = [];
-  for (const kind of ['n', 'v']) for (const s of slots(S, kind)) {
-    if (!s.on) continue;
-    const seen = {};
-    for (const o of s.opts) { if (seen[o.f] !== undefined) out.push(`${s.name}: «${seen[o.f]}» и «${o.label}» звучат одинаково (${o.f || 'без показателя'})`); else seen[o.f] = o.label; }
+function build(S, W) {
+  const m = [], startN = isN(S, W.root), a = id => ({ f: form(S, id), g: AFF[id][1], label: AFF[id][2], id });
+  const r = (f, k) => { const e = entry(S, f); return { f, g: e ? e[1].split(';')[0].replace(/ /g, '.') : '?', label: e ? e[1] : 'нет в словаре', root: true, id: k }; };
+  if (!startN && W.inc) m.push(r(W.inc, 'inc'));
+  m.push(r(W.root, 'root'));
+  if (!startN && W.place) { const e = entry(S, W.place); m.push({ ...r(W.place, 'place'), label: e && e[3] ? `${e[1]}: ${e[3]}` : e ? e[1] : '?' }, { ...a(W.dir || 'loc'), id: 'dir' }); }
+  (W.chain || []).forEach((id, i) => m.push({ ...a(id), chain: i }));
+  const cat = category(W.chain || [], startN);
+  for (const k of cat === 'N' ? END_N : END_V) if (W[k]) m.push(a(W[k]));
+  const text = m.map(x => x.f).join('');
+  return { morphs: m, cat, text, accent: accent(text), split: m.map(x => x.f).join('-'), gloss: m.map(x => x.g).join('-'), syl: syl(text).length };
+}
+
+// ---------- разбор ----------
+function parse(S, word, max = 6) {
+  const w = clean(word), out = [], seen = new Set();
+  const at = (i, id) => { const f = form(S, id); return f && w.startsWith(f, i) ? i + f.length : -1; };
+  const nouns = [...new Set([...S.lex.filter(r => r[2] === 'n').map(r => r[0]), ...S.digits])].filter(Boolean), verbs = S.lex.filter(r => r[2] !== 'n' && r[0]).map(r => r[0]);
+  const add = W => { const k = JSON.stringify(W); if (!seen.has(k)) { seen.add(k); out.push(W); } };
+  const ends = (i, W, groups) => {
+    if (i === w.length) add(W);
+    groups.forEach((g, k) => ids(g).forEach(id => { const j = at(i, id); if (j > 0) ends(j, { ...W, [g]: id }, groups.slice(k + 1)); }));
+  };
+  const step = (i, W, id, next) => { const j = at(i, id); if (j > 0) next(j, { ...W, chain: [...W.chain, id] }); };
+  const N = (i, W, size) => {
+    ends(i, W, END_N);
+    if (S.digits.includes(W.root) && !W.chain.length && w.slice(i) === form(S, 'done')) add({ ...W, far: true });
+    if (size) ids('size').forEach(id => step(i, W, id, (j, X) => N(j, X, false)));
+    ids('n2v').forEach(id => step(i, W, id, V));
+  };
+  const V = (i, W) => {
+    ends(i, W, END_V);
+    PIECES.forEach(g => ids(g).forEach(id => step(i, W, id, V)));
+    step(i, W, 'nom', (j, X) => N(j, X, true));
+  };
+  const VR = (i, W) => {
+    V(i, W);
+    S.lex.filter(r => r[3] && w.startsWith(r[0], i)).forEach(r => DIR.forEach(d => { const j = at(i + r[0].length, d); if (j > 0) V(j, { ...W, place: r[0], dir: d }); }));
+  };
+  for (const n of nouns) if (w.startsWith(n)) {
+    N(n.length, { root: n, chain: [] }, true);
+    for (const v of verbs) if (w.startsWith(v, n.length)) VR(n.length + v.length, { inc: n, root: v, chain: [] });
   }
+  for (const v of verbs) if (w.startsWith(v)) VR(v.length, { root: v, chain: [] });
+  const cost = W => build(S, W).morphs.length;
+  return out.sort((a, b) => cost(a) - cost(b)).slice(0, max);
+}
+const show = (S, W) => W.far ? (b => ({ ...b, morphs: [...b.morphs, { f: form(S, 'done'), g: 'обратная.сторона', label: 'обратная сторона', id: 'far' }], text: b.text + form(S, 'done'), split: b.split + '-' + form(S, 'done'), gloss: b.gloss + '-обратная.сторона' }))(build(S, W)) : build(S, W);
+function analyse(S, text) {
+  const words = String(text).split(/\s+/).map(raw => ({ raw, w: clean(raw) })).filter(x => x.w).map(x => { const p = parse(S, x.w); return { ...x, parses: p, best: p[0] ? show(S, p[0]) : null }; });
+  const ok = words.filter(x => x.best), m = ok.reduce((n, x) => n + x.best.morphs.length, 0);
+  return { words, known: ok.length, morphs: m, index: ok.length ? m / ok.length : 0, longest: Math.max(0, ...ok.map(x => x.best.morphs.length)) };
+}
+const synthType = x => !x ? '' : x < 2 ? 'аналитический' : x < 3 ? 'синтетический' : 'полисинтетический';
+
+// ---------- фраза: глагол – дополнение – подлежащее ----------
+const SUBJ = { p1: 's1', p2: 's2', p3: '', p1p: 's1p', p2p: 's2p', p3p: 's3p' }, OBJ = { p1: 'b1', p2: 'b2', p3: 'b3', p1p: 'b1p', p2p: 'b2p', p3p: 'b3p' };
+// q: {s, sn, v, piece, neg, tense, ev, o, on, how: inc|su|lu, place, dir, ground, link}; s, o – слово или p1…p3p
+function sentence(S, q) {
+  const notes = [], ve = entry(S, q.v), W = { root: q.v, chain: [] };
+  if (!ve) return { words: [], notes: ['В словаре нет глаголов.'], text: '' };
+  if (q.piece) W.chain.push(q.piece);
+  if (q.neg) W.chain.push('neg');
+  Object.assign(W, { tense: q.tense, ev: q.ev, link: q.link });
+  const np = (f, num, cs, extra) => build(S, { root: f, chain: [], num, case: cs, ...extra });
+  const adds = ['for', 'cause', 'tell'].includes(q.piece), takes = ve[2] === 't' || adds, sPron = q.s in SUBJ;
+  let O = [], P = [], erg = false;
+  if (q.o && takes) {
+    if (q.o in OBJ) { W.obj = OBJ[q.o]; erg = true; }
+    else {
+      const how = adds ? 'lu' : q.how;
+      if (adds && q.how !== 'lu') notes.push('Окончание объекта здесь называет того, для кого или кем это делается, поэтому он определённый.');
+      if (how === 'inc') { W.inc = q.o; if (q.on) notes.push('Имя внутри глагола теряет число и падеж.'); }
+      else if (how === 'su') O = [np(q.o, q.on, 'ins')];
+      else { W.obj = q.on ? 'b3p' : 'b3'; O = [np(q.o, q.on)]; erg = true; }
+    }
+  } else if (q.o) notes.push('Этот глагол не берёт дополнения. Добавьте кусочек «для кого-то», «заставлять» или «велеть».');
+  if (q.place) {
+    if (!W.obj && !O.length) {
+      Object.assign(W, { place: q.place, dir: q.dir });
+      if (q.ground) { W.obj = 'b3'; O = [np(q.ground)]; erg = true; notes.push('Место вошло в глагол, а предмет стал объектом.'); }
+    } else {
+      P = [np(q.place, '', q.dir, q.ground ? { owner: 'o3' } : {})]; if (q.ground) P.push(np(q.ground, '', 'erg'));
+      notes.push('Объект уже есть, поэтому место стоит отдельно. В грамматике не сказано, где именно; здесь оно в конце.');
+    }
+  } else if (q.ground) { P = [np(q.ground, '', q.dir)]; }
+  if (sPron) W.subj = SUBJ[q.s]; else if (q.sn === 'pl') W.subj = 's3p';
+  const Sj = sPron ? [] : [np(q.s, q.sn, erg ? 'erg' : '')];
+  notes.unshift(sPron ? 'Местоимение не нужно: лицо видно по глаголу.' : erg ? 'У глагола есть объект, поэтому деятель стоит в эргативе.' : 'Определённого объекта нет, поэтому подлежащее в абсолютиве.');
+  const words = [build(S, W), ...O, ...Sj, ...P], t = words.map(w => w.text).join(' ');
+  return { words, notes, text: t[0].toUpperCase() + t.slice(1) + (q.link ? ',' : q.ev === 'ask' ? '?' : '.') };
+}
+
+// ---------- счёт ----------
+const LAP = 21, MAXN = 21 * 21 + 20;
+const point = k => ({ idx: (k <= 11 ? k : 22 - k) - 1, far: k > 11 });
+function numeral(S, n) {
+  const one = k => { const p = point(k); return S.digits[p.idx] + (p.far ? form(S, 'done') : ''); };
+  if (n < 1 || n > MAXN) return [];
+  const laps = Math.floor(n / LAP), rest = n % LAP, out = [];
+  if (laps > 1) out.push({ w: laps === LAP ? 'wira' : one(laps), v: laps });
+  if (laps) out.push({ w: 'wira', v: LAP });
+  if (rest) out.push({ w: one(rest), v: rest });
   return out;
 }
-
-// ---------- Фраза ----------
-const free = (S, id) => ({ f: S.forms[id] ?? FREE[id][2], g: FREE[id][0], root: true, slot: 'free', label: FREE[id][1] });
-// q: {s, o, v, place, spl, opl, tense, asp, neg}; s и o: 'n:<индекс>' или местоимение '1SG'
-function phrase(S, q) {
-  const P = S.P, notes = [], L = lang(S);
-  const verb = S.lex[q.v]; if (!verb) return { words: [], notes: ['Добавьте в словарь хотя бы один глагол.'] };
-  const trans = verb[2] === 'vt';
-  const core = ![0, 8].includes(P.cases);
-  const role = (r) => {
-    if (!core) return null;
-    const S_ = r === 'S', A = r === 'A';
-    return [() => 'BASE', () => r === 'O' ? 'ACC' : 'NOM', () => r === 'O' ? 'ACC0' : 'NOMM', () => A ? 'ERG' : 'ABS', () => A ? 'ERG' : S_ ? 'INTR' : 'ACC', () => A || (S_ && verb[2] !== 'vp') ? 'AGT' : 'PAT'][P.align]();
-  };
-  const np = (ref, pl, cs) => {
-    if (!String(ref).startsWith('n:')) {
-      const w = free(S, 'W' + ref), c = slots(S, 'n').find(s => s.id === 'case'), o = c && c.on && c.opts.find(o => o.id === cs);
-      if (!o || !o.f) return [[w]];
-      const m = { f: o.f, g: o.g, slot: 'case', label: o.label };
-      return c.place === 'sep' ? [[w], [m]] : [c.place === 'pre' ? [m, w] : [w, m]];
-    }
-    const e = S.lex[+ref.slice(2)]; if (!e) return [];
-    return build(S, 'n', e[0], e[1], { num: pl ? 'PL' : 'SG', case: cs });
-  };
-  const pron = !String(q.s).startsWith('n:');
-  const person = pron ? q.s : q.spl ? '3PL' : '3SG';
-  let V = build(S, 'v', verb[0], verb[1], { tense: q.tense, asp: q.asp, neg: q.neg ? 'NEG' : 'AFF', pers: person });
-  if (q.neg) {
-    if ([1, 3, 4, 5].includes(P.neg) && P.neg !== 4) V.unshift([free(S, 'WNEG')]);
-    if (P.neg === 2) {
-      const i = V.findIndex(w => w.some(m => m.slot === 'root')), aux = V[i].filter(m => m.slot === 'pers');
-      V[i] = V[i].filter(m => m.slot !== 'pers');
-      const pre = slots(S, 'v').find(s => s.id === 'pers')?.place === 'pre';
-      V.unshift(pre ? [...aux, free(S, 'WNEG')] : [free(S, 'WNEG'), ...aux]);
-      notes.push('«Не» здесь вспомогательный глагол: личный показатель переходит на него.');
-    }
-    if (P.neg === 4) notes.push('В этом типе отрицание бывает и словом, и аффиксом; здесь показан вариант с аффиксом.');
-  }
-  let subj = np(q.s, q.spl, role(trans ? 'A' : 'S')), clitic = null;
-  if (pron) {
-    if ([1, 5].includes(P.subj)) { subj = []; notes.push('Местоимение не нужно: лицо видно по глаголу.'); }
-    else if (P.subj === 2) { subj = []; const a = AFFIX[q.s]; clitic = { f: S.forms[q.s] ?? a[2], g: a[0], slot: 'pers', label: a[1] }; notes.push('Подлежащее – клитика: оно прицепилось к первому слову фразы.'); }
-    else if (P.subj === 3) { V = [...subj, ...V]; subj = []; notes.push('Местоимение стоит на особом месте, прямо перед глаголом.'); }
-    else if (P.subj === 4) { subj = []; notes.push('Местоимение опущено: в этом языке оно нужно только для ясности.'); }
-  }
-  const obj = trans ? np(q.o, q.opl, role('O')) : [];
-  if (!trans) notes.push('Глагол непереходный, дополнение не используется.');
-  let place = [];
-  if (q.place !== '' && q.place != null && S.lex[q.place]) {
-    const e = S.lex[q.place], cs = slots(S, 'n').find(s => s.id === 'case');
-    if (cs && cs.on && cs.opts.some(o => o.id === 'LOC')) place = build(S, 'n', e[0], e[1], { case: 'LOC' });
-    else { place = build(S, 'n', e[0], e[1], {}); if (P.adp === 0) place.push([free(S, 'WIN')]); else if (P.adp < 4) place.unshift([free(S, 'WIN')]); else notes.push('Нет ни местного падежа, ни предлогов: место понятно только из смысла.'); }
-  }
-  const ord = P.order === 6 ? 'SVO' : FEATURES.find(f => f.id === 'order').opts[P.order];
-  if (P.order === 6) notes.push('Основного порядка нет; показан один из возможных, SVO.');
-  let words = [...ord].flatMap(c => ({ S: subj, O: obj, V })[c]);
-  if (place.length) words = ord.endsWith('V') ? (ord[0] === 'S' ? [...subj, ...place, ...obj, ...V] : [...place, ...words]) : [...words, ...place];
-  if (clitic && words[0] && clitic.f) words[0] = [...words[0], clitic];
-  return { words: words.map(m => word(m, L)), order: ord, notes };
-}
-const lang = S => ({ cons: splitList(S.cons), vows: splitList(S.vows), syl: S.P.syl, stress: S.P.stress, ep: S.ep, hiatus: S.hiatus, glide: S.glide });
-
-// ---------- Счёт ----------
-const BODY = ['мизинец', 'безымянный', 'средний', 'указательный', 'большой палец', 'запястье', 'предплечье', 'локоть', 'плечо', 'плечевой сустав', 'ключица', 'ямка на груди'];
-const LAP = BODY.length * 2 - 1;
-function bodyNumber(n) {
-  const k = (n - 1) % LAP + 1, laps = Math.floor((n - 1) / LAP), far = k > BODY.length;
-  return { point: k, laps, far, idx: far ? LAP - k : k - 1 };
-}
-function toBase(n, b) { const d = []; do { d.unshift(n % b); n = Math.floor(n / b); } while (n); return d; }
-// Разложение: [{d: цифра, p: степень, v: вес}] от старших к младшим
-function decompose(n, mode, b) {
-  if (mode === 'mix') { // двадцатками до сотни, дальше десятками
-    const out = [], hi = toBase(Math.floor(n / 100), 10), r = n % 100;
-    if (n >= 100) hi.forEach((d, i) => d && out.push({ d, v: 100 * Math.pow(10, hi.length - 1 - i), p: 2 + hi.length - 1 - i }));
-    if (Math.floor(r / 20)) out.push({ d: Math.floor(r / 20), v: 20, p: 1 });
-    if (r % 20) out.push({ d: r % 20, v: 1, p: 0 });
-    return out;
-  }
-  const d = toBase(n, b); return d.map((x, i) => ({ d: x, p: d.length - 1 - i, v: Math.pow(b, d.length - 1 - i) })).filter(x => x.d);
-}
-function numeral(n, mode, b, C, L) {
-  if (n === 0) return [word([{ f: C.zero, g: '0', root: true }], L)];
-  let parts = decompose(n, mode, b);
-  if (C.low) parts = parts.reverse();
-  const out = [];
-  parts.forEach((x, i) => {
-    if (i && C.and) out.push(word([{ f: C.and, g: 'и' }], L));
-    const m = [];
-    if (x.d > 1 || !x.p) m.push({ f: C.digits[x.d - 1] || '', g: String(x.d), root: true, miss: !C.digits[x.d - 1] });
-    if (x.p) m.push({ f: C.powers[x.p - 1] || '', g: '×' + x.v, miss: !C.powers[x.p - 1] });
-    const w = word(m, L); w.miss = m.some(y => y.miss); w.part = x; out.push(w);
-  });
-  return out;
+function readNumber(S, text) {
+  const t = String(text).split(/\s+/).map(clean).filter(Boolean), one = w => { if (w === 'wira') return LAP; let i = S.digits.indexOf(w); if (i >= 0) return i + 1; const d = form(S, 'done'); if (w.endsWith(d)) { i = S.digits.indexOf(w.slice(0, -d.length)); if (i >= 0 && i < 10) return 21 - i; } return null; };
+  if (!t.length || t.length > 3) return null;
+  const v = t.map(one); if (v.includes(null)) return null;
+  if (t.length === 1) return v[0];
+  if (t.length === 3) return t[1] === 'wira' && v[2] < LAP ? v[0] * LAP + v[2] : null;
+  return t[1] === 'wira' ? v[0] * LAP : t[0] === 'wira' ? LAP + v[1] : null;
 }
 
-// ---------- Индекс синтеза (Дж. Гринберг) ----------
-function synthesis(text) {
-  const words = String(text).split(/\s+/).map(w => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}ʼː]+$/gu, '')).filter(Boolean);
-  const m = words.map(w => w.split(/[-=–·]+/).filter(Boolean).length);
-  const total = m.reduce((a, b) => a + b, 0);
-  return { words: words.length, morphs: total, index: words.length ? total / words.length : 0, longest: Math.max(0, ...m) };
+// ---------- слоги, корни, история ----------
+function grid(S) {
+  const g = {};
+  for (const id in AFF) { const f = form(S, id); (g[f] = g[f] || []).push(id); }
+  return g;
 }
-const synthType = x => !x ? 'нет данных' : x < 2 ? 'аналитический' : x < 3 ? 'синтетический' : 'полисинтетический';
+function randomRoot(n, rnd = Math.random) { let w = ''; const p = a => a[Math.floor(rnd() * a.length)]; for (let i = 0; i < n; i++) w += p(CONS) + p(VOW); return w; }
+const rootCount = n => (CONS.length + 1) * 3 * Math.pow(CONS.length * 3, n - 1);
+const LAWS = [
+  ['Придыхательные стали щелевыми', w => w.replace(/tʰ/g, 'θ').replace(/dʰ/g, 'ð').replace(/pʰ/g, 'f').replace(/kʰ/g, 'x')],
+  ['Перед e и j согласные смягчились', w => w.replace(/[tks](?=[ej])/g, c => ({ t: 'c', k: 'č', s: 'š' })[c]).replace(/([^aeiou])j/g, '$1')],
+  ['Пять гласных сжались в три', w => w.replace(/e/g, 'i').replace(/o/g, 'u')],
+  ['Конечные согласные отпали', w => w.replace(/[^aiu]+$/, '')]
+];
+function evolve(old) {
+  let w = String(old).toLowerCase().replace(/([tdpk])h/g, '$1ʰ').replace(/[^\p{L}ʰ]/gu, ''); const steps = [{ w, law: 'Древняя форма' }];
+  for (const [law, f] of LAWS) { const n = f(w); if (n !== w) steps.push({ w: n, law }); w = n; }
+  return { steps, w, bad: w ? badForm(w, true) : '' };
+}
 
-const api = { FEATURES, defaultPassport, parsePassport, RANGE, inventory, splitList, segment, join, syllables, stressIndex, word, budget, minSyllables, countLiquids, randomRoot, AFFIX, FREE, caseList, slots, formCount, build, clashes, phrase, lang, BODY, LAP, bodyNumber, toBase, decompose, numeral, synthesis, synthType };
+const api = { CONS, VOW, AFF, GROUPS, NONE, ids, PIECES, END_N, END_V, DIR, LEX, DIGITS, POINTS, form, clean, syl, accent, badForm, entry, isN, category, build, parse, show, analyse, synthType, sentence, LAP, MAXN, point, numeral, readNumber, grid, randomRoot, rootCount, evolve };
 if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.Engine = api;
 })(typeof self !== 'undefined' ? self : this);
