@@ -550,10 +550,21 @@
   const GROUP = [['', 'Любой вид'], ['a', 'Алфавиты'], ['c', 'Консонантные'], ['b', 'Слогоалфавиты'], ['s', 'Слоговые'], ['i', 'Иероглифические'], ['rtl', 'Справа налево'], ['ttb', 'Сверху вниз'], ['live', 'Есть в выборке языков']];
   const inGroup = (sc, g) => !g || sc.dir === g || (g === 'live' ? !!scrMask[sc.code] : g === 'i' ? !!sc.opt.s1 : g === 'a' ? 'ah'.includes(sc.kind) : sc.kind === g);
   let scrQ = '', scrG = '';
+  // Без отбора – пять лучших и свёрнутые остальные, с отбором – всё, что ему отвечает, одним списком
   function sift() {
-    const q = scrQ.trim().toLowerCase(); let n = 0;
-    for (const e of document.querySelectorAll('#allscr label.o')) { const sc = scriptById[e.dataset.sc], ok = inGroup(sc, scrG) && (!q || [sc.title, ...sc.ex, sc.about].join(' ').toLowerCase().includes(q)); e.hidden = !ok; n += ok; }
-    if ($('scrn')) $('scrn').textContent = n ? `Показано: ${n}` : 'Ничего не нашлось. Измените запрос или вид письма.';
+    const box = $('scrlist'); if (!box) return;
+    const q = scrQ.trim().toLowerCase().replace(/ё/g, 'е'), rank = rankScripts(st.ph, st.ch['12A'], st.type === 'r'), cur = rank.find(x => x.sc.id === st.scr);
+    const mine = list => cur && !list.includes(cur) ? `<p class="sub">Ваш выбор</p>${scriptRow(cur)}` : '';
+    if (q || scrG) {
+      const l = rank.filter(({ sc }) => inGroup(sc, scrG) && (!q || [sc.title, ...sc.ex, sc.about].join(' ').toLowerCase().replace(/ё/g, 'е').includes(q)));
+      $('scrn').textContent = l.length ? `Найдено: ${l.length} из ${rank.length}, от подходящих к неудобным` : 'Ничего не нашлось. Измените запрос или вид письма.';
+      box.innerHTML = l.map(scriptRow).join('') + mine(l);
+    } else {
+      const top = rank.slice(0, 5), rest = rank.slice(5).filter(x => x !== cur);
+      $('scrn').textContent = '';
+      box.innerHTML = `${top.map(scriptRow).join('')}${mine(top)}<details class="mph" data-scr${moreScr ? ' open' : ''}><summary>Остальные письменности: ${rest.length}, от подходящих к неудобным</summary><div>${rest.map(scriptRow).join('')}</div></details>`;
+    }
+    box.querySelectorAll('[data-sc]').forEach(e => onView.observe(e));
   }
   // Шрифт письменности просим, когда её строка появляется на экране: сразу грузить полторы сотни шрифтов слишком долго
   const onView = new IntersectionObserver(l => l.forEach(e => { if (e.isIntersecting) { onView.unobserve(e.target); const d = e.target.dataset; if (d.sc) scriptFont(scriptById[d.sc]); else loadFont(d.font, d.text); } }), { rootMargin: '600px' });
@@ -592,15 +603,12 @@
     const plain = (id, t, d) => `<label class="o${st.scr === id ? ' on' : ''}"><input type="radio" name="scr" id="scr-${id || 'none'}" value="${id}"${st.scr === id ? ' checked' : ''}><span class="l">${t}</span><span class="g">${d}</span></label>`;
     const tail = plain('own', 'Своя письменность', 'Придумайте буквы сами: ниже появится таблица звуков, куда их можно вписать.') + plain('', 'Без письменности', 'Язык остаётся устным или вы решите позже.');
     if (st.ph.length < 3) { $('writing').innerHTML = `<p class="cond">Чтобы подобрать письменность, нужен набор звуков. <a href="#fonet">Выбрать звуки</a></p><fieldset aria-label="Письменность">${tail}</fieldset>${drawAlphabet()}`; return; }
-    const rank = rankScripts(st.ph, st.ch['12A'], st.type === 'r'), top = rank.slice(0, 5), rest = rank.slice(5), cur = rest.find(x => x.sc.id === st.scr);
     $('writing').innerHTML = `<h3 class="g">Что подходит вашим звукам</h3><p class="lead">Лучшие из ${window.SCRIPTS.length} образцов существующих письменностей. Фраза записана на вашем языке каждой из них. Процент показывает, насколько легко записать ваши ${plural(st.ph.length, 'звук', 'звука', 'звуков')}.</p>
-      <fieldset aria-label="Письменность">${top.map(scriptRow).join('')}${cur ? `<p class="sub">Ваш выбор</p>${scriptRow(cur)}` : ''}
-      <details class="mph" data-scr${moreScr ? ' open' : ''}><summary>Остальные письменности: ${rest.length - (cur ? 1 : 0)}, от подходящих к неудобным</summary>
-        <div class="filters"><input type="search" id="scrq" placeholder="Название, язык, страна" aria-label="Поиск письменности" value="${esc(scrQ)}"><select id="scrg" aria-label="Вид письма">${GROUP.map(([v, t]) => `<option value="${v}"${v === scrG ? ' selected' : ''}>${t}</option>`).join('')}</select></div><p class="about" id="scrn" role="status"></p>
-        <div id="allscr">${rest.filter(x => x !== cur).map(scriptRow).join('')}</div></details>
+      <div class="filters"><input type="search" id="scrq" placeholder="Название, язык, страна" aria-label="Поиск письменности" value="${esc(scrQ)}"><select id="scrg" aria-label="Вид письма">${GROUP.map(([v, t]) => `<option value="${v}"${v === scrG ? ' selected' : ''}>${t}</option>`).join('')}</select></div><p class="about" id="scrn" role="status"></p>
+      <fieldset aria-label="Письменность"><div id="scrlist"></div>
       <details class="mph" data-ref><summary>Письменности, которые нельзя подобрать по звукам</summary><p class="about">Если такое письмо вам нравится, выберите «Своя письменность» и впишите его знаки сами.</p><ul class="near">${window.SCRIPTS_MORE.map(x => `<li${x.font ? ` data-font="${x.font}" data-text="${x.sample}"` : ''}><b>${esc(x.title)}</b>${x.sample ? ` <bdi class="scr" style="font-size:26px;font-family:'${x.font}'">${x.sample}</bdi>` : ''}<br><small>${esc(x.about)}</small></li>`).join('')}</ul></details>${tail}</fieldset>
       <div id="alphabet">${drawAlphabet()}</div><h3 class="sub">Признаки письма</h3>`;
-    document.querySelectorAll('#writing [data-sc], #writing [data-font]').forEach(e => onView.observe(e));
+    document.querySelectorAll('#writing [data-font]').forEach(e => onView.observe(e));
     sift();
   }
   function setSounds(list) {
