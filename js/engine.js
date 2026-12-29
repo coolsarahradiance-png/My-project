@@ -19,6 +19,10 @@ export function shuffle(a, rnd = Math.random) {
   return a;
 }
 
+// Отдельные значения перевода без пояснений в скобках: по ним видно, что два слова пересекаются.
+const senses = t => String(t).replace(/\([^)]*\)/g, '').split(/[,/;]/).map(norm).filter(Boolean);
+const overlap = (a, b) => { const s = new Set(senses(a)); return senses(b).some(x => s.has(x)); };
+
 export const allLessons = course => course.units.flatMap(u => u.lessons);
 export const allWords = course => allLessons(course).flatMap(l => l.words || []);
 export const checkId = unit => unit.id + ':check';
@@ -58,15 +62,40 @@ function distractors(pool, answer, key, n, rnd) {
 
 const pick = (word, dir, pool, rnd) => {
   const [from, to] = dir === 'f' ? ['w', 't'] : ['t', 'w'];
-  // Синонимы (то же слово или тот же перевод) не могут быть неверными вариантами.
-  const others = pool.filter(x => norm(x.w) !== norm(word.w) && norm(x.t) !== norm(word.t));
+  // Синонимы (то же слово или общее значение) не могут быть неверными вариантами.
+  const others = pool.filter(x => norm(x.w) !== norm(word.w) && !overlap(x.t, word.t));
+  // Сначала одна форма того же корня, затем слова того же класса, затем остальные.
+  const kin = word.root ? distractors(others.filter(x => x.root === word.root), word[to], to, 1, rnd) : [];
+  const wrong = [...kin];
+  for (const group of [others.filter(x => x.cls === word.cls), others]) {
+    for (const d of distractors(group, word[to], to, 3, rnd)) {
+      if (wrong.length < 3 && !wrong.some(x => norm(x) === norm(d))) wrong.push(d);
+    }
+  }
   return {
     type: 'pick', dir, q: word[from], ipa: dir === 'f' ? word.ipa : undefined, answer: word[to],
-    options: shuffle([word[to], ...distractors(others, word[to], to, 3, rnd)], rnd), words: [word.w],
+    hint: dir === 'r' ? word.cls : undefined, options: shuffle([word[to], ...wrong], rnd), words: [word.w],
   };
 };
 
-const typeWord = word => ({ type: 'type', q: word.t, answers: [word.w, ...(word.alt || [])], words: [word.w] });
+// Форма с приставкой или суффиксом: неверные варианты — другие формы того же корня и той же приставки.
+function formStep(f, forms, i, rnd) {
+  if (i % 3 === 2) return { type: 'type', q: f.t, hint: `корень ${f.root}`, answers: [f.w, ...(f.alt || [])], words: [f.base] };
+  const dir = i % 3 ? 'r' : 'f', [from, to] = dir === 'f' ? ['w', 't'] : ['t', 'w'];
+  const others = forms.filter(x => x.w !== f.w && x.t !== f.t);
+  const wrong = [...new Set([...distractors(others.filter(x => x.root === f.root), f[to], to, 2, rnd), ...distractors(others, f[to], to, 3, rnd)])].slice(0, 3);
+  return { type: 'pick', dir, q: f[from], answer: f[to], options: shuffle([f[to], ...wrong], rnd), words: [f.base] };
+}
+
+// Если под перевод подходит и другое слово курса, оно тоже засчитывается.
+function typeWord(word, pool, showRoot) {
+  const need = senses(word.t);
+  const twins = pool.filter(x => x.w !== word.w && !x.aff && (!word.cls || x.cls === word.cls) && need.every(s => senses(x.t).includes(s)));
+  return {
+    type: 'type', q: word.t, hint: [word.cls, showRoot && word.root && `корень ${word.root}`].filter(Boolean).join(', ') || undefined,
+    answers: [word.w, ...(word.alt || []), ...twins.map(x => x.w)], words: [word.w],
+  };
+}
 
 const inSentence = (s, words) => {
   const hay = ` ${norm(s.s)} `;
@@ -93,7 +122,7 @@ function gap(s, sentences, words, rnd) {
   const ts = tokens(s.s);
   if (ts.length < 2) return null;
   const i = Math.floor(rnd() * ts.length);
-  const pool = [...sentences.flatMap(x => tokens(x.s)), ...words.map(w => w.w).filter(w => !/\s|^-|-$/.test(w))].map(w => ({ w: norm(w) }));
+  const pool = [...sentences.flatMap(x => tokens(x.s)), ...words.filter(w => !w.aff).map(w => w.w).filter(w => !/\s/.test(w))].map(w => ({ w: norm(w) }));
   // Вариант, который даёт другой допустимый ответ, неверным быть не может.
   const ok = new Set([s.s, ...(s.altS || [])].map(norm));
   const safe = pool.filter(p => !ok.has(norm(ts.map((t, j) => (j === i ? p.w : t)).join(' '))));
@@ -107,10 +136,10 @@ function gap(s, sentences, words, rnd) {
 const typeSentence = (s, words) => ({ type: 'type', q: s.t, answers: [s.s, ...(s.altS || [])], words: inSentence(s, words), long: true });
 
 const match = (words, rnd) => {
-  const uniq = [], a = new Set(), b = new Set();
+  const uniq = [], a = new Set();
   for (const w of shuffle(words, rnd)) {
-    if (a.has(norm(w.w)) || b.has(norm(w.t))) continue;
-    a.add(norm(w.w)); b.add(norm(w.t));
+    if (a.has(norm(w.w)) || uniq.some(x => overlap(x.t, w.t))) continue;
+    a.add(norm(w.w));
     uniq.push({ w: w.w, t: w.t });
     if (uniq.length === 5) break;
   }
@@ -132,14 +161,27 @@ export function lessonSession(course, lessonId, rnd = Math.random) {
   const pool = seen.length >= 4 ? seen : allWords(course);
   const known = lessons.slice(0, at + 1).flatMap(l => l.sentences || []);
   const steps = [];
+  const later = [];
   for (let i = 0; i < words.length; i += 3) {
     const part = words.slice(i, i + 3);
-    part.forEach(word => steps.push({ type: 'intro', word, words: [] }));
-    shuffle(part, rnd).forEach((w, j) => steps.push(pick(w, (i + j) % 2 ? 'r' : 'f', pool, rnd)));
+    if (part.length === 3 && part.every(w => w.root && w.root === part[0].root)) {
+      // Корень с тремя формами: одна карточка, одна проверка сразу, остальные вперемешку позже.
+      steps.push({ type: 'root', root: part[0].root, forms: part, words: [] });
+      const [first, ...rest] = shuffle(part, rnd);
+      steps.push(pick(first, 'f', pool, rnd));
+      later.push(...rest);
+    } else {
+      part.forEach(word => steps.push({ type: 'intro', word, words: [] }));
+      shuffle(part, rnd).forEach((w, j) => steps.push(pick(w, (i + j) % 2 ? 'r' : 'f', pool, rnd)));
+    }
   }
+  shuffle(later, rnd).forEach((w, i) => steps.push(i % 3 === 2 ? typeWord(w, seen, true) : pick(w, i % 3 ? 'f' : 'r', pool, rnd)));
   steps.push(match(words, rnd));
+  const forms = lesson.forms || [];
+  shuffle(forms, rnd).slice(0, 9).forEach((f, i) => steps.push(formStep(f, forms, i, rnd)));
   shuffle(sentences, rnd).forEach((s, i) => steps.push(sentenceStep(s, i, known, seen, rnd)));
-  if (words.length) steps.push(typeWord(shuffle(words, rnd)[0]));
+  const plain = words.filter(w => !w.aff);
+  if (plain.length && !later.length) steps.push(typeWord(shuffle(plain, rnd)[0], seen));
   return steps.filter(Boolean);
 }
 
@@ -147,8 +189,11 @@ export function checkSession(course, unitId, rnd = Math.random) {
   const unit = course.units.find(u => u.id === unitId);
   const words = unit.lessons.flatMap(l => l.words || []), sentences = unit.lessons.flatMap(l => l.sentences || []);
   const pool = words.length >= 4 ? words : allWords(course);
+  const forms = unit.lessons.flatMap(l => l.forms || []);
+  const count = Math.max(5, 14 - Math.min(8, sentences.length) - Math.min(4, forms.length));
   return shuffle([
-    ...shuffle(words, rnd).slice(0, 5).map((w, i) => (i > 2 ? typeWord(w) : pick(w, i % 2 ? 'r' : 'f', pool, rnd))),
+    ...shuffle(words, rnd).slice(0, count).map((w, i) => (i % 5 > 2 && !w.aff ? typeWord(w, allWords(course)) : pick(w, i % 2 ? 'r' : 'f', pool, rnd))),
+    ...shuffle(forms, rnd).slice(0, 4).map((f, i) => formStep(f, forms, i, rnd)),
     ...shuffle(sentences, rnd).slice(0, 8).map((s, i) => sentenceStep(s, i, sentences, words, rnd)),
     match(words, rnd),
   ].filter(Boolean), rnd);
@@ -158,9 +203,9 @@ export function checkSession(course, unitId, rnd = Math.random) {
 export function reviewSession(course, stats, now = Date.now(), rnd = Math.random) {
   const all = allWords(course), learnt = all.filter(w => stats[w.w]);
   const chosen = shuffle(learnt, rnd).sort((a, b) =>
-    (stats[b.w].due <= now) - (stats[a.w].due <= now) || stats[a.w].box - stats[b.w].box).slice(0, 10);
+    (stats[b.w].due <= now) - (stats[a.w].due <= now) || stats[a.w].box - stats[b.w].box).slice(0, 12);
   const pool = learnt.length >= 4 ? learnt : all;
-  const steps = chosen.map((w, i) => (i % 3 === 2 ? typeWord(w) : pick(w, i % 3 ? 'r' : 'f', pool, rnd)));
+  const steps = chosen.map((w, i) => (i % 3 === 2 && !w.aff ? typeWord(w, all) : pick(w, i % 3 ? 'r' : 'f', pool, rnd)));
   return [...steps, match(chosen, rnd)].filter(Boolean);
 }
 

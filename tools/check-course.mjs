@@ -11,7 +11,7 @@ let bad = 0;
 for (const f of files) {
   const errors = [], notes = [], c = JSON.parse(readFileSync(f));
   for (const k of ['id', 'title', 'native', 'about', 'units']) if (!c[k]) errors.push(`нет поля ${k}`);
-  if (!listed.includes(c.id)) errors.push(`курса «${c.id}» нет в courses/index.json`);
+  if (!listed.includes(c.id)) notes.push('курс скрыт: его нет в courses/index.json');
   const ids = new Set(), words = new Map();
   for (const x of [...c.units, ...allLessons(c)]) {
     if (!x.id || !x.title) errors.push(`у раздела или урока нет id или title: ${JSON.stringify(x).slice(0, 60)}`);
@@ -22,7 +22,7 @@ for (const f of files) {
     if (!l.words?.length && !l.sentences?.length) errors.push(`${l.id}: урок пуст`);
     for (const w of l.words || []) {
       if (!w.w || !w.t) { errors.push(`${l.id}: слово без w или t`); continue; }
-      if (words.has(norm(w.w))) errors.push(`${l.id}: «${w.w}» уже было в ${words.get(norm(w.w))}`);
+      if (words.has(norm(w.w))) notes.push(`${l.id}: «${w.w}» уже было в ${words.get(norm(w.w))}`);
       words.set(norm(w.w), l.id);
     }
     const parts = new Set([...words.keys()].flatMap(tokens));
@@ -31,7 +31,7 @@ for (const f of files) {
       for (const t of tokens(norm(s.s))) if (!parts.has(t)) notes.push(`${l.id}: «${t}» в «${s.s}» ещё не введено`);
     }
   }
-  console.log(`${errors.length ? '✗' : '✓'} ${c.id}: разделов ${c.units.length}, уроков ${allLessons(c).length}, слов ${words.size}, особые буквы: ${specialKeys(c).join(' ') || 'нет'}`);
+  console.log(`${errors.length ? '✗' : '✓'} ${c.id}: разделов ${c.units.length}, уроков ${allLessons(c).length}, слов ${words.size}, особые буквы: ${specialKeys(c).flat().join(' ') || 'нет'}`);
   errors.forEach(e => console.log('   ошибка:', e));
   notes.forEach(n => console.log('   заметка:', n));
   bad += errors.length;

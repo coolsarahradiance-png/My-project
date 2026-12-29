@@ -51,7 +51,7 @@ function pathView() {
     const at = mine.findIndex(n => n === nodes.find(q => q.id === now?.id));
     const mx = at >= 0 && (pts[at][0] <= 160 ? pts[at][0] + 116 : pts[at][0] - 116);
     return `<section class="unit" style="--h:${HUES[ui % HUES.length]}">
-      <header><div><h2>${esc(u.title)}</h2><p>${mine.filter(n => cs().done[n.id]).length} из ${mine.length} пройдено</p></div>
+      <header><div><h2>${esc(u.title)}</h2><p>${mine.filter(n => cs().done[n.id]).length} из ${mine.length} пройдено${u.level ? `, уровень ${esc(u.level)}` : ''}</p></div>
       ${u.guide?.length ? `<button class="btn dark" data-guide="${esc(u.id)}">Правила</button>` : ''}</header>
       ${scene.map((w, i) => `<span class="scene" aria-hidden="true" style="top:${130 + i * 78}px;${i % 2 ? 'left:calc(50% + 215px)' : 'right:calc(50% + 215px)'}">${esc(w)}</span>`).join('')}
       <div class="trail" style="height:${mine.length * GAP}px"><svg viewBox="0 0 320 ${mine.length * GAP}" aria-hidden="true"><path d="${d}"/></svg>
@@ -74,12 +74,21 @@ function wordsView() {
 function wordRows() {
   const q = E.norm(find);
   const list = E.allWords(course).filter(w => !q || [w.w, w.t, w.root].some(x => x && E.norm(x).includes(q)));
+  const shown = new Set();
   return list.map(w => {
-    const box = cs().words[w.w]?.box ?? -1;
-    return `<li><div><b lang="art">${esc(w.w)}</b>${w.ipa ? `<small>[${esc(w.ipa)}]</small>` : ''}${w.root ? `<small>корень ${esc(w.root)}</small>` : ''}</div>
-      <div>${esc(w.t)}${w.note ? `<small>${esc(w.note)}</small>` : ''}</div>
-      ${box < 0 ? '<small>не изучено</small>' : `<span class="power" role="img" aria-label="Крепость ${box} из 5">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= box ? 'on' : ''}"></i>`).join('')}</span>`}</li>`;
+    if (w.root && w.cls) { // корень показывается одной строкой со всеми формами
+      if (shown.has(w.root)) return '';
+      shown.add(w.root);
+      const forms = E.allWords(course).filter(x => x.root === w.root && x.cls);
+      return `<li class="root"><h3>${esc(w.root)}</h3>${forms.map(f => `<div><b lang="art">${esc(f.w)}</b><span>${esc(f.t)}</span>${power(f)}</div>`).join('')}</li>`;
+    }
+    return `<li><div><b lang="art">${esc(w.w)}</b>${w.ipa ? `<small>[${esc(w.ipa)}]</small>` : ''}${w.cls ? `<small>${esc(w.cls)}</small>` : ''}</div>
+      <div>${esc(w.t)}${w.note ? `<small>${esc(w.note)}</small>` : ''}</div>${power(w)}</li>`;
   }).join('') || '<li><span>Ничего не нашлось. Попробуй другую часть слова.</span></li>';
+}
+function power(w) {
+  const box = cs().words[w.w]?.box ?? -1;
+  return box < 0 ? '<small>новое</small>' : `<span class="power" role="img" aria-label="Крепость ${box} из 5">${[1, 2, 3, 4, 5].map(i => `<i class="${i <= box ? 'on' : ''}"></i>`).join('')}</span>`;
 }
 
 function reviewView() {
@@ -142,14 +151,19 @@ function body(s, p) {
   const lock = p.state ? 'disabled' : '';
   if (s.type === 'intro') {
     const w = s.word;
-    return `<h1>Новое слово</h1><div class="new">${mascot('hi')}<strong lang="art">${esc(w.w)}</strong>${w.ipa ? `<span>[${esc(w.ipa)}]</span>` : ''}${sound(w.w)}<span class="tr">${esc(w.t)}</span>${w.root ? `<span>Корень: ${esc(w.root)}</span>` : ''}${w.note ? `<p>${esc(w.note)}</p>` : ''}</div>`;
+    return `<h1>${w.aff ? (w.cls === 'суффикс' ? 'Новый суффикс' : 'Новая приставка') : 'Новое слово'}</h1><div class="new">${mascot('hi')}<strong lang="art">${esc(w.w)}</strong>${w.ipa ? `<span>[${esc(w.ipa)}]</span>` : ''}${sound(w.w)}<span class="tr">${esc(w.t)}</span>${w.cls ? `<span>${esc(w.cls)}</span>` : ''}${w.root ? `<span>Корень: ${esc(w.root)}</span>` : ''}${w.note ? `<p>${esc(w.note)}</p>` : ''}</div>`;
+  }
+  if (s.type === 'root') {
+    return `<h1>Новый корень</h1><div class="new">${mascot('hi')}<strong lang="art">${esc(s.root)}</strong>
+      <div class="forms">${s.forms.map(f => `<div><b lang="art">${esc(f.w)}</b><span>${esc(f.t)}</span><small>${esc(f.cls)}</small></div>`).join('')}</div>${s.forms.filter(f => f.note).map(f => `<p>${esc(f.note)}</p>`).join('')}</div>`;
   }
   const h = `<h1>${esc(HEAD[s.type](s))}</h1>`;
   const mood = p.state === 'good' ? 'joy' : p.state === 'bad' ? 'sad' : 'think';
   const ask = (q, extra = '', spoken) => `<div class="ask">${mascot(mood)}<div class="say">${spoken ? sound(q) : ''}${esc(q)}${extra}</div></div>`;
+  const small = x => (x ? `<small>${esc(x)}</small>` : '');
   const cls = o => (p.state && E.isRight(s, o) ? 'ok' : p.ans === o ? (p.state ? 'no' : 'sel') : '');
   const opts = () => `<div class="opts">${s.options.map((o, i) => `<button class="opt ${cls(o)}" data-opt="${i}" ${lock} aria-pressed="${p.ans === o}"><kbd aria-hidden="true">${i + 1}</kbd>${esc(o)}</button>`).join('')}</div>`;
-  if (s.type === 'pick') return h + ask(s.q, s.ipa ? `<small>[${esc(s.ipa)}]</small>` : '', s.dir === 'f') + opts();
+  if (s.type === 'pick') return h + ask(s.q, (s.ipa ? `<small>[${esc(s.ipa)}]</small>` : '') + small(s.hint), s.dir === 'f') + opts();
   if (s.type === 'gap') return `${h}${ask(s.hint)}<p class="gapline">${esc(s.before)} <span>${p.ans ? esc(p.ans) : '&nbsp;'}</span> ${esc(s.after)}</p>${opts()}`;
   if (s.type === 'build') {
     const used = p.ans || [];
@@ -158,8 +172,11 @@ function body(s, p) {
   }
   if (s.type === 'type') {
     const keys = E.specialKeys(course);
-    return `${h}${ask(s.q)}<input id="answer" class="field" ${lock} value="${esc(p.ans)}" aria-label="Ответ" placeholder="${esc(course.title)}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
-      ${keys.length ? `<div class="keys" role="group" aria-label="Особые буквы">${keys.map(k => `<button class="tile" data-key="${esc(k)}" ${lock}>${esc(k)}</button>`).join('')}</div>` : ''}`;
+    const rows = Array.isArray(keys[0]); // полная раскладка языка: системная клавиатура не нужна
+    const key = k => `<button class="tile" data-key="${esc(k)}" ${lock}>${esc(k)}</button>`;
+    return `${h}${ask(s.q, small(s.hint))}<input id="answer" class="field" ${rows ? 'inputmode="none"' : ''} ${lock} value="${esc(p.ans)}" aria-label="Ответ" placeholder="${esc(course.title)}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+      ${rows ? `<div class="board" role="group" aria-label="Клавиатура языка">${keys.map((r, i) => `<div>${r.map(key).join('')}${i === keys.length - 1 ? `<button class="tile wide" data-key=" " ${lock}>пробел</button><button class="tile" data-erase="1" ${lock} aria-label="Стереть">⌫</button>` : ''}</div>`).join('')}</div>`
+        : keys.length ? `<div class="keys" role="group" aria-label="Особые буквы">${keys.map(key).join('')}</div>` : ''}`;
   }
   const m = p.ans ||= { sel: null, done: [], miss: null };
   const col = (side, list) => `<div>${list.map(t => {
@@ -170,12 +187,13 @@ function body(s, p) {
   return `${h}<div class="pairs">${col('w', s.left)}${col('t', s.right)}</div>`;
 }
 
-const ready = (s, a) => s.type === 'intro' || (s.type === 'match' ? a?.done.length === s.pairs.length : s.type === 'type' ? !!a?.trim() : s.type === 'build' ? a?.length > 0 : !!a);
+const isCard = s => s.type === 'intro' || s.type === 'root';
+const ready = (s, a) => isCard(s) || (s.type === 'match' ? a?.done.length === s.pairs.length : s.type === 'type' ? !!a?.trim() : s.type === 'build' ? a?.length > 0 : !!a);
 
 function foot(s, p) {
   if (!p.state) {
-    const label = s.type === 'intro' || s.type === 'match' ? 'Дальше' : 'Проверить';
-    return `<div class="foot"><div>${s.type === 'intro' || s.type === 'match' ? '<span></span>' : '<button class="btn plain" data-do="skip">Не знаю</button>'}<button id="go" class="btn" data-do="go" ${ready(s, p.ans) ? '' : 'disabled'}>${label}</button></div></div>`;
+    const label = isCard(s) || s.type === 'match' ? 'Дальше' : 'Проверить';
+    return `<div class="foot"><div>${isCard(s) || s.type === 'match' ? '<span></span>' : '<button class="btn plain" data-do="skip">Не знаю</button>'}<button id="go" class="btn" data-do="go" ${ready(s, p.ans) ? '' : 'disabled'}>${label}</button></div></div>`;
   }
   const ok = p.state === 'good';
   return `<div class="foot ${p.state}"><div><p role="status"><strong>${ok ? 'Верно!' : 'Правильный ответ'}</strong>${ok ? '' : esc(E.rightAnswer(s))}</p><button id="go" class="btn ${ok ? 'dark' : ''}" data-do="go">Дальше</button></div></div>`;
@@ -188,7 +206,7 @@ function go(skip) {
   if (p.end) return;
   if (p.state) return next(p.state === 'good');
   if (!skip && !ready(s, p.ans)) return;
-  if (s.type === 'intro') return next(true);
+  if (isCard(s)) return next(true);
   if (s.type === 'match') { s.words.forEach(w => { p.res[w] ??= true; }); return next(true); }
   const right = !skip && E.isRight(s, value(s, p.ans));
   s.words.forEach(w => { p.res[w] = right && p.res[w] !== false; });
@@ -270,6 +288,17 @@ document.addEventListener('click', e => {
     const i = $('#answer'), at = i.selectionStart, to = i.selectionEnd;
     i.value = i.value.slice(0, at) + d.key + i.value.slice(to);
     i.focus(); i.setSelectionRange(at + d.key.length, at + d.key.length);
+    p.ans = i.value; $('#go').disabled = !ready(s, p.ans);
+    return;
+  } else if (d.erase) {
+    const i = $('#answer'), to = i.selectionEnd;
+    let at = i.selectionStart;
+    if (at === to && at > 0) {
+      const left = i.value.slice(0, at); // ph, kx, ɭ˔ стираются целиком, как и набираются
+      at -= E.specialKeys(course).flat().filter(k => left.endsWith(k)).reduce((m, k) => Math.max(m, k.length), 1);
+    }
+    i.value = i.value.slice(0, at) + i.value.slice(to);
+    i.focus(); i.setSelectionRange(at, at);
     p.ans = i.value; $('#go').disabled = !ready(s, p.ans);
     return;
   } else if (d.side) {
