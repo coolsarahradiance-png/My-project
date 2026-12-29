@@ -218,6 +218,10 @@ def parse_scripts():
     return out
 
 
+def parse_more():
+    return [dict(zip(('title', 'font', 'sample', 'about'), line.split('|'))) for line in lines('scripts_more')]
+
+
 def own_script(path):
     """ISO 639-3 -> код действующей письменности. Берём только записи, подтверждённые редакторами langtags."""
     out = {}
@@ -603,7 +607,7 @@ def main():
         ',\n'.join(f'{i}:"' + ''.join(chr(0x100 + n) for n in sorted(h)) + '"' for i, h in sorted(have.items())) + '};\n', encoding='utf-8')
     (out / 'scripts.js').write_text(
         '// Собрано scripts/build_data.py, не править вручную\nwindow.SCRIPTS=[\n' + ',\n'.join(map(dump, scripts)) +
-        f'];\n// письменность языка: символ = 0x100 + номер в SCODES\nwindow.SCODES={dump(codes_used)};\nwindow.SCR="' +
+        f'];\n// письменности без подбора по звукам\nwindow.SCRIPTS_MORE={dump(parse_more())};\n// письменность языка: символ = 0x100 + номер в SCODES\nwindow.SCODES={dump(codes_used)};\nwindow.SCR="' +
         ''.join(chr(0x100 + codes_used.index(wrote[i])) if i in wrote else '.' for i in range(len(table))) + '";\n', encoding='utf-8')
     print('Типы:', {t['id']: t['n'] for t in types}, 'без типа', typ.count(None), '| звуков', len(flat), 'инвентарей', len(have))
     nv = sum(len(f['vals']) for f in feats)

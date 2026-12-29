@@ -3,7 +3,7 @@
 # @тип|признаки – языкообразующие признаки в порядке выбора; пустой тип – общий порядок
 #   Звуковых признаков здесь нет: на доли грамматики они не влияют (см. quiet в site/app.js)
 # раздел|признаки – важные признаки раздела. Кто нигде не назван, идёт после них, по влиянию на другие признаки (считает build_data.py)
-=fonet fonol morph order align case noun verb np pron voice mood neg quest num pred complex pismo
+=fonet fonol pismo morph order align case noun verb np pron voice mood neg quest num pred complex
 @|81A 83A 26A 49A 98A 23A 102A 100A 22A 20A 85A 69A 30A 33A 37A 66A 65A 55A
 @i|81A 83A 85A 55A 69A 65A GB118 86A 87A 90A 37A 39A 33A 101A 112A 93A
 @a|81A 83A 26A 49A 98A 102A 22A 23A 85A 24A 33A 30A 57A 69A 66A 65A 107A 111A

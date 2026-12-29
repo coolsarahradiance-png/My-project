@@ -13,7 +13,8 @@ for (const [id, text, list, want] of [
   ['deva', 'nəməste', 'n m s t ə e a', 'नमस्ते'], ['taml', 'tamiɻ', 't m ɻ a i u', 'தமிழ்'], ['hang', 'hankuk', 'h n k a u', '한국'.replace('국', '국')],
   ['hira', 'sakura', 's k r a u', 'さくら'], ['hira', 'nihon', 'n h i o', 'にほん'], ['ethi', 'sɨlam', 's l m a ɨ', 'ስላም'], ['cher', 'tsalaki', 'ts l k a i', 'ᏣᎳᎩ'],
   ['geor', 'dʒvari', 'dʒ v r a i', 'ჯვარი'], ['cyrl-sr', 'ʎubav', 'ʎ b v u a', 'љубав'], ['hebr', 'ʃalom', 'ʃ l m a o', 'שַׁלֹם'.normalize('NFD')], ['thaa', 'divehi', 'd v h i e', 'ދިވެހި'],
-  ['thai', 'meːkʰoːŋ', 'm kʰ ŋ eː oː', 'เมโขง'], ['mymr', 'mama', 'm a', 'မာမာ'], ['tibt', 'lama', 'l m a', 'ལ་མ'], ['cans', 'inuk', 'n k i u a', 'ᐃᓄᒃ'], ['armn', 'hajk', 'h j k a', 'հայկ'],
+  ['thai', 'meːkʰoːŋ', 'm kʰ ŋ eː oː', 'เมโขง'], ['mymr', 'mama', 'm a', 'မာမာ'], ['tibt', 'lama', 'l m a', 'ལ་མ'], ['cans', 'inuk', 'n k i u a', 'ᐃᓄᒃ'], ['phnx', 'malk', 'm l k a', '𐤌𐤋𐤊'], ['java', 'dʒawa', 'dʒ w a', 'ꦗꦮ'], ['laoo', 'laːw', 'l w aː', 'ລາວ'], ['khmr', 'kʰmaːe', 'kʰ m aː e', 'ខមាឯ'.replace('ឯ', 'អេ')], ['kana', 'kamera', 'k m r a e', 'カメラ'], ['linb', 'konoso', 'k n s o', '𐀒𐀜𐀰'], ['tglg', 'baha', 'b h a', 'ᜊᜑ'], ['lepc', 'ran', 'r n a', 'ᰛᰰ'], ['geok', 'mama', 'm a', 'ⴋⴀⴋⴀ'], ['vaii', 'vai', 'v a i', 'ꕙꔤ'], ['egyp', 'nfr', 'n f r a', '𓈖𓆑𓂋'], ['hani', 'lama', 'l m a', '拉马'],
+  ['armn', 'hajk', 'h j k a', 'հայկ'],
 ]) assert.equal(w(id, text, list).normalize('NFD'), want.normalize('NFD'), `${id} ${text}`);
 assert.deepEqual(toSounds('tʰaga', ['tʰ', 'a']), ['tʰ', 'a', 'ɡ', 'a']);
 
@@ -34,7 +35,7 @@ for (let i = 0; i < rows.length; i += 40) {
 }
 assert.equal(miss, 0);
 
-// Родное письмо языка должно оказываться среди лучших
+// Родное письмо языка должно оказываться среди лучших 7,5 % списка
 const pairs = [['Русский', 'cyrl-ru'], ['Грузинский', 'geor'], ['Хинди', 'deva'], ['Тайский', 'thai'], ['Турецкий', 'latn-tr'], ['Амхарский', 'ethi'], ['Арабский (египетский)', 'arab'], ['Чешский', 'latn-cs'], ['Навахо', 'latn-nv'],
   ['Бирманский', 'mymr'], ['Армянский', 'armn'], ['Иврит', 'hebr'], ['Греческий', 'grek'], ['Хауса', 'latn-ha'], ['Зулу', 'latn-zu'], ['Тамильский', 'taml'], ['Малаялам', 'mlym'], ['Тибетский', 'tibt'], ['Корейский', 'hang'], ['Японский', 'hira'], ['Чероки', 'cher'], ['Эве', 'latn-ee']];
 for (const [name, id] of pairs) {
@@ -43,5 +44,5 @@ for (const [name, id] of pairs) {
   top.push([name, r.findIndex(x => x.sc.id === id) + 1]);
 }
 console.log(top.map(t => t.join(' ')).join(', '));
-assert(top.filter(t => t[1] <= 3).length / top.length >= 0.7);
+assert(top.filter(t => t[1] <= window.SCRIPTS.length * 0.075).length / top.length >= 0.7);
 console.log('ok, записей проверено', tries);

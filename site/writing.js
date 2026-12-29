@@ -5,7 +5,7 @@
 const SAME = ['e ɛ', 'o ɔ', 'a ɑ ɐ', 'i ɪ', 'u ʊ', 'y ʏ', 'r ɾ ɹ', 'h ɦ', 'ʃ ʂ ɕ', 'ʒ ʐ ʑ', 'tʃ tɕ ʈʂ', 'dʒ dʑ ɖʐ', 'l ɫ', 'v ʋ', 'x χ', 'ɣ ʁ', 'ə ʌ ɘ ɜ', 'ø œ'].map(l => l.split(' '));
 // Цена записи: 1 – своя буква, 0 – записать нечем
 // near зависит от непохожести звуков: t буквой tʰ почти бесплатно, ŋ буквой ɣ – дорого
-const COST = { exact: 1, same: 0.95, rule: 0.9, seq: 0.6, mark: 0.25 };
+const COST = { exact: 1, same: 0.95, rule: 0.9, seq: 0.6, mark: 0.25, skip: 0.35 };
 // Знаки по умолчанию – для латиницы, кириллицы и греческого. У остальных писем свои (marks в content/scripts.txt):
 // буква и знак должны быть в одном шрифте, иначе телефон рисует вместо них квадраты.
 const MARKS = ['\u0323', '\u0307', '\u0331', '\u0302', '\u0308'];
@@ -34,12 +34,14 @@ function splitSound(s) {
   return out;
 }
 
+// Расстояния от буквы до звуков считаем один раз
+const near = new WeakMap();
 // Раздать звукам буквы. Возвращает { map: {звук: {q, l | seq, mark}}, score, unused, total }
 function fitScript(list, sc, syl, root) {
   const opt = sc.opt, map = {};
   const cols = (opt.v || opt.orders || '').split(',').filter(Boolean);
   const L = sc.map.filter(([k]) => k[0][0] !== '^' && k[0] !== '0').map(([k, v]) => ({ k, v, used: false }));
-  if (cols.length) cols.forEach((v, i) => L.push({ k: [v], col: i, used: false }));
+  if (cols.length) (sc.cols ??= cols.map(v => [v])).forEach((k, i) => L.push({ k, col: i, used: false }));
   const todo = new Set(list);
   const give = (s, l, q, mark, d) => { map[s] = { q, l, mark, d }; l.used = true; todo.delete(s); };
   for (const s of list) { const l = L.find(l => !l.used && l.k[0] === s); if (l) give(s, l, 'exact'); }
@@ -48,8 +50,10 @@ function fitScript(list, sc, syl, root) {
   for (const s of [...todo]) for (const m in opt) if (m[0] === '~' && s.endsWith(m.slice(1))) {
     const b = map[s.slice(0, -(m.length - 1))]; if (b?.l) { map[s] = { q: 'rule', l: b.l, mark: opt[m] }; todo.delete(s); break; }
   }
+  // Письмо без огласовок: гласный просто не пишется
+  if (opt.mute) for (const s of [...todo]) if (isV(s)) { map[s] = { q: 'skip' }; todo.delete(s); }
   const pairs = [];
-  const dist = (s, l) => Math.min(...l.k.map(k => soundDist(s, k)));
+  const dist = (s, l) => { const m = near.get(l.k) || near.set(l.k, {}).get(l.k); return m[s] ??= Math.min(...l.k.map(k => soundDist(s, k))); };
   // Совсем близкий звук (t – tʰ, z – s) можно писать свободной буквой, это лучше сочетания
   for (const s of [...todo]) { const l = L.find(l => !l.used && dist(s, l) <= 1); if (l) give(s, l, 'near', '', 1); }
   for (const s of [...todo]) { const p = splitSound(s).find(p => p.every(x => map[x]?.l)); if (p) { map[s] = { q: 'seq', seq: p }; todo.delete(s); } }
@@ -73,13 +77,18 @@ function fitScript(list, sc, syl, root) {
   for (const s of list) {
     const m = map[s];
     let w = !m ? 0 : m.q === 'near' ? 0.9 - 0.12 * m.d : COST[m.q];
+    if (m?.q === 'skip' && root) w = 0.85;
     if (sc.kind === 'c' && map[s]?.l && isV(s) && !/ː$/.test(s)) w *= root ? 0.95 : 0.6;    // краткие гласные – необязательные значки
     sum += w;
   }
   const total = L.length, unused = L.filter(l => !l.used);
   let score = list.length ? sum / list.length : 0;
   score *= 1 - 0.15 * unused.length / total;
-  if (sc.kind === 's') score *= [1.05, 0.92, 0.65][(syl || 2) - 1];
+  if (sc.kind === 's') {
+    // Каких слогов в письме нет, те придётся писать двумя знаками
+    const cells = L.filter(l => l.used && l.col == null).flatMap(l => l.v.split(','));
+    score *= [1.05, 0.92, 0.65][(syl || 2) - 1] * (1 - 0.4 * cells.filter(c => !c).length / (cells.length || 1));
+  }
   if (sc.kind === 'h' && syl === 3) score *= 0.85;
   return { map, score: Math.min(1, score), unused, total };
 }
@@ -92,8 +101,12 @@ function pickMark(l, marks, n, sc) {
 }
 const spacing = m => m && !/\p{M}/u.test(m);
 
+// Последний расчёт храним: список перерисовывается чаще, чем меняются звуки
+let ranked = { key: null };
 function rankScripts(list, syl, root) {
-  return window.SCRIPTS.map(sc => ({ sc, ...fitScript(list, sc, syl, root) })).sort((a, b) => b.score - a.score);
+  const key = [list.join(' '), syl, !!root].join('|');
+  if (ranked.key !== key) ranked = { key, r: window.SCRIPTS.map(sc => ({ sc, ...fitScript(list, sc, syl, root) })).sort((a, b) => b.score - a.score) };
+  return ranked.r;
 }
 
 const SYMS = PH_LIST.map(p => p.s).sort((a, b) => b.length - a.length);
@@ -139,6 +152,7 @@ function writeWord(text, sc, map, list, own = {}) {
   if (sc.kind === 'c') {
     ph.forEach((p, i) => {
       if (p.raw != null) out += p.raw;
+      else if (p.m.q === 'skip') { if (!i) out += sc.opt.carrier; }
       else if (!p.v) out += p.m.l.v + mk(p);
       else {
         const sign = p.m.l.v.split('/')[1] ?? p.m.l.v, plain = sign.replace(/[\u05b0-\u05bb\u064b-\u0652\u0730-\u074a]/g, '');
@@ -166,13 +180,15 @@ function writeWord(text, sc, map, list, own = {}) {
   }
   const row = k => sc.map.find(([x]) => x[0] === k)?.[1].split(',');
   if (sc.kind === 's') {
-    const cols = sc.opt.v.split(','), dflt = Math.max(0, cols.indexOf(sc.code === 'Cher' ? 'i' : 'u'));
+    const cols = sc.opt.v.split(','), dflt = Math.max(0, cols.indexOf({ Cher: 'i', Cprt: 'e' }[sc.code] || 'u'));
+    // Нет знака для слога – пишем согласный с другим гласным и нужный гласный следом
+    const cell = (r, c) => r[c] || (r[dflt] || r.find(Boolean)) + (row('0')[c] || '');
     ph.forEach((p, i) => {
       if (p.raw != null) out += p.raw;
-      else if (p.v) { if (!(ph[i - 1] && !ph[i - 1].v && ph[i - 1].m)) out += row('0')[p.m.l.col] + mk(p); }
+      else if (p.v) { if (!(ph[i - 1] && !ph[i - 1].v && ph[i - 1].m)) out += (row('0')[p.m.l.col] || row('0').find(Boolean)) + mk(p); }
       else {
         const r = p.m.l.v.split(','), n = next(i), fin = p.m.l.k.map(k => sc.map.find(([x]) => x[0] === '^' + k)).find(Boolean);
-        out += n?.v && n.m ? r[n.m.l.col] + inner(p) + mk(n) + after(p) : (fin ? fin[1] : r[dflt]) + mk(p);
+        out += n?.v && n.m ? cell(r, n.m.l.col) + inner(p) + mk(n) + after(p) : (fin ? fin[1] : r[dflt] || r.find(Boolean)) + mk(p);
       }
     });
     return out;
@@ -187,6 +203,7 @@ function writeWord(text, sc, map, list, own = {}) {
     });
     return out;
   }
+  const ends = p => p.m.l.k.map(k => sc.map.find(([x]) => x[0] === '^' + k)).find(Boolean);
   ph.forEach((p, i) => {
     const n = next(i), sep = sc.opt.sep && n && (p.v ? n.v || !coda(i + 1) : coda(i) && ph.slice(0, i).some(x => x.v) && ph.slice(i + 1).some(x => x.v) && !(coda(i + 1))) ? sc.opt.sep : '';
     if (p.raw != null) out += p.raw;
@@ -195,9 +212,10 @@ function writeWord(text, sc, map, list, own = {}) {
       const c = p.m.l.v + inner(p);
       if (n?.v && n.m) {
         let sign = n.m.l.v.split('/')[1];
-        if (sign === 'ะ' && ph[i + 2] && coda(i + 2)) sign = 'ั';
+        if (ph[i + 2] && coda(i + 2)) sign = { ะ: 'ั', ະ: 'ັ' }[sign] || sign;
         out += (sign.includes('◌') ? sign.replace('◌', c) : c + sign) + mk(n) + after(p);
-      } else out += c + (sc.opt.virama && !(n?.v) ? sc.opt.virama : '') + after(p);
+      } else if (coda(i) && ph.slice(0, i).some(x => x.v) && ends(p)) out += ends(p)[1] + mk(p);
+      else out += c + (sc.opt.virama && !(n?.v) ? sc.opt.virama : '') + after(p);
     }
     out += sep;
   });
