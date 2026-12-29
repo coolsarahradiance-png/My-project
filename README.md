@@ -1,6 +1,6 @@
 # Грамматика конланга
 
-Приложение для создания грамматической основы искусственного языка. Сначала выбирается тип языка (аналитический, агглютинативный, флективный, корневой, полисинтетический), затем звуки и грамматика внутри этого типа. В нём 345 признаков, 1073 значения и таблица из 324 звуков; у каждого значения указано, в какой доле языков мира оно встречается, а у содержательных значений есть пример.
+Приложение для создания грамматической основы искусственного языка. Сначала выбирается тип языка (аналитический, агглютинативный, флективный, корневой, полисинтетический), затем звуки и грамматика внутри этого типа. В нём 348 признаков, 1084 значения и таблица из 324 звуков; у каждого значения указано, в какой доле языков мира оно встречается, а у содержательных значений есть пример.
 
 Откройте `site/index.html` в браузере: установка и сервер не нужны.
 
@@ -8,6 +8,7 @@
 
 - Тип языка: доли, списки языков, основы и случайная грамматика берутся только из языков этого типа.
 - Фонетика и фонология: таблица звуков с долями, слог, тон, ударение, звуковые процессы. Размер набора, пробелы и редкие звуки определяются по таблице сами. Слова можно придумать из выбранных звуков.
+- Письменность: 40 образцов письма ранжированы по тому, как они подходят к набору звуков; фраза и слова записываются выбранным письмом, буквы можно заменить своими.
 - Предложение-образец перестраивается по мере выбора: порядок слов, падежи, артикли, согласование, отрицание, вопрос.
 - Для каждого признака показаны доли по всем языкам и доли среди языков, которые совпадают с уже сделанным выбором.
 - Свои корни, служебные слова и аффиксы, заметки к признакам.
@@ -25,6 +26,7 @@
 | `scripts/build_data.py` | считает проценты и собирает `site/data/` |
 | `scripts/test_sentence.js` | проверка схемы предложения |
 | `scripts/test_sounds.js` | проверка вывода признаков из звуков по реальным языкам |
+| `scripts/test_writing.js` | проверка подбора письменности и записи слов |
 
 Пересобрать данные после правки `content/`:
 
@@ -32,7 +34,8 @@
 git clone --depth 1 https://github.com/cldf-datasets/wals
 git clone --depth 1 https://github.com/grambank/grambank
 git clone --depth 1 https://github.com/cldf-datasets/phoible
-python3 scripts/build_data.py --wals wals --grambank grambank --phoible phoible
+git clone --depth 1 https://github.com/silnrsi/langtags
+python3 scripts/build_data.py --wals wals --grambank grambank --phoible phoible --langtags langtags
 ```
 
 Скрипт сверяет язык каждого примера с базой и печатает расхождения. Сейчас их нет.
@@ -42,6 +45,7 @@ python3 scripts/build_data.py --wals wals --grambank grambank --phoible phoible
 - Dryer, Matthew S. & Haspelmath, Martin (eds.) 2013. The World Atlas of Language Structures Online. https://wals.info (CC BY 4.0)
 - Skirgård, Hedvig et al. 2023. Grambank reveals the importance of genealogical constraints on linguistic diversity and highlights the impact of language loss. Science Advances. https://grambank.clld.org (CC BY 4.0)
 - Moran, Steven & McCloy, Daniel (eds.) 2019. PHOIBLE 2.0. https://phoible.org (набор CLDF, CC BY 4.0)
+- langtags, SIL International. https://github.com/silnrsi/langtags (MIT)
 
 Тип языка в базах не указан. Он определяется правилом в `scripts/build_data.py` и ручными метками в `content/types.txt`.
 

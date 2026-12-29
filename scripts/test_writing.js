@@ -1,0 +1,47 @@
+// node scripts/test_writing.js – подбор письменности и запись слов
+const assert = require('assert'), D = '../site/';
+global.window = globalThis;
+for (const f of ['features', 'languages', 'phonemes', 'scripts']) require(D + 'data/' + f + '.js');
+Object.assign(globalThis, require(D + 'sounds.js'));
+globalThis.PH_NUM = Object.fromEntries(PH_LIST.map((p, i) => [p.s, i]));
+const { fitScript, rankScripts, writeWord, scriptById, toSounds } = require(D + 'writing.js');
+
+// Запись известных слов
+const S = s => s.split(' ');
+const w = (id, text, list) => { const l = S(list), sc = scriptById[id]; return writeWord(text, sc, fitScript(l, sc, 2).map, l); };
+for (const [id, text, list, want] of [
+  ['deva', 'nəməste', 'n m s t ə e a', 'नमस्ते'], ['taml', 'tamiɻ', 't m ɻ a i u', 'தமிழ்'], ['hang', 'hankuk', 'h n k a u', '한국'.replace('국', '국')],
+  ['hira', 'sakura', 's k r a u', 'さくら'], ['hira', 'nihon', 'n h i o', 'にほん'], ['ethi', 'sɨlam', 's l m a ɨ', 'ስላም'], ['cher', 'tsalaki', 'ts l k a i', 'ᏣᎳᎩ'],
+  ['geor', 'dʒvari', 'dʒ v r a i', 'ჯვარი'], ['cyrl-sr', 'ʎubav', 'ʎ b v u a', 'љубав'], ['hebr', 'ʃalom', 'ʃ l m a o', 'שַׁלֹם'.normalize('NFD')], ['thaa', 'divehi', 'd v h i e', 'ދިވެހި'],
+  ['thai', 'meːkʰoːŋ', 'm kʰ ŋ eː oː', 'เมโขง'], ['mymr', 'mama', 'm a', 'မာမာ'], ['tibt', 'lama', 'l m a', 'ལ་མ'], ['cans', 'inuk', 'n k i u a', 'ᐃᓄᒃ'], ['armn', 'hajk', 'h j k a', 'հայկ'],
+]) assert.equal(w(id, text, list).normalize('NFD'), want.normalize('NFD'), `${id} ${text}`);
+assert.deepEqual(toSounds('tʰaga', ['tʰ', 'a']), ['tʰ', 'a', 'ɡ', 'a']);
+
+// Любой реальный набор должен записываться полностью, без undefined, во всех письменностях
+let miss = 0, tries = 0;
+const top = [], rows = Object.keys(window.INV);
+const inv = i => [...window.INV[i]].map(c => PH_LIST[c.codePointAt(0) - 256].s);
+for (let i = 0; i < rows.length; i += 40) {
+  const l = inv(rows[i]), C = l.filter(s => PH_LIST[PH_NUM[s]].k === 'C'), V = l.filter(s => PH_LIST[PH_NUM[s]].k === 'V');
+  if (!V.length) continue;
+  for (const sc of window.SCRIPTS) {
+    const { map, score } = fitScript(l, sc, 2);
+    assert(score >= 0 && score <= 1);
+    for (const s of l) if (!map[s]) miss++;
+    const t = writeWord(C.map((c, k) => c + V[k % V.length]).join('') + V[0] + V[V.length - 1] + C[0] + C[C.length - 1], sc, map, l);
+    assert(t && !/undefined|NaN|◌|\//.test(t), `${sc.id}: ${t}`); tries++;
+  }
+}
+assert.equal(miss, 0);
+
+// Родное письмо языка должно оказываться среди лучших
+const pairs = [['Русский', 'cyrl-ru'], ['Грузинский', 'geor'], ['Хинди', 'deva'], ['Тайский', 'thai'], ['Турецкий', 'latn-tr'], ['Амхарский', 'ethi'], ['Арабский (египетский)', 'arab'], ['Чешский', 'latn-cs'], ['Навахо', 'latn-nv'],
+  ['Бирманский', 'mymr'], ['Армянский', 'armn'], ['Иврит', 'hebr'], ['Греческий', 'grek'], ['Хауса', 'latn-ha'], ['Зулу', 'latn-zu'], ['Тамильский', 'taml'], ['Малаялам', 'mlym'], ['Тибетский', 'tibt'], ['Корейский', 'hang'], ['Японский', 'hira'], ['Чероки', 'cher'], ['Эве', 'latn-ee']];
+for (const [name, id] of pairs) {
+  const i = window.LANGS.indexOf(name); if (!window.INV[i]) continue;
+  const r = rankScripts(inv(i), parseInt(window.COLS['12A'][i], 36) || 2, window.TYPE[i] === 'r');
+  top.push([name, r.findIndex(x => x.sc.id === id) + 1]);
+}
+console.log(top.map(t => t.join(' ')).join(', '));
+assert(top.filter(t => t[1] <= 3).length / top.length >= 0.7);
+console.log('ok, записей проверено', tries);

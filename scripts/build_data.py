@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Собирает site/data/*.js из WALS, Grambank и PHOIBLE (CLDF) и русских текстов в content/.
+"""Собирает site/data/*.js из WALS, Grambank, PHOIBLE (CLDF) и langtags и русских текстов в content/.
 
-    python3 scripts/build_data.py --wals ПУТЬ/wals --grambank ПУТЬ/grambank --phoible ПУТЬ/phoible
+    python3 scripts/build_data.py --wals ПУТЬ/wals --grambank ПУТЬ/grambank --phoible ПУТЬ/phoible --langtags ПУТЬ/langtags
 
 Проценты считаются здесь же по values.csv, вручную они нигде не записаны.
 Скрипт сверяет язык каждого примера с кодировкой в базе и печатает расхождения.
 """
-import argparse, collections, csv, json, pathlib, re, sys
+import argparse, collections, csv, json, pathlib, re, sys, unicodedata
 
 csv.field_size_limit(10**9)
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -170,6 +170,64 @@ def phonemes(inv):
     return groups
 
 
+# Вид письма по коду ISO 15924: 1 алфавит, 2 консонантное, 3 слогоалфавит, 4 слоговое, 5 иероглифы, 6 смешанное
+WRITING = {1: 'Latn Cyrl Grek Copt Geor Armn Goth Runr Glag Tfng Nkoo Adlm Mong Kore Osge Olck Lisu Hmnp Plrd Sora Wara Mroo Osma Medf Bass Nagm Rohg Yezi Pauc Tnsa',
+           2: 'Arab Hebr Syrc Hatr Mand Samr Aran',
+           3: 'Deva Beng Taml Telu Knda Mlym Orya Gujr Guru Sinh Thai Laoo Khmr Mymr Tibt Ethi Thaa Lana Cham Kali Saur Lepc Java Bali Tale Talu Tavt Limb Cakm Newa Tirh Sylo Mtei Bugi Sund',
+           4: 'Cans Cher Vaii Yiii Kana Hira Bamu', 5: 'Hans Hant Hani', 6: 'Jpan'}
+KIND = {c: k for k, l in WRITING.items() for c in l.split()}
+RTL = set('Arab Aran Hebr Syrc Hatr Mand Samr Nkoo Adlm Thaa Rohg Yezi'.split())
+CASED = set('Latn Cyrl Grek Copt Armn Glag Adlm Osge Cher Wara Medf'.split())
+
+
+def script_values(code):
+    """код письма -> значения признаков S1 (вид), S2 (направление), S3 (заглавные)"""
+    return {'S1': KIND[code], 'S2': 3 if code == 'Mong' else 2 if code in RTL else 1, 'S3': 1 if code in CASED and code != 'Cher' else 2}
+
+
+def parse_writing():
+    feats = []
+    for line in lines('writing'):
+        if re.match(r'S\d\*?\|', line):
+            fid, title, about = line.split('|')
+            feats.append(dict(id=fid.rstrip('*'), sec='pismo', src='S', key=fid.endswith('*'), title=title, about=about, vals=[]))
+        else:
+            label, ex = line.split('|', 1)
+            v = feats[-1]['vals']
+            v.append(dict(v=len(v) + 1, label=label, ex=example(ex)))
+    return feats
+
+
+def parse_scripts():
+    out = []
+    # в файле знак носовости может быть слит с буквой, в PHOIBLE он всегда отдельный; ç там – одна буква
+    snd = lambda x: unicodedata.normalize('NFD', x).replace('c\u0327', 'ç')
+    for line in lines('scripts'):
+        if line[0] == '@':
+            p = line[1:].split('|')
+            out.append(dict(id=p[0], title=p[1], code=p[2], kind=p[3], dir=p[4], cased=p[5] == '1', font=p[6], ex=example(p[7]), about=p[8], opt={}, map=[]))
+        elif line[0] == '%':
+            for o in line[1:].split(';'):
+                k, v = o.split('=')
+                out[-1]['opt'][k] = v
+        else:
+            for t in line.split():
+                k, v = t.split('=')
+                out[-1]['map'].append([[snd(x) for x in k.split(',')], v])
+    return out
+
+
+def own_script(path):
+    """ISO 639-3 -> код действующей письменности. Берём только записи, подтверждённые редакторами langtags."""
+    out = {}
+    for x in rows(path / 'source/langtags.csv'):
+        if '-' not in x['Lang_Id'] and x['ISO 639-3'] and x['confirmed'] and not x['unwritten'] and x['ISO 639-3'] not in out:
+            code = x['likely_subtag'].split('-')[1]
+            if code[0] not in 'ZQ' and code != 'Sgnw' and x['ISO 639-3'] != 'mis':
+                out[x['ISO 639-3']] = code
+    return out
+
+
 def parse_types():
     types, fam, notfam, soft, lang = [], {}, {}, {}, {}
     for line in lines('types'):
@@ -212,10 +270,13 @@ def main():
     ap.add_argument('--wals', required=True, type=pathlib.Path)
     ap.add_argument('--grambank', required=True, type=pathlib.Path)
     ap.add_argument('--phoible', required=True, type=pathlib.Path)
+    ap.add_argument('--langtags', required=True, type=pathlib.Path)
     a = ap.parse_args()
     W, G = a.wals / 'cldf', a.grambank / 'cldf'
     sections, feats = parse()
-    feats += parse_phoible()
+    n = next(i for i, s in enumerate(sections) if s['id'] == 'fonol') + 1
+    sections.insert(n, dict(id='pismo', title='Письменность', about='Какими знаками записать язык. Приложение сравнивает ваш набор звуков с существующими письменностями и показывает, какая подходит лучше всего.'))
+    feats += parse_phoible() + parse_writing()
     order = [s['id'] for s in sections]
     feats.sort(key=lambda f: order.index(f['sec']))
     inv = inventories(a.phoible / 'cldf')
@@ -315,12 +376,29 @@ def main():
         if typ[index[t['ex'][0]]] != t['id']:
             print('пример типа не из группы:', t['ex'])
 
+    # письменность: через ISO 639-3, известный по glottocode или прямо из WALS
+    iso = {}
+    for l in (*pl.values(), *wl.values()):
+        if l['Glottocode'] and l['ISO639P3code']:
+            iso.setdefault(l['Glottocode'], l['ISO639P3code'])
+    own = own_script(a.langtags)
+    macro = {'cmn': 'zho', 'arb': 'ara', 'uzn': 'uzb', 'azj': 'aze', 'gaz': 'orm'}   # запись есть только у макроязыка
+    own.update({k: own[v] for k, v in macro.items() if k not in own})
+    wrote = {}
+    for i, (w, g) in enumerate(table):
+        code = own.get((w and wl[w]['ISO639P3code']) or iso.get(g or code_of.get(i) or ''))
+        if code:
+            wrote[i] = code
+
     warn = 0
     invs = {byp[l]: v for l, v in inv.items()}
     for f in feats:
         by = {'W': byw, 'G': byg}.get(f['src'])
         if by:
             d = wv[f['id']] if f['src'] == 'W' else gv[f['id']]
+        elif f['src'] == 'S':
+            d = {i: script_values(c)[f['id']] for i, c in wrote.items()}
+            by = {i: i for i in d}
         else:
             d = {i: next(v['v'] for v in f['vals'] if holds(v['rule'], x[-1])) for i, x in invs.items()}
             by = {i: i for i in d}
@@ -364,6 +442,27 @@ def main():
         if lang and not any(p['s'] in x for x in invs.get(index[lang], [])):
             warn += 1
             print(f"звук {p['s']}: {lang} не подтверждён | есть: {', '.join(p['langs'])}")
+    # признаки PHOIBLE для сравнения звуков между собой
+    seg = {}
+    skip = {'ID', 'Name', 'Description', 'SegmentClass', 'tone', 'stress'}
+    for x in rows(a.phoible / 'cldf/parameters.csv'):
+        k = norm(x['Name']).replace('\u032a', '')
+        f = ''.join((v or '0')[0] for c, v in x.items() if c not in skip)
+        if k not in seg or x['Name'] == k:
+            seg[k] = f
+    for p in flat:
+        p['f'] = seg[p['s'].replace('\u032a', '')]
+    # письменности
+    scripts = parse_scripts()
+    codes_used = sorted(set(wrote.values()))
+    for sc in scripts:
+        own_rows = [i for i in wrote if wrote[i] == sc['code'] or (sc['code'], wrote[i]) == ('Kore', 'Hang')]
+        sc['n'] = len(own_rows)
+        lang = sc['ex'][0]
+        if lang and wrote.get(index[lang]) != sc['code']:
+            warn += 1
+            print(f"письмо {sc['id']}: {lang} пишется {wrote.get(index[lang])}")
+    print('Письменностей', len(scripts), 'языков с известным письмом', len(wrote), collections.Counter(wrote.values()).most_common(12))
     procs = [dict(zip(('id', 'title', 'about', 'ex'), (*l.split('|')[:3], example(l.split('|')[3])))) for l in lines('processes')]
 
     out = ROOT / 'site/data'
@@ -383,9 +482,13 @@ def main():
         '];\nwindow.PROCESSES=[\n' + ',\n'.join(map(dump, procs)) + '];\nwindow.PHONES=[\n' + ',\n'.join(map(dump, groups)) +
         '];\n// язык -> номера звуков, символ = 0x100 + номер\nwindow.INV={\n' +
         ',\n'.join(f'{i}:"' + ''.join(chr(0x100 + n) for n in sorted(h)) + '"' for i, h in sorted(have.items())) + '};\n', encoding='utf-8')
+    (out / 'scripts.js').write_text(
+        '// Собрано scripts/build_data.py, не править вручную\nwindow.SCRIPTS=[\n' + ',\n'.join(map(dump, scripts)) +
+        f'];\n// письменность языка: символ = 0x100 + номер в SCODES\nwindow.SCODES={dump(codes_used)};\nwindow.SCR="' +
+        ''.join(chr(0x100 + codes_used.index(wrote[i])) if i in wrote else '.' for i in range(len(table))) + '";\n', encoding='utf-8')
     print('Типы:', {t['id']: t['n'] for t in types}, 'без типа', typ.count(None), '| звуков', len(flat), 'инвентарей', len(have))
     nv = sum(len(f['vals']) for f in feats)
-    print(f'Признаков {len(feats)} (WALS {len(wids)}, Grambank {len(gids)}, PHOIBLE {len(feats) - len(wids) - len(gids)}), значений {nv}, языков {len(table)}, расхождений в примерах {warn}')
+    print(f'Признаков {len(feats)} (WALS {len(wids)}, Grambank {len(gids)}, PHOIBLE {sum(f['src'] == 'P' for f in feats)}, письмо {sum(f['src'] == 'S' for f in feats)}), значений {nv}, языков {len(table)}, расхождений в примерах {warn}')
 
 
 if __name__ == '__main__':

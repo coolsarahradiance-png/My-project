@@ -1,0 +1,198 @@
+// Письменность: насколько существующее письмо подходит к набору звуков и как им записать слово.
+'use strict';
+
+// Звуки, которые языки обычно пишут одной и той же буквой
+const SAME = ['e ɛ', 'o ɔ', 'a ɑ ɐ', 'i ɪ', 'u ʊ', 'y ʏ', 'r ɾ ɹ', 'h ɦ', 'ʃ ʂ ɕ', 'ʒ ʐ ʑ', 'tʃ tɕ ʈʂ', 'dʒ dʑ ɖʐ', 'l ɫ', 'v ʋ', 'x χ', 'ɣ ʁ', 'ə ʌ ɘ ɜ', 'ø œ'].map(l => l.split(' '));
+// Цена записи: 1 – своя буква, 0 – записать нечем
+// near зависит от непохожести звуков: t буквой tʰ почти бесплатно, ŋ буквой ɣ – дорого
+const COST = { exact: 1, same: 0.95, rule: 0.9, seq: 0.6, mark: 0.25 };
+const MARKS = ['\u0323', '\u0307', '\u0331', '\u0302', '\u0308'];
+const scriptById = Object.fromEntries(window.SCRIPTS.map(s => [s.id, s]));
+const isV = s => { const n = PH_NUM[s]; return n != null ? PH_LIST[n].k === 'V' : /^[aeiouyɑɒæɐəɛɔɪʊɨʉɯɤøœʌɜɘɵʏ]/.test(s); };
+
+// Насколько непохожи два звука: число различающихся признаков PHOIBLE
+function soundDist(a, b) {
+  const x = PH_LIST[PH_NUM[a]], y = PH_NUM[b] != null && PH_LIST[PH_NUM[b]];
+  if (!y || x.k !== y.k) return 99;
+  let d = 0;
+  for (let i = 0; i < x.f.length; i++) if (x.f[i] !== y.f[i]) d += x.f[i] === '0' || y.f[i] === '0' ? 0.5 : 1;
+  return d;
+}
+
+// Разложить звук на более простые: kʷ → k w, aː → a a, mb → m b, ts → t s
+function splitSound(s) {
+  const out = [];
+  if (/ː$/.test(s)) out.push([s.slice(0, -1), s.slice(0, -1)]);
+  for (const [m, x] of [['ʷ', 'w'], ['ʲ', 'j'], ['ʰ', 'h'], ['ʱ', 'h'], ['ʼ', 'ʔ']]) if (s.endsWith(m)) out.push([s.slice(0, -m.length), x]);
+  if (s === 'ŋ') out.push(['n', 'ɡ']);
+  if (s === 'ɲ') out.push(['n', 'j']);
+  const base = [...s];
+  if (/^[mnɲŋɳɱ].*[bdɡɖɟptkʈcszʒʃvfʑ]/.test(s)) out.push([base[0], base.slice(1).join('')]);
+  if (base.length === 2 && !/[\u0300-\u036fʰ-˿]/.test(s)) out.push(base);
+  return out;
+}
+
+// Раздать звукам буквы. Возвращает { map: {звук: {q, l | seq, mark}}, score, unused, total }
+function fitScript(list, sc, syl, root) {
+  const opt = sc.opt, map = {};
+  const cols = (opt.v || opt.orders || '').split(',').filter(Boolean);
+  const L = sc.map.filter(([k]) => k[0][0] !== '^' && k[0] !== '0').map(([k, v]) => ({ k, v, used: false }));
+  if (cols.length) cols.forEach((v, i) => L.push({ k: [v], col: i, used: false }));
+  const todo = new Set(list);
+  const give = (s, l, q, mark, d) => { map[s] = { q, l, mark, d }; l.used = true; todo.delete(s); };
+  for (const s of list) { const l = L.find(l => !l.used && l.k[0] === s); if (l) give(s, l, 'exact'); }
+  for (const s of [...todo]) { const l = L.find(l => !l.used && l.k.includes(s)); if (l) give(s, l, 'exact'); }
+  for (const s of [...todo]) { const c = SAME.find(c => c.includes(s)); const l = c && L.find(l => !l.used && l.k.some(k => c.includes(k))); if (l) give(s, l, 'same'); }
+  for (const s of [...todo]) for (const m in opt) if (m[0] === '~' && s.endsWith(m.slice(1))) {
+    const b = map[s.slice(0, -(m.length - 1))]; if (b?.l) { map[s] = { q: 'rule', l: b.l, mark: opt[m] }; todo.delete(s); break; }
+  }
+  const pairs = [];
+  const dist = (s, l) => Math.min(...l.k.map(k => soundDist(s, k)));
+  // Совсем близкий звук (t – tʰ, z – s) можно писать свободной буквой, это лучше сочетания
+  for (const s of [...todo]) { const l = L.find(l => !l.used && dist(s, l) <= 1); if (l) give(s, l, 'near', '', 1); }
+  for (const s of [...todo]) { const p = splitSound(s).find(p => p.every(x => map[x]?.l)); if (p) { map[s] = { q: 'seq', seq: p }; todo.delete(s); } }
+  for (const s of todo) {
+    const same = Math.min(...L.filter(l => l.used).map(l => dist(s, l)));
+    for (const l of L) if (!l.used) { const d = dist(s, l); if (d <= 4 && d <= same + 1.5) pairs.push([d, s, l]); }
+  }
+  for (const [d, s, l] of pairs.sort((a, b) => a[0] - b[0])) if (todo.has(s) && !l.used) give(s, l, 'near', '', d);
+  const taken = new Map();
+  for (const s of [...todo]) {
+    let best = null, bd = 98;
+    for (const l of L) { const d = dist(s, l); if (d < bd) { bd = d; best = l; } }
+    // полугласные привычнее писать через и, в, у, даже если по признакам ближе другой звук
+    const kin = { w: ['v', 'u'], j: ['i'] }[s] || [], alt = kin.map(k => (sc.kind === 'a' || !isV(k)) && map[k]?.l).find(Boolean);
+    if (alt) best = alt;
+    if (!best) continue;
+    const n = taken.get(best) || 0; taken.set(best, n + 1);
+    give(s, best, 'mark', sc.kind === 'h' ? '' : [opt.nukta || MARKS[0], ...MARKS.slice(1)][n % 5]);
+  }
+  let sum = 0;
+  for (const s of list) {
+    const m = map[s];
+    let w = !m ? 0 : m.q === 'near' ? 0.9 - 0.12 * m.d : COST[m.q];
+    if (sc.kind === 'c' && map[s]?.l && isV(s) && !/ː$/.test(s)) w *= root ? 0.95 : 0.6;    // краткие гласные – необязательные значки
+    sum += w;
+  }
+  const total = L.length, unused = L.filter(l => !l.used);
+  let score = list.length ? sum / list.length : 0;
+  score *= 1 - 0.15 * unused.length / total;
+  if (sc.kind === 's') score *= [1.05, 0.92, 0.65][(syl || 2) - 1];
+  if (sc.kind === 'h' && syl === 3) score *= 0.85;
+  return { map, score: Math.min(1, score), unused, total };
+}
+
+function rankScripts(list, syl, root) {
+  return window.SCRIPTS.map(sc => ({ sc, ...fitScript(list, sc, syl, root) })).sort((a, b) => b.score - a.score);
+}
+
+const SYMS = PH_LIST.map(p => p.s).sort((a, b) => b.length - a.length);
+function toSounds(text, list) {
+  const own = [...list].sort((a, b) => b.length - a.length), out = [];
+  let t = text.toLowerCase().normalize('NFD').replace(/c\u0327/g, 'ç').replace(/g/g, 'ɡ');
+  while (t) {
+    const s = own.find(x => t.startsWith(x)) || SYMS.find(x => t.startsWith(x)) || [...t][0];
+    out.push(s); t = t.slice(s.length);
+  }
+  return out;
+}
+
+const HANG_L = [...'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'], HANG_V = [...'ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ'];
+const HANG_T = ['', ...'ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ'];
+const HANG_J = { ㅏ: 'ㅑ', ㅐ: 'ㅒ', ㅓ: 'ㅕ', ㅔ: 'ㅖ', ㅗ: 'ㅛ', ㅜ: 'ㅠ' }, HANG_W = { ㅏ: 'ㅘ', ㅐ: 'ㅙ', ㅓ: 'ㅝ', ㅔ: 'ㅞ', ㅣ: 'ㅟ' };
+
+// Записать слово: text – строка в МФА, own – буквы, которые человек вписал сам
+function writeWord(text, sc, map, list, own = {}) {
+  const ph = [];
+  for (const s of toSounds(text, list)) {
+    if (own[s]) ph.push({ s, raw: own[s], v: isV(s) });
+    else if (!sc) ph.push({ s, raw: s, v: isV(s) });
+    else {
+      let m = map[s];
+      if (!m && PH_NUM[s] != null) m = lettersFor(sc, s, list);                // звук вне набора, например в слове, вписанном вручную
+      if (!m) ph.push({ s, raw: s, v: isV(s) });
+      else for (const x of m.seq || [s]) ph.push(own[x] ? { s: x, raw: own[x], v: isV(x) } : { s: x, m: m.seq ? map[x] : m, v: isV(x) });
+    }
+  }
+  const mk = p => p.m?.mark || '';
+  if (!sc || sc.kind === 'a') {
+    let out = ph.map((p, i) => (p.v && sc?.opt.carrier && !ph[i - 1]?.m ? sc.opt.carrier : '') + (p.raw ?? p.m.l.v + mk(p))).join('');
+    return finals(out, sc);
+  }
+  const next = i => ph[i + 1], coda = i => ph[i] && !ph[i].v && !next(i)?.v;
+  let out = '';
+  if (sc.kind === 'c') {
+    ph.forEach((p, i) => {
+      if (p.raw != null) out += p.raw;
+      else if (!p.v) out += p.m.l.v + mk(p);
+      else {
+        const sign = p.m.l.v.split('/')[1] ?? p.m.l.v, plain = sign.replace(/[\u05b0-\u05bb\u064b-\u0652\u0730-\u074a]/g, '');
+        out += (ph[i - 1] && !ph[i - 1].v ? sign : plain === sc.opt.carrier ? plain : sc.opt.carrier + sign) + mk(p);
+      }
+    });
+    return finals(out, sc);
+  }
+  if (sc.kind === 'h') {
+    for (let i = 0; i < ph.length; i++) {
+      if (ph[i].raw != null) { out += ph[i].raw; continue; }
+      const jamo = p => (p?.m ? p.m.l.v : '');
+      let l = 'ㅇ', v = 'ㅡ', t = '', p = ph[i];
+      const glide = x => /\+$/.test(jamo(x));
+      if (!p.v && !glide(p) && jamo(p) !== 'ㅇ') { l = jamo(p); i++; }
+      else if (!p.v && jamo(p) === 'ㅇ') { out += '응'; continue; }
+      if (glide(ph[i]) && next(i)?.m && next(i).v) { const g = (jamo(ph[i])[0] === 'ㅣ' ? HANG_J : HANG_W)[jamo(ph[i + 1])]; if (g) { v = g; i += 2; } else { v = jamo(ph[i])[0]; i++; } }
+      else if (glide(ph[i])) { v = jamo(ph[i])[0]; i++; }
+      else if (ph[i]?.m && ph[i].v) { v = jamo(ph[i]); i++; }
+      if (ph[i]?.m && coda(i) && !glide(ph[i]) && HANG_T.includes(jamo(ph[i]))) { t = jamo(ph[i]); i++; }
+      i--;
+      out += String.fromCharCode(0xac00 + (HANG_L.indexOf(l) * 21 + HANG_V.indexOf(v)) * 28 + HANG_T.indexOf(t));
+    }
+    return out;
+  }
+  const row = k => sc.map.find(([x]) => x[0] === k)?.[1].split(',');
+  if (sc.kind === 's') {
+    const cols = sc.opt.v.split(','), dflt = Math.max(0, cols.indexOf(sc.code === 'Cher' ? 'i' : 'u'));
+    ph.forEach((p, i) => {
+      if (p.raw != null) out += p.raw;
+      else if (p.v) { if (!(ph[i - 1] && !ph[i - 1].v && ph[i - 1].m)) out += row('0')[p.m.l.col] + mk(p); }
+      else {
+        const r = p.m.l.v.split(','), n = next(i), fin = p.m.l.k.map(k => sc.map.find(([x]) => x[0] === '^' + k)).find(Boolean);
+        out += n?.v && n.m ? r[n.m.l.col] + mk(p) + mk(n) : (fin ? fin[1] : r[dflt]) + mk(p);
+      }
+    });
+    return out;
+  }
+  // слогоалфавит
+  if (sc.opt.orders) {
+    const at = (b, i) => String.fromCodePoint(b.codePointAt(0) + i);
+    ph.forEach((p, i) => {
+      if (p.raw != null) out += p.raw;
+      else if (p.v) { if (!(ph[i - 1] && !ph[i - 1].v && ph[i - 1].m)) out += at('አ', p.m.l.col) + mk(p); }
+      else { const n = next(i); out += at(p.m.l.v, n?.v && n.m ? n.m.l.col : 5) + mk(p) + (n?.v ? mk(n) : ''); }
+    });
+    return out;
+  }
+  ph.forEach((p, i) => {
+    const n = next(i), sep = sc.opt.sep && n && (p.v ? n.v || !coda(i + 1) : coda(i) && ph.slice(0, i).some(x => x.v) && ph.slice(i + 1).some(x => x.v) && !(coda(i + 1))) ? sc.opt.sep : '';
+    if (p.raw != null) out += p.raw;
+    else if (p.v) { if (!(ph[i - 1] && !ph[i - 1].v && ph[i - 1].m)) out += p.m.l.v.split('/')[0] + mk(p); }
+    else {
+      const c = p.m.l.v + mk(p);
+      if (n?.v && n.m) {
+        let sign = n.m.l.v.split('/')[1];
+        if (sign === 'ะ' && ph[i + 2] && coda(i + 2)) sign = 'ั';
+        out += (sign.includes('◌') ? sign.replace('◌', c) : c + sign) + mk(n);
+      } else out += c + (sc.opt.virama && !(n?.v) ? sc.opt.virama : '');
+    }
+    out += sep;
+  });
+  return out;
+}
+function finals(w, sc) {
+  for (const p of (sc?.opt.final || '').split(',').filter(Boolean)) { const [a, b] = p.split('>'); if (w.length > 1 && w.endsWith(a)) return w.slice(0, -a.length) + b; }
+  return w;
+}
+const lettersFor = (sc, s, list) => fitScript([...list.filter(x => x !== s), s], sc).map[s];
+const capital = (w, sc) => { if (!sc?.cased) return w; const [a, ...r] = [...w]; return (sc.id === 'latn-tr' ? a.toLocaleUpperCase('tr') : a.toUpperCase()) + r.join(''); };
+
+if (typeof module !== 'undefined') module.exports = { fitScript, rankScripts, writeWord, toSounds, capital, scriptById, soundDist };
