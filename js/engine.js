@@ -4,8 +4,20 @@ export const HEARTS = 5;
 const DAY = 864e5;
 const INTERVALS = [0, 1, 3, 7, 14, 30]; // дни до следующего повторения по «крепости» слова
 
-export const norm = s => String(s).normalize('NFC').toLowerCase().replace(/ё/g, 'е')
-  .replace(/[.,!?;:«»"“”„()…]/g, ' ').replace(/\s[–—-]\s/g, ' ').replace(/\s+/g, ' ').trim();
+// Одни и те же строки курса разбираются тысячи раз, поэтому результат запоминается.
+const memo = f => {
+  const seen = new Map();
+  return s => {
+    if (!seen.has(s)) {
+      if (seen.size > 2e4) seen.clear();
+      seen.set(s, f(s));
+    }
+    return seen.get(s);
+  };
+};
+
+export const norm = memo(s => String(s).normalize('NFC').toLowerCase().replace(/ё/g, 'е')
+  .replace(/[.,!?;:«»"“”„()…]/g, ' ').replace(/\s[–—-]\s/g, ' ').replace(/\s+/g, ' ').trim());
 
 export const tokens = s => String(s).normalize('NFC').replace(/[.,!?;:«»"“”„()…]/g, ' ')
   .replace(/\s[–—-]\s/g, ' ').split(/\s+/).filter(Boolean);
@@ -20,8 +32,8 @@ export function shuffle(a, rnd = Math.random) {
 }
 
 // Отдельные значения перевода без пояснений в скобках: по ним видно, что два слова пересекаются.
-const senses = t => String(t).replace(/\([^)]*\)/g, '').split(/[,/;]/).map(norm).filter(Boolean);
-const overlap = (a, b) => { const s = new Set(senses(a)); return senses(b).some(x => s.has(x)); };
+const senses = memo(t => String(t).replace(/\([^)]*\)/g, '').split(/[,/;]/).map(norm).filter(Boolean));
+const overlap = (a, b) => senses(a).some(x => senses(b).includes(x));
 
 export const allLessons = course => course.units.flatMap(u => u.lessons);
 export const allWords = course => allLessons(course).flatMap(l => l.words || []);
