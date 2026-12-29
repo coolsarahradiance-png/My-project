@@ -54,7 +54,8 @@ function phonComplexity(list, syl, tone) {
 // env: stat(f, тип) – сколько языков с каждым ответом; pair(a, va, b, vb) – { na, obs }: у скольких языков с первым ответом описан второй вопрос и сколько из них дали второй ответ
 const ODD = 0.1;
 function oddMeter(env) {
-  const F = window.FEATURES.filter(f => f.src !== 'S'), by = Object.fromEntries(F.map(f => [f.id, f])), memo = {};
+  // Письмо не в счёт, и набор звуков тоже: его можно взять из письма, а для звуков есть своя шкала
+  const F = window.FEATURES.filter(f => !['pismo', 'fonet'].includes(f.sec)), by = Object.fromEntries(F.map(f => [f.id, f])), memo = {};
   const info = (id, t) => memo[t + id] ||= (() => {
     const s = env.stat(by[id], t), top = Math.max(...Object.values(s.c)) / s.n, w = {}; let mean = 0;
     for (const v in s.c) { const p = s.c[v] / s.n; w[v] = p < ODD && p < top * 0.35 ? Math.min(4, 1 + Math.log2(ODD / Math.max(p, 0.004))) : 0; mean += p * w[v]; }
