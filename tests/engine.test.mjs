@@ -38,3 +38,15 @@ test('слияние устройств не теряет пройденное, 
   assert.equal(m.days.d, 10);
   assert.deepEqual(E.mergeState(a, { updated: 0, resetAt: 5, days: {}, courses: {} }).courses, {});
 });
+
+test('подсказка находит корни, а ответ с ней слово не укрепляет', () => {
+  const w = (w, t, root) => ({ w, t, root });
+  const c = { units: [{ id: 'u', lessons: [{ id: 'l', words: [w('sawala', 'вода', 's-w-l'), w('suwulu', 'пить, течь', 's-w-l'), w('fuwusu', 'давать', 'f-w-s'), w('fuzuʒu', 'брать', 'f-z-ʒ'), w('sa', 'я')] }] }] };
+  const roots = (text, dir) => E.rootHint(c, { type: 'build', dir, text }).map(r => `${r.of} ${r.root}`);
+  assert.deepEqual(roots('sawala ɭ˔ufuzuʒu sa', 'r'), ['брать f-z-ʒ', 'вода s-w-l']);
+  assert.deepEqual(roots('θafufawus sa', 'f'), ['θafufawus f-w-s']);
+  assert.deepEqual(roots('sa', 'r'), []);
+  assert.deepEqual(E.rootHint(c, { type: 'type', root: 's-w-l' }), [{ root: 's-w-l' }]);
+  assert.equal(E.updateWord({ box: 2, due: 0 }, true, 10, true).box, 2);
+  assert.equal(E.updateWord({ box: 2, due: 0 }, false, 10, true).box, 1);
+});

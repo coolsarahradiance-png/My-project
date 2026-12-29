@@ -128,7 +128,7 @@ const coursesHtml = () => courses.map(c => {
 
 function start(kind, id) {
   const steps = kind === 'lesson' ? E.lessonSession(course, id) : kind === 'check' ? E.checkSession(course, id.split(':')[0]) : E.reviewSession(course, cs().words);
-  play = { kind, id, steps, at: 0, total: steps.length, good: 0, slips: 0, hearts: kind === 'review' ? null : E.HEARTS, res: {}, ans: null, state: null };
+  play = { kind, id, steps, at: 0, total: steps.length, good: 0, slips: 0, hearts: kind === 'review' ? null : E.HEARTS, res: {}, hinted: {}, hint: false, ans: null, state: null };
   render();
 }
 const HEAD = { pick: s => (s.dir === 'f' ? 'Что это значит?' : 'Как это сказать?'), match: () => 'Найди пары', build: s => (s.dir === 'f' ? 'Переведи фразу' : `Собери фразу: ${course.title.toLowerCase()}`), gap: () => 'Вставь пропущенное слово', type: s => (s.long ? 'Напиши перевод' : 'Напиши это слово') };
@@ -157,9 +157,10 @@ function body(s, p) {
     return `<h1>Новый корень</h1><div class="new">${mascot('hi')}<strong lang="art">${esc(s.root)}</strong>
       <div class="forms">${s.forms.map(f => `<div><b lang="art">${esc(f.w)}</b><span>${esc(f.t)}</span><small>${esc(f.cls)}</small></div>`).join('')}</div>${s.forms.filter(f => f.note).map(f => `<p>${esc(f.note)}</p>`).join('')}</div>`;
   }
-  const h = `<h1>${esc(HEAD[s.type](s))}</h1>`;
+  const roots = s.type === 'match' ? [] : E.rootHint(course, s);
+  const h = `<div class="head"><h1>${esc(HEAD[s.type](s))}</h1>${roots.length && !p.hint && !p.state ? `<button class="tip" data-hint="1" aria-label="Подсказка: показать корень">${icon.bulb}Корень</button>` : ''}</div>`;
   const mood = p.state === 'good' ? 'joy' : p.state === 'bad' ? 'sad' : 'think';
-  const ask = (q, extra = '', spoken) => `<div class="ask">${mascot(mood)}<div class="say">${spoken ? sound(q) : ''}${esc(q)}${extra}</div></div>`;
+  const ask = (q, extra = '', spoken) => `<div class="ask">${mascot(mood)}<div class="say">${spoken ? sound(q) : ''}${esc(q)}${extra}${p.hint ? `<div class="roots" role="status">${roots.map(r => `<span>${r.of ? `${esc(r.of)}: ` : 'корень '}<b>${esc(r.root).replace(/-/g, '-\u2060')}</b></span>`).join('')}</div>` : ''}</div></div>`;
   const small = x => (x ? `<small>${esc(x.replace(/-/g, '-\u2060'))}</small>` : ''); // корень s-w-l не рвётся на переносе
   const cls = o => (p.state && E.isRight(s, o) ? 'ok' : p.ans === o ? (p.state ? 'no' : 'sel') : '');
   const opts = () => `<div class="opts">${s.options.map((o, i) => `<button class="opt ${cls(o)}" data-opt="${i}" ${lock} aria-pressed="${p.ans === o}"><kbd aria-hidden="true">${i + 1}</kbd>${esc(o)}</button>`).join('')}</div>`;
@@ -210,6 +211,7 @@ function go(skip) {
   if (isCard(s)) return next(true);
   if (s.type === 'match') { s.words.forEach(w => { p.res[w] ??= true; }); return next(true); }
   const right = !skip && E.isRight(s, value(s, p.ans));
+  if (p.hint) s.words.forEach(w => { (p.hinted ||= {})[w] = true; });
   s.words.forEach(w => { p.res[w] = right && p.res[w] !== false; });
   if (!right) {
     p.slips++;
@@ -222,7 +224,7 @@ function go(skip) {
 function next(right) {
   const p = play;
   if (right) p.good++;
-  p.at++; p.ans = null; p.state = null;
+  p.at++; p.ans = null; p.state = null; p.hint = false;
   if (p.hearts === 0) p.end = 'lost';
   else if (p.at >= p.steps.length) finish();
   renderPlay();
@@ -234,7 +236,7 @@ function finish() {
   p.xp = 10 + (p.slips ? 0 : 5) + (p.kind === 'check' ? 10 : 0);
   st().days[key] = today() + p.xp;
   if (p.kind !== 'review') c.done[p.id] = (c.done[p.id] || 0) + 1;
-  for (const [w, ok] of Object.entries(p.res)) c.words[w] = E.updateWord(c.words[w], ok);
+  for (const [w, ok] of Object.entries(p.res)) c.words[w] = E.updateWord(c.words[w], ok, Date.now(), !!p.hinted?.[w]);
   store.save();
 }
 function renderEnd() {
@@ -282,7 +284,8 @@ document.addEventListener('click', e => {
   if (d.goal) { st().goal = +d.goal; store.save(); return render(false); }
   if (!play || play.state) return;
   const p = play, s = p.steps[p.at];
-  if (d.opt) p.ans = s.options[+d.opt];
+  if (d.hint) p.hint = true;
+  else if (d.opt) p.ans = s.options[+d.opt];
   else if (d.tile) p.ans = [...(p.ans || []), +d.tile];
   else if (d.back) p.ans = p.ans.filter((_, i) => i !== +d.back);
   else if (d.key) {

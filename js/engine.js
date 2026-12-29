@@ -89,25 +89,25 @@ const pick = (word, dir, pool, rnd) => {
   }
   return {
     type: 'pick', dir, q: word[from], ipa: dir === 'f' ? word.ipa : undefined, answer: word[to],
-    hint: dir === 'r' ? word.cls : undefined, options: shuffle([word[to], ...wrong], rnd), words: [keyOf(word)],
+    hint: dir === 'r' ? word.cls : undefined, options: shuffle([word[to], ...wrong], rnd), words: [keyOf(word)], root: word.root,
   };
 };
 
 // Форма с приставкой или суффиксом: неверные варианты — другие формы того же корня и той же приставки.
 function formStep(f, forms, i, rnd) {
-  if (i % 3 === 2) return { type: 'type', q: f.t, hint: f.root && `корень ${f.root}`, answers: [f.w, ...(f.alt || [])], words: [f.base] };
+  if (i % 3 === 2) return { type: 'type', q: f.t, root: f.root, answers: [f.w, ...(f.alt || [])], words: [f.base] };
   const dir = i % 3 ? 'r' : 'f', [from, to] = dir === 'f' ? ['w', 't'] : ['t', 'w'];
   const others = forms.filter(x => x.w !== f.w && x.t !== f.t);
   const wrong = [...new Set([...distractors(others.filter(x => f.root && x.root === f.root), f[to], to, 2, rnd), ...distractors(others, f[to], to, 3, rnd)])].slice(0, 3);
-  return { type: 'pick', dir, q: f[from], answer: f[to], options: shuffle([f[to], ...wrong], rnd), words: [f.base] };
+  return { type: 'pick', dir, q: f[from], answer: f[to], options: shuffle([f[to], ...wrong], rnd), words: [f.base], root: f.root };
 }
 
 // Если под перевод подходит и другое слово курса, оно тоже засчитывается.
-function typeWord(word, pool, showRoot) {
+function typeWord(word, pool) {
   const need = senses(word.t);
   const twins = pool.filter(x => x.w !== word.w && !x.aff && (!word.cls || x.cls === word.cls) && need.every(s => senses(x.t).includes(s)));
   return {
-    type: 'type', q: word.t, hint: [word.cls, showRoot && word.root && `корень ${word.root}`].filter(Boolean).join(', ') || undefined,
+    type: 'type', q: word.t, hint: word.cls, root: word.root,
     answers: [word.w, ...(word.alt || []), ...twins.map(x => x.w)], words: [keyOf(word)],
   };
 }
@@ -130,7 +130,7 @@ function build(s, dir, sentences, words, rnd) {
     extra.push(t);
     if (extra.length === 3) break;
   }
-  return { type: 'build', dir, q, answers: [a, ...(alts || [])], tiles: shuffle([...right, ...extra], rnd), words: inSentence(s, words) };
+  return { type: 'build', dir, q, answers: [a, ...(alts || [])], tiles: shuffle([...right, ...extra], rnd), words: inSentence(s, words), text: s.s };
 }
 
 function gap(s, sentences, words, rnd) {
@@ -144,11 +144,11 @@ function gap(s, sentences, words, rnd) {
   const opts = distractors(safe, ts[i], 'w', 3, rnd);
   return {
     type: 'gap', before: ts.slice(0, i).join(' '), after: ts.slice(i + 1).join(' '), hint: s.t,
-    answer: norm(ts[i]), options: shuffle([norm(ts[i]), ...opts], rnd), full: s.s, words: inSentence(s, words),
+    answer: norm(ts[i]), options: shuffle([norm(ts[i]), ...opts], rnd), full: s.s, words: inSentence(s, words), text: ts[i],
   };
 }
 
-const typeSentence = (s, words) => ({ type: 'type', q: s.t, answers: [s.s, ...(s.altS || [])], words: inSentence(s, words), long: true });
+const typeSentence = (s, words) => ({ type: 'type', q: s.t, answers: [s.s, ...(s.altS || [])], words: inSentence(s, words), long: true, text: s.s });
 
 const match = (words, rnd) => {
   const uniq = [], a = new Set();
@@ -190,11 +190,14 @@ export function lessonSession(course, lessonId, rnd = Math.random) {
       shuffle(part, rnd).forEach((w, j) => steps.push(pick(w, (i + j) % 2 ? 'r' : 'f', pool, rnd)));
     }
   }
-  shuffle(later, rnd).forEach((w, i) => steps.push(i % 3 === 2 ? typeWord(w, seen, true) : pick(w, i % 3 ? 'f' : 'r', pool, rnd)));
+  shuffle(later, rnd).forEach((w, i) => steps.push(i % 3 === 2 ? typeWord(w, seen) : pick(w, i % 3 ? 'f' : 'r', pool, rnd)));
   steps.push(match(words, rnd));
   const forms = lesson.forms || [];
   shuffle(forms, rnd).slice(0, 9).forEach((f, i) => steps.push(formStep(f, forms, i, rnd)));
-  shuffle(sentences, rnd).forEach((s, i) => steps.push(sentenceStep(s, i, known, seen, rnd)));
+  const order = shuffle(sentences, rnd);
+  order.forEach((s, i) => steps.push(sentenceStep(s, i, known, seen, rnd)));
+  // Урок из одних фраз короток, поэтому каждая встречается ещё раз в другом задании.
+  if (!words.length && order.length < 7) order.forEach((s, i) => steps.push(sentenceStep(s, i + 1, known, seen, rnd)));
   const plain = words.filter(w => !w.aff);
   if (plain.length && !later.length) steps.push(typeWord(shuffle(plain, rnd)[0], seen));
   return steps.filter(Boolean);
@@ -233,10 +236,34 @@ export function isRight(step, value) {
 
 export const rightAnswer = step => step.full || step.answer || step.answers[0];
 
+// Корень слова во фразе: само слово, слово с приставкой или суффиксом, слово с чередованием гласных.
+function rootOf(course, token) {
+  const bare = s => s.replace(/[aeiouy-]/g, '');
+  const rooted = allWords(course).filter(w => w.root), t = norm(token);
+  return rooted.find(w => norm(w.w) === t)
+    || rooted.find(w => t.endsWith(norm(w.w)) || t.startsWith(norm(w.w)))
+    || rooted.find(w => bare(t) !== bare(w.root) && bare(t).endsWith(bare(w.root)));
+}
+
+// Подсказка: корни того, о чём спрашивают. Пустой список — подсказать нечего.
+export function rootHint(course, step) {
+  if (step.root) return [{ root: step.root }];
+  if (!step.text) return [];
+  const found = new Map();
+  for (const token of tokens(step.text)) {
+    const w = allWords(course).some(x => !x.root && norm(x.w) === norm(token)) ? null : rootOf(course, token);
+    // При переводе на русский рядом с корнем стоит само слово, а не его значение.
+    if (w) found.set(w.root, { root: w.root, of: step.type === 'gap' ? '' : step.dir === 'f' ? token : String(w.t).replace(/\([^)]*\)/g, '').split(/[,/]/)[0].trim() });
+  }
+  return [...found.values()].sort((a, b) => (a.root < b.root ? -1 : 1));
+}
+
 // Одно занятие меняет крепость слова не больше чем на шаг.
-export function updateWord(stat, right, now = Date.now()) {
+// Ответ с подсказкой засчитан, но слово не крепнет и вернётся завтра.
+export function updateWord(stat, right, now = Date.now(), hinted = false) {
   const box = stat ? stat.box : 0;
   if (right && stat && stat.due > now) return stat; // рано: слово ещё не «остыло»
+  if (right && hinted) return { box, due: now + DAY };
   const next = right ? Math.min(5, box + 1) : Math.max(0, box - 1);
   return { box: next, due: now + INTERVALS[next] * DAY };
 }
