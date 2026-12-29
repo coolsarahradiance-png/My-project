@@ -787,18 +787,43 @@
   const ENOUGH = 6.5;
   // Два ответа почти исключают друг друга: вместе их меньше десятой части от ожидаемого. Звуки с грамматикой не сравниваем.
   const clash = (a, va, b, vb) => { if (quiet(a) || quiet(b)) return null; const s = pairStat(a, va, b, vb); return s && s.exp >= 6 && s.obs / s.exp <= 0.1 ? { a, b, ...s } : null; };
-  // Самый обычный ответ, который не спорит с остальными
-  function calmer(id, ch) {
-    const l = solver(st.op), f = byId[id], s = stat(f);
-    for (const g of Object.keys(ch).filter(g => g !== id).sort((a, b) => byWeight(byId[a], byId[b]))) l.accept(g, ch[g]);
+  // Доля языков с ответом vb среди тех, у кого есть ответ va
+  const given = (a, va, b, vb) => { const na = both(bits[a][va], coded[b]); return na >= 10 ? both(bits[a][va], bits[b][vb]) / na : 0; };
+  // Обычно ли ответ для языков с одной из оставленных изюминок
+  const follows = (id, v, ch, kept) => !quiet(id) && kept.some(g => g !== id && !quiet(g) && given(g, ch[g], id, v) >= 0.4);
+  // Самый обычный ответ, который не спорит с остальными. Оставленные изюминки (kept) важнее прочих ответов, и закрыть их вопрос он не может
+  function calmer(id, ch, kept = []) {
+    const l = solver(st.op), f = byId[id], s = stat(f), first = new Set(kept), rest = kept.filter(g => g !== id);
+    for (const g of Object.keys(ch).filter(g => g !== id).sort((a, b) => first.has(b) - first.has(a) || byWeight(byId[a], byId[b]))) l.accept(g, ch[g]);
     const can = l.allows(id); let best = null;
     for (const v of f.vals) {
-      if (v.v === ch[id] || !can.includes(v.v) || s.c[v.v] / s.n < ODD) continue;
-      let r = Math.log(s.c[v.v] / s.n);
-      for (const g in ch) if (g !== id && !quiet(g)) { const x = pairStat(id, v.v, g, ch[g]); if (x && x.exp >= 4) r += 0.3 * Math.log(Math.min(3, Math.max(0.1, (x.obs + 0.5) / (x.exp + 0.5)))); }
+      if (v.v === ch[id] || !can.includes(v.v) || (s.c[v.v] / s.n < ODD && !follows(id, v.v, ch, rest))) continue;
+      const t = solver(st.op); if (!t.accept(id, v.v) || !rest.every(g => t.accept(g, ch[g]))) continue;
+      let r = Math.log(Math.max(s.c[v.v], 0.5) / s.n);
+      for (const g in ch) if (g !== id && !quiet(g)) { const x = pairStat(id, v.v, g, ch[g]); if (x && x.exp >= 4) r += (first.has(g) ? 1 : 0.3) * Math.log(Math.min(3, Math.max(0.1, (x.obs + 0.5) / (x.exp + 0.5)))); }
       if (!best || r > best.r) best = { v: v.v, r };
     }
     return best ? best.v : null;
+  }
+  // Подстроить изюминки под отмеченные: редкие ответы без отметки и всё, что спорит с отмеченными, меняются на подходящие
+  function harmony() {
+    const ch = Object.fromEntries(Object.entries(st.ch).filter(([id]) => !shut(id))), now = { ...ch }, odd = meter.weigh(ch, st.type).odd;
+    const kept = st.keep.filter(id => ch[id] != null), rare = new Set(odd.map(o => o.id)), mine = kept.filter(id => rare.has(id)), list = [], stay = [];
+    if (!mine.length) return { mine, list, stay, after: null };
+    const bad = id => kept.some(g => g !== id && clash(g, ch[g], id, now[id]));
+    const todo = [...odd.map(o => o.id), ...Object.keys(ch).filter(id => !rare.has(id) && bad(id))].filter(id => !kept.includes(id)).sort((a, b) => byWeight(byId[a], byId[b]));
+    for (const id of todo) {
+      if (!bad(id) && follows(id, now[id], ch, mine)) { stay.push(id); continue; }
+      const to = calmer(id, now, kept); list.push({ id, from: now[id], to });
+      if (to == null) delete now[id]; else now[id] = to;
+    }
+    return { mine, list, stay, after: meter.weigh(now, st.type).score };
+  }
+  // Замена может вернуть прежний ответ на связанный вопрос, поэтому повторяем, пока есть что менять
+  function harmonize() {
+    const done = new Set();
+    for (let k = 0; k < 5; k++) { const { list } = harmony(); if (!list.length) break; list.forEach(x => done.add(x.id)); putFix(list); settle(st); }
+    return done.size;
   }
   let uniq = { key: '' };
   function unique() {
@@ -815,7 +840,7 @@
       if (cur.score >= ENOUGH - 0.05) for (const o of cur.odd) if (loose(o.id)) cost[o.id] = (cost[o.id] || 0) + o.w;
       for (const id in cost) { const o = cur.odd.find(x => x.id === id); cost[id] += (o && cur.score <= ENOUGH ? o.w / 4 : 0) + tier(byId[id]) * 0.4; }
       const id = Object.keys(cost).sort((a, b) => cost[b] - cost[a])[0]; if (!id) break;
-      const why = bad.filter(b => b.a === id || b.b === id).map(b => (b.a === id ? b.b : b.a)), to = calmer(id, now), o = cur.odd.find(x => x.id === id);
+      const why = bad.filter(b => b.a === id || b.b === id).map(b => (b.a === id ? b.b : b.a)), to = calmer(id, now, st.keep.filter(g => now[g] != null)), o = cur.odd.find(x => x.id === id);
       fix.push({ id, to, why: why.map(g => ({ g, v: now[g] })), p: o?.p }); done.add(id);
       if (to == null) delete now[id]; else now[id] = to;
       bad = bad.filter(b => b.a !== id && b.b !== id);
@@ -845,7 +870,15 @@
         <ul class="fix">${u.fix.slice(0, 8).map(fixRow).join('')}</ul>${u.fix.length > 8 ? `<details><summary>Ещё ${u.fix.length - 8}</summary><ul class="fix">${u.fix.slice(8).map(fixRow).join('')}</ul></details>` : ''}`
       : `<p>${u.score > ENOUGH || u.left.length ? 'Всё, что можно было бы заменить, вы решили оставить.' : 'Ничего: ответы не спорят друг с другом, а редких черт в меру.'}</p>`}
       <h4>Ваши изюминки${lead.length ? `: ${lead.length}` : ''}</h4>
-      ${u.odd.length ? `<p class="about">Ответы, которые есть меньше чем у десятой части языков. Отметьте те, которые точно хотите оставить.</p><ul class="fix">${lead.slice(0, 10).map(oddRow).join('')}</ul>${u.odd.length > Math.min(lead.length, 10) ? `<details${oddOpen ? ' open' : ''} class="odds"><summary>Ещё ${u.odd.length - Math.min(lead.length, 10)}</summary><ul class="fix">${[...lead.slice(10), ...u.odd.filter(o => o.from)].map(oddRow).join('')}</ul></details>` : ''}` : '<p>Редких ответов нет.</p>'}`;
+      ${u.odd.length ? `<p class="about">Ответы, которые есть меньше чем у десятой части языков. Отметьте те, которые точно хотите оставить, остальные можно подстроить под них кнопкой под списком.</p><ul class="fix">${lead.slice(0, 10).map(oddRow).join('')}</ul>${u.odd.length > Math.min(lead.length, 10) ? `<details${oddOpen ? ' open' : ''} class="odds"><summary>Ещё ${u.odd.length - Math.min(lead.length, 10)}</summary><ul class="fix">${[...lead.slice(10), ...u.odd.filter(o => o.from)].map(oddRow).join('')}</ul></details>` : ''}${harmonyBox(harmony(), label)}` : '<p>Редких ответов нет.</p>'}`;
+  }
+  function harmonyBox({ mine, list, stay, after }, label) {
+    const same = stay.length ? ` Ещё ${plural(stay.length, 'изюминка', 'изюминки', 'изюминок')} и так часто ${stay.length % 10 === 1 && stay.length % 100 !== 11 ? 'бывает' : 'бывают'} рядом с отмеченными, поэтому ${stay.length === 1 ? 'останется' : 'останутся'}.` : '';
+    const text = !mine.length ? 'Отметьте хотя бы одну изюминку, и остальные можно будет подстроить под неё.'
+      : list.length ? `Отмеченное (${mine.length}) останется. Остальное получит ответы, которые чаще всего бывают рядом с отмеченным. Уникальность станет ${dec(after)} из 10.${same}`
+      : `Подстраивать нечего: всё уже сочетается с отмеченным.${same}`;
+    return `<div class="harm"><button id="harmony"${list.length ? '' : ' disabled'}>Гармонизировать${list.length ? ` (${list.length})` : ''}</button><p class="about">${text}</p>
+      ${list.length ? `<details><summary>Что изменится</summary><ul class="fix">${list.map(x => `<li>${esc(byId[x.id].title)}<small>${label(x.id, x.from)} → <b>${x.to == null ? 'без ответа' : label(x.id, x.to)}</b></small></li>`).join('')}</ul></details>` : ''}</div>`;
   }
   let oddOpen = false;
   function drawResult() {
@@ -941,6 +974,7 @@
     else if (b.id === 'swmake') { let n; change(() => { n = newWords(st, true); st.sample = false; }); draw(true); toast(n ? 'Слова придуманы. Те, что вписали вы, остались.' : 'Все слова уже вписаны вами, менять нечего.'); }
     else if (b.id === 'swcopy') copy(swText(), 'Список скопирован, его можно вставить в таблицу');
     else if (b.dataset.fix) { const [id, v] = b.dataset.fix.split('='); change(() => putFix([{ id, to: v === '' ? null : +v }]), id); draw(true); toast('Ответ заменён. Вернуть можно кнопкой «Отменить».'); }
+    else if (b.id === 'harmony') { let n; change(() => { n = harmonize(); }); draw(true); toast(`Подстроено: ${plural(n, 'ответ', 'ответа', 'ответов')}. Отмеченное осталось. Вернуть можно кнопкой «Отменить».`); }
     else if (b.id === 'fixall') { const l = unique().fix; change(() => putFix(l)); draw(true); toast(`Исправлено: ${plural(l.length, 'ответ', 'ответа', 'ответов')}. Вернуть можно кнопкой «Отменить».`); }
     else if (b.id === 'undo') { st = clean(JSON.parse(hist.pop())); save(); draw(true); }
     else if (b.id === 'clear') { change(() => { st = clean({}); }); seen = null; draw(); toast('Всё очищено. Вернуть можно кнопкой «Отменить».'); }
