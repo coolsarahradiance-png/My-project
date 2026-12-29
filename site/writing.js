@@ -101,6 +101,16 @@ function pickMark(l, marks, n, sc) {
 }
 const spacing = m => m && !/\p{M}/u.test(m);
 
+// Обратная задача: какие звуки обозначает само письмо. На букву – один звук, её основное чтение.
+function scriptSounds(sc) {
+  const out = new Set((sc.opt.v || sc.opt.orders || '').split(',').filter(v => PH_NUM[v] != null));
+  for (const [k] of sc.map) if (k[0] !== '0' && k[0][0] !== '^') { const s = k.find(x => PH_NUM[x] != null); if (s) out.add(s); }
+  // Письмо не показывает гласных, но в языке они есть: берём три самых частых в мире
+  const bare = ![...out].some(isV);
+  if (bare) for (const s of ['a', 'i', 'u']) out.add(s);
+  return { list: [...out], bare };
+}
+
 // Последний расчёт храним: список перерисовывается чаще, чем меняются звуки
 let ranked = { key: null };
 function rankScripts(list, syl, root) {
@@ -228,4 +238,4 @@ function finals(w, sc) {
 const lettersFor = (sc, s, list) => fitScript([...list.filter(x => x !== s), s], sc).map[s];
 const capital = (w, sc) => { if (!sc?.cased) return w; const [a, ...r] = [...w]; return (sc.id === 'latn-tr' ? a.toLocaleUpperCase('tr') : a.toUpperCase()) + r.join(''); };
 
-if (typeof module !== 'undefined') module.exports = { fitScript, rankScripts, writeWord, toSounds, capital, scriptById, soundDist, MARKS };
+if (typeof module !== 'undefined') module.exports = { scriptSounds, fitScript, rankScripts, writeWord, toSounds, capital, scriptById, soundDist, MARKS };

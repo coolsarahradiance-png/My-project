@@ -4,7 +4,7 @@ global.window = globalThis;
 for (const f of ['features', 'languages', 'phonemes', 'scripts']) require(D + 'data/' + f + '.js');
 Object.assign(globalThis, require(D + 'sounds.js'));
 globalThis.PH_NUM = Object.fromEntries(PH_LIST.map((p, i) => [p.s, i]));
-const { fitScript, rankScripts, writeWord, scriptById, toSounds } = require(D + 'writing.js');
+const { scriptSounds, fitScript, rankScripts, writeWord, scriptById, toSounds } = require(D + 'writing.js');
 
 // Запись известных слов
 const S = s => s.split(' ');
@@ -34,6 +34,15 @@ for (let i = 0; i < rows.length; i += 40) {
   }
 }
 assert.equal(miss, 0);
+
+// Звуки, взятые из письменности, должны записываться ею же почти без остатка
+for (const sc of window.SCRIPTS) {
+  const { list, bare } = scriptSounds(sc), V = list.filter(s => PH_LIST[PH_NUM[s]].k === 'V');
+  assert(V.length >= 2 && list.length - V.length >= 7, `${sc.id}: ${list}`);
+  assert.equal(bare, !!sc.opt.mute, sc.id);
+  const { map } = fitScript(list, sc, 2);
+  for (const s of list) assert(['exact', 'same', 'rule', 'skip'].includes(map[s].q), `${sc.id} ${s} ${map[s].q}`);
+}
 
 // Родное письмо языка должно оказываться среди лучших 7,5 % списка
 const pairs = [['Русский', 'cyrl-ru'], ['Грузинский', 'geor'], ['Хинди', 'deva'], ['Тайский', 'thai'], ['Турецкий', 'latn-tr'], ['Амхарский', 'ethi'], ['Арабский (египетский)', 'arab'], ['Чешский', 'latn-cs'], ['Навахо', 'latn-nv'],
