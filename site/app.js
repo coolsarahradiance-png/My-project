@@ -688,7 +688,6 @@
   }
 
   // ---------- список Сводеша ----------
-  const swWord = k => { const t = LEX.words.concat(LEX.small).find(x => x[0] === k); return st.lex[k] || (t && st.ph.length < 3 ? t[2] : ''); };
   const swWrite = (w, sc, map) => (w && st.scr ? wr(esc(writeWord(w, sc, map, st.ph, st.wl)), sc) : '');
   // Слово целиком раскладывается на звуки набора?
   const swStray = () => { const re = new RegExp(`^(?:${[...st.ph].sort((a, b) => b.length - a.length).join('|')})*$`, 'u'); return swRows(st).filter(([k]) => st.lex[k] && !re.test(st.lex[k].normalize('NFD').replace(/c\u0327/g, 'ç').replace(/g/g, 'ɡ'))).length; };
@@ -699,7 +698,7 @@
     $('view').innerHTML = `<h2>Список Сводеша: 100 слов</h2>
       <p class="lead">Сто самых устойчивых понятий, для которых слово есть почти в любом языке. С такого списка удобно начинать словарь, по нему же лингвисты сравнивают языки. Слова складываются из ваших звуков и подчиняются выбранной сложности слога.</p>
       ${ok ? '' : '<p class="cond">Чтобы придумать слова, нужны согласные и гласные. <a href="#fonet">Выбрать звуки</a></p>'}
-      <div class="row"><button id="swmake"${ok ? '' : ' disabled'}>${done > 20 ? 'Придумать заново' : 'Придумать 100 слов'}</button><button id="swcopy"${done ? '' : ' disabled'}>Скопировать список</button></div>
+      <div class="row"><button id="swmake"${ok ? '' : ' disabled'}>${done > 20 ? 'Придумать заново' : 'Придумать 100 слов'}</button><button id="swcopy"${done ? '' : ' disabled'}>Скопировать список</button><button id="dxsw"${done ? '' : ' disabled'}>Список в Word</button></div>
       <p class="about" role="status">${done ? `Заполнено: ${done} из ${rows.length}. Любое слово можно исправить, при новой генерации ваши слова останутся.` : 'Список пока пуст.'}${stray ? ` <b>В ${plural(stray, 'слове', 'словах', 'словах')} есть звуки, которых нет в наборе.</b>` : ''}</p>
       <ol class="sw">${rows.map(([k, t], i) => `<li><label for="x-${k}"><i>${i + 1}</i> ${t}</label><input id="x-${k}" data-lex="${k}" maxlength="40" value="${esc(st.lex[k] || '')}" placeholder="–" autocomplete="off" autocapitalize="off" spellcheck="false"><span data-sw="${k}">${swWrite(st.lex[k], sc, map)}</span><small>${twin(k)}</small></li>`).join('')}</ol>
       <p class="about">Одинаковые слова у пар вроде «кора» и «кожа» не ошибка: во многих языках это одно слово. Здесь показаны корни, а приставки и суффиксы добавит грамматика.</p>`;
@@ -733,6 +732,59 @@
     o.push('Доли языков: WALS Online, Grambank и PHOIBLE (CC BY 4.0); письменности: langtags (SIL, MIT).');
     return o.join('\n');
   }
+  // ---------- файлы Word ----------
+  const swDone = () => swRows(st).some(([k]) => st.lex[k]);
+  const ipa = t => ({ t, ipa: 1 }), inWord = (t, sc) => ({ t, font: sc?.font || 'Times New Roman', rtl: sc?.dir === 'rtl' });
+  function docWords() {
+    const sc = scriptById[st.scr], { map } = curFit(), all = swRows(st), n = all.filter(([k]) => st.lex[k]).length;
+    return [['p', `Самые устойчивые понятия языка, по списку Морриса Сводеша.${n < all.length ? ` Заполнено ${n} из ${all.length}.` : ''}`],
+      ['table', st.scr ? [8, 36, 28, 28] : [8, 50, 42], ['№', 'Значение', 'Слово (МФА)', ...(st.scr ? ['Запись'] : [])],
+        all.map(([k, t], i) => [String(i + 1), t, ipa(st.lex[k] || '–'), ...(st.scr ? [st.lex[k] ? inWord(writeWord(st.lex[k], sc, map, st.ph, st.wl), sc) : '–'] : [])])]];
+  }
+  function docGrammar() {
+    const o = [], sc = scriptById[st.scr], { map } = curFit(), row = f => { const v = valOf(f, st.ch[f.id]), x = stat(f), s = (t, more) => ({ t, soft: 1, br: 1, ...more }); return [f.title, [{ t: v.label, b: 1 }, ...(v.ex ? [s(`${v.ex[0]}: ${v.ex[1]}`)] : []), ...(st.notes[f.id] ? [s(`Заметка: ${st.notes[f.id]}`, { i: 1 })] : [])], `${pct(x.c[v.v], x.n)}${st.type && !x.group ? ' всех' : ''}`]; };
+    if (st.type) o.push(['p', [{ t: 'Тип языка: ', b: 1 }, typeById[st.type].title.toLowerCase()]]);
+    const tr = ['Большая собака старика увидела этих двух кошек в доме.', 'Большая собака старика не увидела этих двух кошек в доме.', 'Большая собака старика увидела этих двух кошек в доме?'];
+    const said = ['pos', 'neg', 'q'].map(m => buildSentence(st.ch, st.lex, m).words.map(x => x.m));
+    o.push(['h1', 'Образец предложения']);
+    said.forEach((w, i) => { o.push(['h2', ['Утверждение', 'Отрицание', 'Вопрос'][i]]); if (st.scr) o.push(['p', inWord(written(['pos', 'neg', 'q'][i]), sc)]); o.push(['gloss', w.map(m => [m.map(y => y[0]).join('-'), m.map(y => y[1]).join('-')])], ['p', `«${tr[i]}»`]); });
+    // Только те служебные слова и аффиксы, которые нужны этой грамматике
+    const forms = new Set(said.flat().flatMap(m => m.map(y => y[0]))), need = [...LEX.small.map(x => [...x, 'слово']), ...LEX.affixes.map(x => [...x, 'аффикс'])].map(([k, t, d, kind]) => [st.lex[k] || d, t, kind]).filter(x => forms.has(x[0]));
+    if (need.length) o.push(['h1', 'Служебные слова и аффиксы'], ['table', [25, 50, 25], ['Форма', 'Значение', 'Вид'], need.map(([w, t, kind]) => [ipa(w), t, kind])]);
+    if (st.ph.length) o.push(['h1', 'Звуки'], ...['C', 'V'].map(k => ['p', [{ t: k === 'C' ? 'Согласные: ' : 'Гласные: ', b: 1 }, ipa(st.ph.filter(x => PH_LIST[PH_NUM[x]].k === k).join(', ') || '–')]]));
+    if (st.scr) o.push(['h1', 'Алфавит'], ['p', `Письмо: ${sc ? sc.title : 'своё'}`], ['table', [50, 50], ['Звук', 'Буква'], st.ph.map(x => [ipa(x), inWord(st.wl[x] || (sc && letterOf(sc, map, x)) || '–', sc)])]);
+    for (const s of S) {
+      // Звуки уже перечислены выше, поэтому из ответов о них берём только те, к которым есть заметка
+      const l = F.filter(f => f.sec === s.id && st.ch[f.id] != null && (s.id !== 'fonet' || st.notes[f.id])), pr = s.id === 'fonol' ? PROCS.filter(p => st.proc.includes(p.id)) : [];
+      if (l.length || pr.length) o.push(['h1', s.title]);
+      if (l.length) o.push(['table', [42, 42, 16], ['Признак', 'Решение', st.type ? 'Доля языков этого типа' : 'Доля языков'], l.map(row)]);
+      for (const p of pr) o.push(['p', [{ t: `${p.title}: `, b: 1 }, p.about]]);
+    }
+    const c = complexity(st.ch), near = similar()[0], sum = [];
+    if (c.n >= 5) { sum.push(['Общая сложность', `${dec(c.score)} из 10, ${level(c.score)}`]); const u = unique(); if (u.n >= 15) sum.push(['Уникальность', `${dec(u.score)} из 10, ${oddLevel(u.score)}`]); }
+    if (st.ph.length > 5) { const p = phonNow(); sum.push(['Фонетическая сложность', `${dec(p.score)} из 10, ${level(p.score)}`]); }
+    if (c.n >= 5 && near) sum.push(['Больше всего похож на', `${LANGS[near.i]}, ${Math.round(near.p * 100)}%`]);
+    if (sum.length) o.push(['h1', 'Итог'], ['table', [40, 60], ['Показатель', 'Значение'], sum]);
+    return [...o, ['small', 'Доли языков и примеры: WALS Online, Grambank и PHOIBLE (CC BY 4.0); письменности: langtags (SIL, MIT).']];
+  }
+  const saver = () => (window.claude?.use ? window.claude.use('downloads') : null); saver();   // на странице Claude файл сохраняется только через него
+  window.fileSaved = ok => toast(ok ? 'Файл сохранён' : 'Файл не сохранён');  // ответ приложения Android
+  async function saveDoc(what) {
+    const name = st.name.trim() || 'Без названия', sub = { sw: 'список Сводеша', gr: 'основы грамматики', all: 'грамматика и словарь' }[what], title = `${name}: ${sub}`;
+    const data = makeDocx(title, [['title', title], ...(what === 'sw' ? docWords() : docGrammar()), ...(what === 'all' ? [['h1', 'Список Сводеша'], ...docWords()] : [])]);
+    const filename = `${name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/^[. ]+/, '').trim() || 'Конланг'} – ${sub}.docx`;
+    if (window.Phone?.save) { let s = ''; for (let i = 0; i < data.length; i += 8192) s += String.fromCharCode(...data.subarray(i, i + 8192)); window.Phone.save(filename, btoa(s)); return; }
+    if (saver()) {
+      toast('Готовлю файл…');
+      const no = 'Здесь сохранить файл нельзя. Откройте страницу в браузере или возьмите приложение для Android.';
+      const d = await saver(); if (!d) return toast(no);
+      try { await d.save({ filename, data }); toast('Файл сохранён'); }
+      catch (e) { toast(e?.code === 'declined' ? 'Сохранение отменено' : e?.code === 'rate_limited' ? 'Окно сохранения уже открыто или запросов было много. Попробуйте чуть позже.' : no); }
+      return;
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' })); a.download = filename;
+    document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); toast('Файл сохраняется в загрузки');
+  }
   function drawSketch() {
     const n = Object.keys(st.ch).length;
     if (!n && !st.ph.length) { $('view').innerHTML = '<h2>Очерк грамматики</h2><p class="lead">Пока выбирать не из чего. Начните с раздела «Тип языка» или возьмите за основу существующий язык.</p>'; return; }
@@ -741,6 +793,9 @@
     $('view').innerHTML = `<h2>${esc(st.name || 'Без названия')}: очерк грамматики</h2>
       <p class="lead">Всё, что вы решили, по разделам. Текст копируется в формате Markdown, а код сохраняет работу целиком, чтобы открыть её на другом устройстве.</p>
       <div class="row"><button id="cpmd">Скопировать очерк</button><button id="cpjs">Скопировать код языка</button></div>
+      <h3 class="g">Сохранить файлом Word</h3>
+      <div class="row"><button id="dxgr">Основы грамматики</button><button id="dxall"${swDone() ? '' : ' disabled'}>Грамматика и список Сводеша</button></div>
+      <p class="about">${swDone() ? 'Один список слов можно сохранить на странице <a href="#svodesh">«Список Сводеша»</a>.' : 'Чтобы добавить в файл слова, сначала придумайте их на странице <a href="#svodesh">«Список Сводеша»</a>.'}</p>
       <section><h3 class="g">Редкие сочетания</h3>${bad.length ? `<ul>${bad.slice(0, 8).map(b => `<li>${name(b.a)} и ${name(b.b)}<small>${b.obs ? 'Вместе только в ' + b.obs : 'Вместе ни разу'} из ${b.n}; при независимых признаках было бы около ${Math.round(b.exp)}. <a href="#${byId[b.b].sec}" data-go="${b.b}">Изменить</a></small></li>`).join('')}</ul>${bad.length > 8 ? `<p>И ещё ${bad.length - 8}.</p>` : ''}<p class="about">Это не запрет: редкое сочетание делает язык необычным. Но «ни разу» часто значит, что ответы противоречат друг другу.</p>` : '<p>Их нет: все выбранные пары обычны для языков мира.</p>'}</section>
       <p>Насколько язык сложен, своеобразен и на какие языки похож: <a href="#itog">итог</a>.</p>
       <div class="sk"><h3>Основа</h3><dl><div><dt>Тип языка</dt><dd>${st.type ? `${typeById[st.type].title}; проценты ниже – внутри этого типа` : 'любой'}</dd></div>${st.ph.length ? ['C', 'V'].map(k => `<div><dt>${k === 'C' ? 'Согласные' : 'Гласные'}</dt><dd class="ipa">${st.ph.filter(x => PH_LIST[PH_NUM[x]].k === k).map(esc).join(' ') || '–'}</dd></div>`).join('') : ''}${st.proc.length ? `<div><dt>Звуковые процессы</dt><dd>${PROCS.filter(p => st.proc.includes(p.id)).map(p => p.title.toLowerCase()).join(', ')}</dd></div>` : ''}${st.scr ? `<div><dt>Письменность</dt><dd>${scriptById[st.scr]?.title || 'своя'}${wr(esc(written('pos')), scriptById[st.scr])}</dd></div>` : ''}</dl>${S.map(s => { const l = F.filter(f => f.sec === s.id && st.ch[f.id] != null); return l.length ? `<h3>${s.title}</h3><dl>${l.map(f => { const v = valOf(f, st.ch[f.id]), x = stat(f); return `<div><dt>${esc(f.title)}</dt><dd>${esc(v.label)}, ${pct(x.c[v.v], x.n)}${st.notes[f.id] ? `<q>${esc(st.notes[f.id])}</q>` : ''}</dd></div>`; }).join('')}</dl>` : ''; }).join('')}</div>
@@ -981,6 +1036,7 @@
     else if (b.id === 'fill') { const n = F.length - decided(); if (!n) return toast('Все признаки уже выбраны.'); change(() => { fill(st); st.sample = false; }); draw(); toast(`Дополнено: ${plural(n, 'признак', 'признака', 'признаков')}`); }
     else if (b.id === 'random') { change(() => { st = { ...st, ch: {}, ph: [], scr: '', wl: {}, im: {}, op: [], keep: [], notes: {}, sample: false }; fill(st); newWords(st); }); draw(); toast(st.type ? `Готова случайная грамматика, тип: ${typeById[st.type].title.toLowerCase()}` : 'Готова случайная грамматика'); }
     else if (b.id === 'qnext') { nextBatch(); draw(true); document.querySelector('.tiers').scrollIntoView({ block: 'start', behavior: 'instant' }); const i = $('queue').querySelector('input'); if (i) i.focus({ preventScroll: true }); }
+    else if (['dxsw', 'dxgr', 'dxall'].includes(b.id)) saveDoc(b.id.slice(2));
     else if (b.id === 'cpmd') copy(markdown(), 'Очерк скопирован');
     else if (b.id === 'cpjs') copy(JSON.stringify({ name: st.name, ch: st.ch, notes: st.notes, lex: st.lex, type: st.type, ph: st.ph, proc: st.proc, auto: st.auto, scr: st.scr, wl: st.wl, im: st.im, op: st.op, keep: st.keep }), 'Код языка скопирован');
     else if (b.id === 'load') {
