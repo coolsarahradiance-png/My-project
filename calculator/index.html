@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Калькулятор конланга</title>
+<meta name="claude:search" content="Калькулятор для полусинтетического конланга на русском: собирает слово из корня и аффиксов, строит фразу с падежами и согласованием, считает слоги и корни, переводит числа в другую основу и в счёт по телу, измеряет индекс синтеза. Лавандовая страница с фиолетовыми и коралловыми блоками. Conlang calculator, word builder, inflection tool.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:wght@700;800&family=Alegreya+Sans:wght@400;500;700&family=Andika:wght@400;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#1b112b);--ink:light-dark(#26143f,#f1eafd);--field:light-dark(#c9b8f2,#3a2660);--pale:light-dark(#f1ecfc,#271a3e);--soft:light-dark(#5b4a78,#c3b4de);--root:light-dark(#4b2a86,#a98bee);--rt:light-dark(#fff,#1b112b);--aff:light-dark(#ff8a73,#ff9a85);--sun:light-dark(#ffe05c,#ffdc55);--dk:#26143f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}html{scroll-padding-top:70px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Alegreya Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Alegreya,Georgia,serif;line-height:1.08;margin:0;font-weight:800}
+h1{font-size:clamp(32px,5vw,46px)}h2{font-size:clamp(30px,4.5vw,40px)}h3{font-size:24px;margin-top:30px}p{margin:10px 0 0;max-width:66ch}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}.in{max-width:1240px;margin:auto}.field{background:var(--field)}.alt{background:var(--pale)}
+.note{color:var(--soft)}.field .note{color:var(--ink)}[hidden]{display:none!important}
+a{color:inherit}:focus-visible{outline:3px solid var(--aff);outline-offset:2px}
+input,select,textarea,button{font:500 16px "Alegreya Sans",system-ui,sans-serif;color:var(--ink);min-height:44px;border-radius:10px;border:2px solid var(--soft);background:var(--bg);padding:8px 12px;width:100%}
+textarea{resize:vertical;line-height:1.5}.f,textarea.f{font-family:Andika,"Noto Sans",sans-serif}
+button{width:auto;font-weight:700;border-color:var(--ink);border-radius:22px;padding:8px 18px;cursor:pointer;background:transparent}
+button.main{background:var(--ink);color:var(--bg)}
+input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:var(--root);flex:none;margin:0}
+label.l{display:block;font-weight:700}label.l>input,label.l>select,label.l>textarea{margin-top:4px}
+label.c{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-weight:700;cursor:pointer}
+.row{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:end;margin-top:16px}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:14px;margin-top:16px}
+#tabs{position:sticky;top:0;z-index:3;display:flex;gap:4px;overflow-x:auto;padding:6px max(5vw,16px);background:var(--ink)}
+#tabs a{flex:none;color:var(--bg);text-decoration:none;font-weight:700;padding:10px 12px;min-height:44px}
+/* блоки морфем */
+.bl{display:flex;flex-wrap:wrap;gap:6px;align-items:stretch}
+.m{border-radius:12px;padding:10px 14px 9px;background:var(--aff);color:var(--dk);text-align:center}
+.m.r{background:var(--root);color:var(--rt)}.m b{display:block;font:700 clamp(24px,4.4vw,40px)/1.25 Andika,"Noto Sans",sans-serif;overflow-wrap:anywhere}
+.m span{font-size:15px;line-height:1.2;display:block}.m u{text-decoration:none;background:var(--sun);color:var(--dk);border-radius:5px;padding:0 3px}
+.gap{width:14px}
+#out{margin-top:18px;min-height:190px}#big{font:700 clamp(36px,8vw,76px)/1.2 Andika,"Noto Sans",sans-serif;overflow-wrap:anywhere;margin:14px 0 0;max-width:none}
+#line{font-family:Andika,"Noto Sans",sans-serif;font-size:18px;margin-top:4px;overflow-wrap:anywhere}
+.st{display:flex;flex-wrap:wrap;gap:6px 30px;margin-top:16px;padding:0}.st div{display:flex;align-items:baseline;gap:8px}.st b{font:800 32px/1.1 Alegreya,serif}
+fieldset{border:0;padding:0;margin:0}legend{font-weight:700;padding:0;margin-bottom:6px;font-size:18px}
+.ch{display:flex;flex-wrap:wrap;gap:6px}.ch label{position:relative;cursor:pointer}.ch input{position:absolute;opacity:0;width:1px;height:1px}
+.ch span{display:flex;align-items:center;gap:7px;min-height:44px;padding:6px 13px;border-radius:12px;background:var(--pale);line-height:1.2}
+.ch i{font:700 15px Andika,sans-serif;font-style:normal;color:var(--soft)}
+.ch :checked+span{background:var(--aff);color:var(--dk)}.ch :checked+span i{color:var(--dk)}.ch :focus-visible+span{outline:3px solid var(--ink)}
+#picks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:22px 32px;margin-top:22px}
+#saved{list-style:none;margin:14px 0 0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:0 32px}
+#saved li{display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:2px solid var(--field);padding:6px 0}#saved b{font-family:Andika,sans-serif;overflow-wrap:anywhere}#saved small{display:block;font-size:14px;color:var(--soft);overflow-wrap:anywhere}
+.x{border:0;padding:8px;min-width:44px;font-size:22px;line-height:1;flex:none}
+/* фраза */
+#ph{display:flex;flex-wrap:wrap;gap:14px;margin-top:20px}#ph>div{background:var(--bg);border-radius:14px;padding:14px 16px}
+#ph .w{font:700 clamp(24px,3.6vw,34px)/1.3 Andika,sans-serif;overflow-wrap:anywhere}#ph .s{font-family:Andika,sans-serif;font-size:15px;overflow-wrap:anywhere}#ph .gl{font-weight:700;font-size:15px}
+.warn{background:var(--sun);color:var(--dk);border-radius:12px;padding:12px 16px;margin-top:16px;max-width:none}
+/* полосы */
+.bars{margin-top:18px;display:grid;gap:9px}.bars>div{display:grid;grid-template-columns:minmax(0,9em) 1fr minmax(0,8.5em);gap:12px;align-items:center}
+.bars s{text-decoration:none;display:block;height:16px;border-radius:8px;background:var(--root);min-width:4px}.bars .me s{background:var(--aff)}.bars .me{font-weight:700}
+.bars>div>span:last-child{font-weight:700}
+#roots{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}#roots button{font-family:Andika,sans-serif;border-color:transparent;background:var(--pale)}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px 44px;align-items:start}@media(max-width:820px){.two{grid-template-columns:minmax(0,1fr)}}
+#body svg{display:block;width:100%;max-height:430px;margin-top:12px}#body g[data-p]{cursor:pointer}
+#num .bl{margin-top:18px}
+details{margin-top:18px;border-top:2px solid var(--field);padding-top:6px}summary{font:800 24px/1.2 Alegreya,serif;cursor:pointer;padding:10px 0;min-height:44px}
+.slot{border-top:2px solid var(--field);padding:12px 0}.slot .row{margin-top:0;align-items:center}.slot h4{margin:0;font-size:19px;flex:1 1 130px}.slot select{width:auto}.slot.off .g{opacity:.45}
+.slot .g{grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr));gap:10px}.slot .g label{font-size:15px;line-height:1.2}.slot .g input{margin-top:3px}
+.lx{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1.5fr) 44px;gap:8px;margin-top:8px}
+@media(max-width:600px){.lx{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 44px;padding-bottom:10px;border-bottom:2px solid var(--field)}.lx select{grid-column:1/3;grid-row:2}.lx .x{grid-column:3;grid-row:1}.bars>div{grid-template-columns:minmax(0,1fr) auto;gap:2px 12px}.bars s{grid-column:1/-1;grid-row:2}.bars>div>span.sx{grid-column:1/-1;grid-row:2}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<header class="band field" id="word"><div class="in">
+<h1>Калькулятор конланга</h1>
+<p>Соберите слово: впишите корень и выберите, что оно должно значить. Стыки, слоги и ударение посчитаются сами.</p>
+<div class="row"><label class="l" style="flex:1 1 170px">Корень<input id="root" class="f" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+<label class="l" style="flex:1 1 170px">Значение<input id="rootg" autocomplete="off"></label>
+<label class="l" style="flex:1 1 170px">Из словаря<select id="fromlex"></select></label>
+<div class="ch" id="kind" role="radiogroup" aria-label="Часть речи"><label><input type="radio" name="kind" id="kind-n" value="n"><span>Имя</span></label><label><input type="radio" name="kind" id="kind-v" value="v"><span>Глагол</span></label></div></div>
+<div id="out" aria-live="polite"><div class="bl" id="blocks"></div><p id="big"></p><p id="line"></p></div>
+<div class="st" id="wst"></div>
+<div class="row"><button class="main" id="save">Сохранить слово</button><button id="reset">Сбросить показатели</button></div>
+</div></header>
+<nav id="tabs" aria-label="Разделы"><a href="#word">Слово</a><a href="#phrase">Фраза</a><a href="#sounds">Звуки</a><a href="#numbers">Счёт</a><a href="#synth">Синтез</a><a href="#setup">Правила языка</a></nav>
+<main>
+<section class="band"><div class="in"><h2>Что выражает слово</h2><p class="note" id="forms"></p><div id="picks"></div>
+<div id="savedbox"><h3>Сохранённые слова</h3><ul id="saved"></ul><div class="row"><button id="copysaved">Скопировать список</button></div></div></div></section>
+
+<section class="band field" id="phrase"><div class="in"><h2>Фраза</h2><p>Порядок слов, падежи, отрицание и лицо глагола берутся из правил языка.</p>
+<div class="g"><label class="l">Кто<select id="q-s"></select></label><label class="l">Что делает<select id="q-v"></select></label><label class="l">Кого, что<select id="q-o"></select></label><label class="l">Где<select id="q-place"></select></label><label class="l">Время<select id="q-tense"></select></label><label class="l">Вид<select id="q-asp"></select></label></div>
+<div class="row" style="margin-top:8px"><label class="c"><input type="checkbox" id="q-spl">Их много (кто)</label><label class="c"><input type="checkbox" id="q-opl">Их много (кого)</label><label class="c"><input type="checkbox" id="q-neg">Отрицание</label></div>
+<div id="ph" aria-live="polite"></div><p id="phn"></p><div class="row"><button class="main" id="copyph">Скопировать фразу с разбором</button></div></div></section>
+
+<section class="band" id="sounds"><div class="in"><h2>Хватит ли звуков</h2><p class="note">Сколько разных корней может дать ваш набор звуков и какой длины они должны быть.</p>
+<div class="g" style="grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))"><label class="l">Согласные<textarea id="cons" class="f" rows="2" spellcheck="false" autocapitalize="off"></textarea></label><label class="l">Гласные<textarea id="vows" class="f" rows="2" spellcheck="false" autocapitalize="off"></textarea></label></div>
+<div class="g"><label class="l">Сколько корней нужно<input id="target" type="number" min="1" max="1000000" inputmode="numeric"></label><label class="l">Занять сочетаний, %<input id="load" type="number" min="1" max="100" inputmode="numeric"></label></div>
+<p class="warn" id="invw" hidden></p><div class="row" id="invfix" hidden><button id="fixinv">Подобрать набор по паспорту</button></div>
+<div class="bars" id="bud"></div><p id="budt"></p>
+<h3>Придумать корни</h3><div class="row"><label class="l">Слогов в корне<select id="rsyl"><option>1</option><option>2</option><option>3</option></select></label><button class="main" id="gen">Придумать</button></div><div id="roots" aria-live="polite"></div><p class="note">Нажмите на корень, и он перейдёт в сборку слова. Уже занятые корни не предлагаются.</p></div></section>
+
+<section class="band alt" id="numbers"><div class="in"><h2>Счёт</h2><div class="two"><div>
+<div class="g"><label class="l">Число<input id="n" type="number" min="0" max="999999" inputmode="numeric"></label><label class="l">Система<select id="nmode"><option value="10">Десятками</option><option value="mix">Двадцатками и десятками</option><option value="20">Двадцатками</option><option value="b">Другая основа</option><option value="body">По частям тела</option><option value="few">Ограниченный</option></select></label><label class="l" id="nbl">Основа<input id="nb" type="number" min="2" max="36" inputmode="numeric"></label></div>
+<div id="num" aria-live="polite"></div></div>
+<div><div id="body"></div><div id="nset"><label class="l">Цифры от 1, через пробел<textarea id="digits" class="f" rows="3" spellcheck="false" autocapitalize="off"></textarea></label>
+<div class="g"><label class="l">Разряды: 1-й, 2-й…<input id="powers" class="f" spellcheck="false" autocapitalize="off"></label><label class="l">Ноль<input id="zero" class="f" autocapitalize="off"></label><label class="l">Связка «и»<input id="and" class="f" placeholder="нет" autocapitalize="off"></label></div>
+<label class="c" style="margin-top:8px"><input type="checkbox" id="low">Сначала единицы, потом старшие разряды</label></div></div></div></div></section>
+
+<section class="band" id="synth"><div class="in"><h2>Насколько язык синтетический</h2><p class="note">Индекс Гринберга: число морфем, делённое на число слов. Вставьте текст, где морфемы разделены дефисами, а слова пробелами.</p>
+<label class="l" style="margin-top:14px">Текст с разбором<textarea id="stx" class="f" rows="3" spellcheck="false" autocapitalize="off"></textarea></label><div class="row"><button id="takeph">Взять фразу сверху</button></div>
+<div class="bars" id="sbar"></div><p id="stt"></p><p class="note">До 2 язык считают аналитическим, от 2 до 3 синтетическим, от 3 полисинтетическим. Для сравнения взяты числа из статьи Дж. Гринберга «Квантитативный подход к морфологической типологии» (1960), он считал их по коротким отрывкам в 100 слов.</p></div></section>
+
+<section class="band alt" id="setup"><div class="in"><h2>Правила языка</h2><p>Формы аффиксов и слова здесь придуманы для примера. Замените их своими, и весь калькулятор пересчитается.</p>
+<p id="sync" class="note" role="status"></p><p class="warn" id="clash" hidden></p>
+<details open><summary>Паспорт языка</summary><p>Скопируйте паспорт в «Конструкторе конланга» и вставьте сюда или выберите признаки вручную.</p>
+<label class="l" style="margin-top:12px">Текст паспорта<textarea id="ptext" rows="2" placeholder="Паспорт языка&#10;Сколько согласных: Средне, 19–25"></textarea></label><div class="row"><button class="main" id="pgo">Применить паспорт</button></div><p id="pmsg" role="status"></p>
+<div class="g" id="pass"></div><p id="pnote"></p></details>
+<details><summary>Стыки морфем</summary><div class="g"><label class="l">Гласный для вставки<input id="ep" class="f" autocapitalize="off"></label><label class="l">Два гласных подряд<select id="hiatus"><option value="keep">Оставить оба</option><option value="glide">Вставить согласный</option><option value="drop">Убрать первый</option></select></label><label class="l">Согласный для вставки<input id="glide" class="f" autocapitalize="off"></label></div></details>
+<details><summary>Аффиксы имени</summary><div id="aff-n"></div></details>
+<details><summary>Аффиксы глагола</summary><div id="aff-v"></div></details>
+<details><summary>Свой показатель</summary><div class="g"><label class="l">Что значит<input id="c-name" placeholder="уменьшительное"></label><label class="l">Глосса<input id="c-g" placeholder="DIM"></label><label class="l">Форма<input id="c-f" class="f" autocapitalize="off"></label><label class="l">Для чего<select id="c-kind"><option value="n">Имя</option><option value="v">Глагол</option></select></label></div><div class="row"><button class="main" id="c-add">Добавить</button></div></details>
+<details><summary>Местоимения и служебные слова</summary><div class="g" id="free"></div></details>
+<details><summary>Словарь корней</summary><div id="lex"></div><div class="row"><button class="main" id="l-add">Добавить корень</button></div></details>
+<details><summary>Перенос и сброс</summary><p>Здесь весь язык одной строкой: скопируйте её как запасную копию или вставьте сохранённую.</p><label class="l" style="margin-top:12px">Копия языка<textarea id="dump" rows="3" spellcheck="false"></textarea></label><div class="row"><button class="main" id="d-copy">Скопировать язык</button><button id="d-load">Загрузить из поля</button><button id="d-reset">Вернуть пример</button><button id="undo" hidden>Отменить</button></div><p id="dmsg" role="status"></p></details>
+</div></section></main>
+<script src="engine.js"></script><script src="app.js"></script></body></html>
