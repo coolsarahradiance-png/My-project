@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Грамматика конланга</title>
+<meta name="claude:search" content="Конструктор грамматической основы для искусственного языка (конланга) на русском. Человек выбирает значения 310 грамматических признаков, видит, в каком проценте языков мира каждое встречается, и примеры. Схема предложения перестраивается по выбору, есть свои слова и аффиксы, очерк грамматики, проверка редких сочетаний и похожие языки. Вид школьной тетради с синтаксическим разбором.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gentium+Plus:ital,wght@0,400;0,700;1,400&family=Golos+Text:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="wrap top">
+    <h1>Грамматика конланга</h1>
+    <label class="name">Название языка <input id="langname" maxlength="60" autocomplete="off"></label>
+    <div class="acts">
+      <button id="undo" disabled>Отменить</button>
+      <button id="clear">Начать с нуля</button>
+    </div>
+  </div>
+</header>
+
+<section class="paper" aria-label="Разбор предложения">
+  <div class="wrap">
+    <div class="modes" role="group" aria-label="Вид предложения">
+      <button data-mode="pos">Утверждение</button><button data-mode="neg">Отрицание</button><button data-mode="q">Вопрос</button>
+    </div>
+    <div id="sentence"></div>
+    <p id="trans"></p>
+    <p id="why"></p>
+  </div>
+</section>
+
+<section class="tools">
+  <div class="wrap">
+    <p id="progress" aria-live="polite"></p>
+    <div class="row">
+      <label>Взять за основу язык <select id="base"></select></label>
+      <button id="fill">Дополнить правдоподобно</button>
+      <button id="random">Случайная грамматика</button>
+    </div>
+  </div>
+</section>
+
+<div class="wrap main">
+  <nav id="nav" aria-label="Разделы"></nav>
+  <main id="view" tabindex="-1"></main>
+</div>
+<div id="toast" role="status"></div>
+<script src="data/features.js"></script>
+<script src="data/languages.js"></script>
+<script src="sentence.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

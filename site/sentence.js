@@ -1,0 +1,149 @@
+// Собирает демонстрационное предложение из выбранных признаков.
+// «Большая собака старика увидела этих двух кошек в доме»
+// ch – выбранные значения {признак: значение}, lex – слова и аффиксы, mode – pos | neg | q.
+'use strict';
+
+const LEX = {
+  words: [['dog', 'собака', 'tavo'], ['man', 'старик', 'ubra'], ['cat', 'кошка', 'miru'], ['house', 'дом', 'kesa'],
+    ['big', 'большой', 'lon'], ['this', 'этот', 'ni'], ['two', 'два', 'dai'], ['see', 'видеть', 'sel']],
+  small: [['in', 'в', 'am'], ['not', 'не', 'ma'], ['not2', 'второе «не»', 'ko'], ['q', 'ли (вопрос)', 'ke'], ['the', 'определённый артикль', 'le'],
+    ['clf', 'счётное слово', 'po'], ['evid', 'частица «видел сам»', 'wa'], ['pls', 'слово множественного числа', 'nga']],
+  affixes: [['pl', 'множественное число', 'ti'], ['nom', 'именительный', 's'], ['acc', 'винительный', 'n'], ['erg', 'эргатив', 'k'], ['gen', 'родительный', 'ra'],
+    ['loc', 'местный', 'mi'], ['pst', 'прошедшее время', 'ak'], ['pfv', 'совершенный вид', 'e'], ['s3', 'глагол: «он»', 'o'], ['o3', 'глагол: «их»', 'is'],
+    ['pos3', '«его» при имени', 'u'], ['agr', 'согласование в роде', 'a'], ['dir', 'аффикс «видел сам»', 'wa'], ['neg', 'аффикс «не»', 'ma'], ['qa', 'аффикс вопроса', 'ke']]
+};
+
+function buildSentence(ch, lex, mode) {
+  const used = [];                                   // какие признаки повлияли на схему
+  const get = id => { if (ch[id] != null && !used.includes(id)) used.push(id); return ch[id]; };
+  const def = {};
+  for (const g of Object.values(LEX)) for (const [k, , d] of g) def[k] = d;
+  const L = k => (lex[k] != null && lex[k] !== '' ? lex[k] : def[k]);
+  // слово: корень + приставки и суффиксы; m = [[форма, пометка], …]
+  const word = (key, k, gloss, role) => ({ key, role, m: [[L(k), gloss, true]] });
+  const pre = (w, k, g) => (w.m.unshift([L(k), g]), w);
+  const suf = (w, k, g) => (w.m.push([L(k), g]), w);
+
+  // падежи
+  const noCase = get('49A') === 1 || ch['51A'] === 9;
+  const cpos = get('51A');
+  const casePre = cpos === 2 || cpos === 7;
+  const addCase = (w, k, g) => (casePre ? pre(w, k, g) : suf(w, k, g));
+  const al = noCase ? 1 : get('98A');
+  const sCase = al === 3 ? ['nom', 'ИМ'] : al === 4 || al === 5 ? ['erg', 'ЭРГ'] : al === 6 ? ['erg', 'АКТ'] : null;
+  const oCase = al === 2 || al === 5 ? ['acc', 'ВИН'] : null;
+
+  // множественное число
+  const pl = get('33A');
+  const plural = w => {
+    if (pl === 1) return [pre(w, 'pl', 'МН')];
+    if (pl === 5) { w.m.push([w.m[0][0], 'МН']); return [w]; }
+    if (pl === 7) return [word(w.key + '-pl', 'pls', 'МН', w.role), w];
+    if (pl === 2 || pl === 6 || pl === 8) return [suf(w, 'pl', 'МН')];
+    return [w];
+  };
+
+  const gender = get('30A') > 1;
+  const adj = role => { const w = word('big', 'big', 'большой', role); return gender ? suf(w, 'agr', 'согл') : w; };
+  // порядок внутри группы: 1 – определение впереди, 2 – после
+  const side = (list, w, v, before) => (v === 2 || (v !== 1 && !before) ? list.push(w) : list.unshift(w));
+  const art = get('37A');
+  const withArticle = (list, head, key, role) => {
+    if (art === 1) list.unshift(word(key + '-the', 'the', 'ОПР', role));
+    if (art === 3) suf(head, 'the', 'ОПР');
+    return list;
+  };
+
+  // [большой] собака [старика]
+  const dog = word('dog', 'dog', 'собака', 'S'), man = word('man', 'man', 'старик', 'D');
+  const loc24 = get('24A');
+  if (loc24 === 1 || loc24 === 3) suf(dog, 'pos3', 'его');
+  if ((loc24 === 2 || loc24 === 3) && !noCase) addCase(man, 'gen', 'РОД');
+  if (sCase) addCase(dog, ...sCase);
+  let S = [dog];
+  side(S, adj('A'), get('87A'), true);
+  side(S, man, get('86A'), false);
+  S = withArticle(S, dog, 'dog', 'S');
+
+  // [эти] [две] кошка-МН
+  const cat = word('cat', 'cat', 'кошка', 'O');
+  let O = plural(cat);
+  if (oCase) addCase(cat, ...oCase);
+  const num = [word('two', 'two', 'два', 'A')];
+  if (get('55A') === 3) num.push(word('clf', 'clf', 'КЛФ', 'A'));
+  if (get('89A') === 2) O.push(...num); else O.unshift(...num);
+  const dem = get('88A');
+  if (dem === 3) pre(cat, 'this', 'этот');
+  else if (dem === 4) suf(cat, 'this', 'этот');
+  else if (dem === 5) { O.unshift(word('this', 'this', 'этот', 'A')); O.push(word('this2', 'this', 'этот', 'A')); }
+  else side(O, word('this', 'this', 'этот', 'A'), dem, true);
+
+  // в доме
+  const house = word('house', 'house', 'дом', 'X');
+  const ad = get('85A');
+  let X;
+  if (ad === 5) X = [noCase ? house : addCase(house, 'loc', 'МЕСТ')];
+  else {
+    X = withArticle([house], house, 'house', 'X');
+    const p = word('in', 'in', 'в', 'X');
+    if (ad === 1) X.push(p); else X.unshift(p);
+  }
+
+  // глагол
+  const v = word('see', 'see', 'видеть', 'V');
+  const tpre = get('69A') === 1, none = ch['69A'] === 5;
+  const tam = [];
+  if (get('65A') === 1) tam.push(['pfv', 'СОВ']);
+  const past = get('66A');
+  if (past && past < 4) tam.push(['pst', 'ПРОШ']);
+  if (!none) for (const t of tam) (tpre ? pre : suf)(v, ...t);
+  const who = get('102A'), apre = get('26A') >= 5;
+  const marks = who === 2 ? [['s3', 'он']] : who === 3 || who === 4 ? [['o3', 'их']] : who === 5 ? [['s3', 'он'], ['o3', 'их']] : [];
+  if (get('104A') === 3) marks.reverse();
+  if (apre) for (const m of marks.slice().reverse()) pre(v, ...m); else for (const m of marks) suf(v, ...m);
+  const ev = get('77A'), ec = get('78A');
+  let V = [v];
+  if (ev === 3 && ec !== 4) suf(v, 'dir', 'ВИДЕЛ');
+
+  let tail = [];
+  if (ev === 3 && ec === 4) tail.push(word('evid', 'evid', 'ВИДЕЛ', '-'));
+
+  if (mode === 'neg') {
+    const t = get('112A');
+    let place = get('143A');
+    if (place == null) place = t === 1 ? 4 : t === 6 ? 14 : 1;
+    if (place === 3 || place === 12) pre(v, 'neg', 'НЕ');
+    else if (place === 4 || place === 11) suf(v, 'neg', 'НЕ');
+    else if (place === 2) V.push(word('not', 'not', 'не', '-'));
+    else if (place >= 14) { V.unshift(word('not', 'not', 'не', '-')); V.push(word('not2', 'not2', 'не', '-')); }
+    else if (place !== 5) V.unshift(word('not', 'not', 'не', '-'));
+  }
+
+  // порядок S, O, V
+  let ord = get('81A');
+  if (ord === 7) ord = { 1: 1, 2: 3, 3: 2, 4: 2, 5: 1 }[get('81B')] || 2;
+  if (!ord) ord = get('83A') === 1 ? 1 : 2;
+  const seq = ['SOV', 'SVO', 'VSO', 'VOS', 'OVS', 'OSV'][ord - 1].split('');
+  const xo = get('84A');
+  if (xo === 2 || xo === 3) seq.splice(Math.min(seq.indexOf('V'), seq.indexOf('O')), 0, 'X');
+  else if (xo === 4) seq.splice(seq.indexOf('V'), 0, 'X');
+  else if (xo === 1 || xo === 5 || seq.indexOf('V') < seq.indexOf('O') || ord === 5) seq.push('X');
+  else seq.splice(seq.indexOf('O'), 0, 'X');
+
+  const parts = { S, O, V, X };
+  if (mode === 'q') {
+    const how = get('116A'), at = get('92A');
+    if (how === 2 || how === 3) suf(v, 'qa', 'ВОПР');
+    if (how === 4 && seq[0] !== 'V') { seq.splice(seq.indexOf('V'), 1); seq.unshift('V'); }
+    const particle = how === 1 || how === 3 || (how == null && at != null && at !== 6);
+    if (particle && at !== 6) {
+      const q = word('q', 'q', 'ли', '-');
+      if (at === 1) parts[seq[0]].unshift(q);
+      else if (at === 3) parts[seq[0]].push(q);
+      else if (at === 4) V.unshift(q);
+      else tail.push(q);
+    }
+  }
+  return { words: seq.flatMap(k => parts[k]).concat(tail), used };
+}
+if (typeof module !== 'undefined') module.exports = { buildSentence, LEX };
