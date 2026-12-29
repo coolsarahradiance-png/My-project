@@ -19,7 +19,7 @@ const today = () => st().days[E.dayKey()] || 0;
 function render(focus) {
   document.title = 'Глосса';
   if (play) return renderPlay();
-  const due = E.dueCount(cs().words);
+  const due = E.dueCount(course, cs().words);
   const streak = E.streak(st().days);
   app.innerHTML = `<div class="shell">
     <nav class="nav" aria-label="Разделы приложения"><div class="brand">${mascot('hi')}Глосса</div>
@@ -92,13 +92,13 @@ function power(w) {
 }
 
 function reviewView() {
-  const n = Object.keys(cs().words).length, due = E.dueCount(cs().words);
+  const n = Object.keys(cs().words).length, due = E.dueCount(course, cs().words), rooted = E.hasRoots(course);
   const text = !n ? 'Здесь соберутся слова из пройденных уроков. Начни с первого урока.'
-    : due ? `Пора повторить: ${due} ${plural(due, 'слово', 'слова', 'слов')}.`
+    : due ? `Пора повторить: ${due} ${rooted ? plural(due, 'основа', 'основы', 'основ') : plural(due, 'слово', 'слова', 'слов')}.`
       : 'Всё свежо. Можно потренировать самые слабые слова, сердечки здесь не тратятся.';
   return `<div class="page"><div class="panel">${mascot(due ? 'think' : 'joy')}<div><h1>Повторение</h1><p>${text}</p>
-    <button class="btn dark" data-do="${n ? 'review' : 'topath'}">${n ? 'Повторить слова' : 'К урокам'}</button></div></div>
-    <p class="soft">Слово, которое ты вспоминаешь верно, возвращается всё реже: через 1, 3, 7, 14 и 30 дней. Ошибка сокращает этот срок.</p></div>`;
+    <button class="btn dark" data-do="${n ? 'review' : 'topath'}">${n ? 'Повторить' : 'К урокам'}</button></div></div>
+    <p class="soft">Слово, которое ты вспоминаешь верно, возвращается всё реже: через 1, 3, 7, 14 и 30 дней. Ошибка сокращает этот срок.${rooted ? ' Слова одного корня повторяются вместе: сначала сам корень, потом самая слабая его форма.' : ''}</p></div>`;
 }
 
 function meView() {
@@ -127,11 +127,11 @@ const coursesHtml = () => courses.map(c => {
 /* ---------- Занятие ---------- */
 
 function start(kind, id) {
-  const steps = kind === 'lesson' ? E.lessonSession(course, id) : kind === 'check' ? E.checkSession(course, id.split(':')[0]) : E.reviewSession(course, cs().words);
+  const steps = kind === 'lesson' ? E.lessonSession(course, id, Math.random, cs().words) : kind === 'check' ? E.checkSession(course, id.split(':')[0]) : E.reviewSession(course, cs().words);
   play = { kind, id, steps, at: 0, total: steps.length, good: 0, slips: 0, hearts: kind === 'review' ? null : E.HEARTS, res: {}, hinted: {}, hint: false, ans: null, state: null };
   render();
 }
-const HEAD = { pick: s => (s.dir === 'f' ? 'Что это значит?' : 'Как это сказать?'), match: () => 'Найди пары', build: s => (s.dir === 'f' ? 'Переведи фразу' : `Собери фразу: ${course.title.toLowerCase()}`), gap: () => 'Вставь пропущенное слово', type: s => (s.long ? 'Напиши перевод' : 'Напиши это слово') };
+const HEAD = { pick: s => ({ f: 'Что это значит?', r: 'Как это сказать?', root: 'Что значит этот корень?', form: 'Построй слово из корня', find: 'Какой здесь корень?' })[s.dir], match: () => 'Найди пары', build: s => (s.dir === 'root' ? 'Собери корень' : s.dir === 'f' ? 'Переведи фразу' : `Собери фразу: ${course.title.toLowerCase()}`), gap: () => 'Вставь пропущенное слово', type: s => (s.long ? 'Напиши перевод' : 'Напиши это слово') };
 const sound = text => (course.voice && 'speechSynthesis' in window ? `<button class="sound" data-say="${esc(text)}" aria-label="Прослушать примерное произношение" title="Примерное произношение">${icon.sound}</button>` : '');
 
 function renderPlay() {
@@ -164,7 +164,7 @@ function body(s, p) {
   const small = x => (x ? `<small>${esc(x.replace(/-/g, '-\u2060'))}</small>` : ''); // корень s-w-l не рвётся на переносе
   const cls = o => (p.state && E.isRight(s, o) ? 'ok' : p.ans === o ? (p.state ? 'no' : 'sel') : '');
   const opts = () => `<div class="opts">${s.options.map((o, i) => `<button class="opt ${cls(o)}" data-opt="${i}" ${lock} aria-pressed="${p.ans === o}"><kbd aria-hidden="true">${i + 1}</kbd>${esc(o)}</button>`).join('')}</div>`;
-  if (s.type === 'pick') return h + ask(s.q, (s.ipa ? `<small>[${esc(s.ipa)}]</small>` : '') + small(s.hint), s.dir === 'f') + opts();
+  if (s.type === 'pick') return h + ask(s.q, (s.ipa ? `<small>[${esc(s.ipa)}]</small>` : '') + small(s.hint) + (s.base ? `<div class="roots"><span>корень <b>${esc(s.base).replace(/-/g, '-\u2060')}</b></span></div>` : ''), s.dir === 'f') + opts();
   if (s.type === 'gap') return `${h}${ask(s.hint)}<p class="gapline">${esc(s.before)} <span>${p.ans ? esc(p.ans) : '&nbsp;'}</span> ${esc(s.after)}</p>${opts()}`;
   if (s.type === 'build') {
     const used = p.ans || [];
@@ -311,7 +311,7 @@ document.addEventListener('click', e => {
     else {
       const pair = { [m.sel.side]: m.sel.t, [d.side]: d.t };
       if (s.pairs.some(x => x.w === pair.w && x.t === pair.t)) m.done.push(pair);
-      else { m.miss = pair; p.res[pair.w] = false; p.slips++; }
+      else { m.miss = pair; s.pairs.find(x => x.w === pair.w)?.keys.forEach(k => { p.res[k] = false; }); p.slips++; }
       m.sel = null;
     }
   } else return;

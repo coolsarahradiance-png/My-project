@@ -94,7 +94,11 @@ const pick = (word, dir, pool, rnd) => {
 };
 
 // Форма с приставкой или суффиксом: неверные варианты — другие формы того же корня и той же приставки.
-function formStep(f, forms, i, rnd) {
+function formStep(f, forms, i, roots, rnd) {
+  if (i % 4 === 3 && f.root) { // разглядеть корень под приставкой или суффиксом
+    const fam = roots.find(x => x.root === f.root) || { root: f.root, all: '' };
+    return { type: 'pick', dir: 'find', q: f.w, answer: f.root, options: shuffle([f.root, ...strangers(fam, roots, 3, rnd).map(x => x.root)], rnd), words: [f.base] };
+  }
   if (i % 3 === 2) return { type: 'type', q: f.t, root: f.root, answers: [f.w, ...(f.alt || [])], words: [f.base] };
   const dir = i % 3 ? 'r' : 'f', [from, to] = dir === 'f' ? ['w', 't'] : ['t', 'w'];
   const others = forms.filter(x => x.w !== f.w && x.t !== f.t);
@@ -153,21 +157,82 @@ const typeSentence = (s, words) => ({ type: 'type', q: s.t, answers: [s.s, ...(s
 const match = (words, rnd) => {
   const uniq = [], a = new Set();
   for (const w of shuffle(words, rnd)) {
-    if (a.has(norm(w.w)) || uniq.some(x => overlap(x.t, w.t))) continue;
+    if (a.has(norm(w.w)) || uniq.some(x => overlap(x.all, w.all || w.t))) continue;
     a.add(norm(w.w));
-    uniq.push({ w: w.w, t: w.t, key: keyOf(w) });
+    uniq.push({ w: w.w, t: w.t, all: w.all || w.t, keys: w.keys || [keyOf(w)] });
     if (uniq.length === 5) break;
   }
   return uniq.length < 3 ? null
-    : { type: 'match', left: shuffle(uniq.map(x => x.w), rnd), right: shuffle(uniq.map(x => x.t), rnd), pairs: uniq, words: uniq.map(x => x.key) };
+    : { type: 'match', left: shuffle(uniq.map(x => x.w), rnd), right: shuffle(uniq.map(x => x.t), rnd), pairs: uniq, words: uniq.flatMap(x => x.keys) };
 };
+
+/* Корень учится как одно целое: семья — это корень со всеми его формами из одного урока. */
+
+const brief = t => String(t).replace(/\([^)]*\)/g, '').split(/[,/;]/)[0].trim();
+const cache = new WeakMap();
+const familiesIn = lesson => {
+  if (!cache.has(lesson)) {
+    const by = new Map();
+    for (const w of lesson.words || []) if (w.root) by.set(w.root, [...(by.get(w.root) || []), w]);
+    cache.set(lesson, [...by].map(([root, forms]) => ({
+      root, w: root, forms, keys: forms.map(keyOf), t: forms.map(f => brief(f.t)).join(', '), all: forms.map(f => f.t).join(', '),
+    })));
+  }
+  return cache.get(lesson);
+};
+const families = lessons => lessons.flatMap(familiesIn);
+
+// Чужие корни для неверных вариантов: ни тот же корень, ни пересекающееся значение.
+const strangers = (fam, pool, n, rnd) => {
+  const out = [];
+  for (const x of shuffle(pool, rnd)) {
+    if (x.root === fam.root || overlap(x.all, fam.all) || out.some(o => o.root === x.root || o.t === x.t)) continue;
+    out.push(x);
+    if (out.length === n) break;
+  }
+  return out;
+};
+
+// Собрать корень из согласных по значениям всех его форм.
+function rootTiles(fam, pool, rnd) {
+  const own = fam.root.split('-'), extra = [];
+  for (const c of shuffle(pool, rnd).flatMap(x => x.root.split('-'))) {
+    if (!own.includes(c) && !extra.includes(c)) extra.push(c);
+    if (extra.length === 3) break;
+  }
+  const twins = pool.filter(x => x.t === fam.t && x.root !== fam.root).map(x => x.root.split('-').join(' '));
+  return { type: 'build', dir: 'root', q: fam.t, answers: [own.join(' '), ...twins], full: fam.root, tiles: shuffle([...own, ...extra], rnd), words: fam.keys };
+}
+const rootMeaning = (fam, pool, rnd) => ({
+  type: 'pick', dir: 'root', q: fam.root, answer: fam.t, options: shuffle([fam.t, ...strangers(fam, pool, 3, rnd).map(x => x.t)], rnd), words: fam.keys,
+});
+// Корень дан, выбрать надо гласную: так запоминается правило, а не отдельное слово.
+const rootForm = (word, fam, rnd) => ({
+  type: 'pick', dir: 'form', q: word.t, hint: word.cls, base: fam.root, answer: word.w, options: shuffle(fam.forms.map(f => f.w), rnd), words: [keyOf(word)],
+});
+const isTriad = fam => fam.forms.length === 3 && fam.forms.every(f => f.cls);
 
 const sentenceStep = (s, i, sentences, words, rnd) =>
   [() => build(s, 'f', sentences, words, rnd), () => build(s, 'r', sentences, words, rnd),
     () => gap(s, sentences, words, rnd), () => typeSentence(s, words)][i % 4]() || build(s, 'r', sentences, words, rnd);
 
-// Урок: новые слова порциями по 2–3, сразу проверка, затем пары и предложения.
-export function lessonSession(course, lessonId, rnd = Math.random) {
+const weakest = now => (a, b) => (b.due <= now) - (a.due <= now) || a.box - b.box;
+
+// Единица повторения: корень со всеми выученными формами или слово без корня.
+function cards(course, stats) {
+  const card = (keys, extra) => {
+    const known = keys.map(k => stats[k]).filter(Boolean);
+    return known.length ? { ...extra, due: Math.min(...known.map(s => s.due)), box: Math.min(...known.map(s => s.box)) } : null;
+  };
+  return allLessons(course).flatMap(l => [
+    ...familiesIn(l).map(fam => card(fam.keys, { fam })),
+    ...(l.words || []).filter(w => !w.root).map(word => card([keyOf(word)], { word })),
+  ]).filter(Boolean);
+}
+
+// Урок с корнями: карточка и выбор гласной, затем сами корни вперемешку со словами и двумя прежними корнями.
+// Слова без корня: порциями по 2–3, сразу проверка, затем пары и предложения.
+export function lessonSession(course, lessonId, rnd = Math.random, stats = null, now = Date.now()) {
   const lessons = allLessons(course);
   const at = lessons.findIndex(l => l.id === lessonId);
   const lesson = lessons[at];
@@ -175,31 +240,37 @@ export function lessonSession(course, lessonId, rnd = Math.random) {
   const seen = lessons.slice(0, at + 1).flatMap(l => l.words || []);
   const pool = seen.length >= 4 ? seen : allWords(course);
   const known = lessons.slice(0, at + 1).flatMap(l => l.sentences || []);
+  const before = families(lessons.slice(0, at)), own = familiesIn(lesson).filter(isTriad);
+  const roots = before.length + own.length >= 8 ? [...before, ...own] : families(lessons);
+  const old = (stats ? shuffle(cards(course, stats).filter(c => c.fam && before.includes(c.fam)), rnd).sort(weakest(now)).map(c => c.fam)
+    : shuffle(before, rnd)).filter(f => !own.some(o => o.root === f.root)).slice(0, 2);
   const steps = [];
   const later = [];
-  for (let i = 0; i < words.length; i += 3) {
-    const part = words.slice(i, i + 3);
-    if (part.length === 3 && part.every(w => w.root && w.root === part[0].root)) {
-      // Корень с тремя формами: одна карточка, одна проверка сразу, остальные вперемешку позже.
-      steps.push({ type: 'root', root: part[0].root, forms: part, words: [] });
-      const [first, ...rest] = shuffle(part, rnd);
-      steps.push(pick(first, 'f', pool, rnd));
-      later.push(...rest);
-    } else {
-      part.forEach(word => steps.push({ type: 'intro', word, words: [] }));
-      shuffle(part, rnd).forEach((w, j) => steps.push(pick(w, (i + j) % 2 ? 'r' : 'f', pool, rnd)));
-    }
+  for (const fam of own) {
+    steps.push({ type: 'root', root: fam.root, forms: fam.forms, words: [] });
+    const [first, second, third] = shuffle(fam.forms, rnd);
+    steps.push(rootForm(first, fam, rnd));
+    later.push(pick(second, 'f', pool, rnd), typeWord(third, seen), rootTiles(fam, roots, rnd));
   }
-  shuffle(later, rnd).forEach((w, i) => steps.push(i % 3 === 2 ? typeWord(w, seen) : pick(w, i % 3 ? 'f' : 'r', pool, rnd)));
-  steps.push(match(words, rnd));
+  const rest = words.filter(w => !own.some(fam => fam.forms.includes(w)));
+  for (let i = 0; i < rest.length; i += 3) {
+    const part = rest.slice(i, i + 3);
+    part.forEach(word => steps.push({ type: 'intro', word, words: [] }));
+    shuffle(part, rnd).forEach((w, j) => steps.push(pick(w, (i + j) % 2 ? 'r' : 'f', pool, rnd)));
+  }
+  if (own.length) steps.push(match([...own, ...old], rnd) || match(words, rnd));
+  later.push(...old.map((fam, i) => (own.length || i ? rootTiles : rootMeaning)(fam, roots, rnd)));
+  if (own.length) steps.push(...shuffle(later, rnd));
+  else steps.push(match(words, rnd));
   const forms = lesson.forms || [];
-  shuffle(forms, rnd).slice(0, 9).forEach((f, i) => steps.push(formStep(f, forms, i, rnd)));
+  shuffle(forms, rnd).slice(0, sentences.length > 2 ? 6 : 9).forEach((f, i) => steps.push(formStep(f, forms, i, roots, rnd)));
+  if (!own.length) steps.push(...later);
   const order = shuffle(sentences, rnd);
   order.forEach((s, i) => steps.push(sentenceStep(s, i, known, seen, rnd)));
   // Урок из одних фраз короток, поэтому каждая встречается ещё раз в другом задании.
   if (!words.length && order.length < 7) order.forEach((s, i) => steps.push(sentenceStep(s, i + 1, known, seen, rnd)));
   const plain = words.filter(w => !w.aff);
-  if (plain.length && !later.length) steps.push(typeWord(shuffle(plain, rnd)[0], seen));
+  if (plain.length && !own.length) steps.push(typeWord(shuffle(plain, rnd)[0], seen));
   return steps.filter(Boolean);
 }
 
@@ -208,26 +279,39 @@ export function checkSession(course, unitId, rnd = Math.random) {
   const words = unit.lessons.flatMap(l => l.words || []), sentences = unit.lessons.flatMap(l => l.sentences || []);
   const pool = words.length >= 4 ? words : allWords(course);
   const forms = unit.lessons.flatMap(l => l.forms || []);
-  const count = Math.max(5, 14 - Math.min(8, sentences.length) - Math.min(4, forms.length));
+  const own = families(unit.lessons).filter(isTriad), all = families(allLessons(course));
+  const asked = shuffle(own, rnd).slice(0, 6);
+  const count = Math.max(5, 14 - Math.min(8, sentences.length) - Math.min(4, forms.length) - asked.length);
   return shuffle([
+    ...asked.map((fam, i) => (i % 3 === 2 ? rootMeaning : rootTiles)(fam, all, rnd)),
     ...shuffle(words, rnd).slice(0, count).map((w, i) => (i % 5 > 2 && !w.aff ? typeWord(w, allWords(course)) : pick(w, i % 2 ? 'r' : 'f', pool, rnd))),
-    ...shuffle(forms, rnd).slice(0, 4).map((f, i) => formStep(f, forms, i, rnd)),
+    ...shuffle(forms, rnd).slice(0, 4).map((f, i) => formStep(f, forms, i, all, rnd)),
     ...shuffle(sentences, rnd).slice(0, 8).map((s, i) => sentenceStep(s, i, sentences, words, rnd)),
-    match(words, rnd),
+    match(own, rnd) || match(words, rnd),
   ].filter(Boolean), rnd);
 }
 
-// Повторение: сначала просроченные, затем самые слабые из изученных слов.
+// Повторение: сначала просроченное, затем самое слабое. У корня спрашивают его самого и самую слабую форму.
 export function reviewSession(course, stats, now = Date.now(), rnd = Math.random) {
-  const all = allWords(course), learnt = all.filter(w => stats[keyOf(w)]);
-  const chosen = shuffle(learnt, rnd).sort((a, b) =>
-    (stats[keyOf(b)].due <= now) - (stats[keyOf(a)].due <= now) || stats[keyOf(a)].box - stats[keyOf(b)].box).slice(0, 12);
+  const all = allWords(course), learnt = all.filter(w => stats[keyOf(w)]), roots = families(allLessons(course));
   const pool = learnt.length >= 4 ? learnt : all;
-  const steps = chosen.map((w, i) => (i % 3 === 2 && !w.aff ? typeWord(w, all) : pick(w, i % 3 ? 'r' : 'f', pool, rnd)));
-  return [...steps, match(chosen, rnd)].filter(Boolean);
+  const chosen = [];
+  let size = 0;
+  for (const c of shuffle(cards(course, stats), rnd).sort(weakest(now))) {
+    if (size >= 12) break;
+    size += c.fam ? 2 : 1;
+    chosen.push(c);
+  }
+  const fams = chosen.filter(c => c.fam).map(c => c.fam);
+  const first = fams.map((fam, i) => (i % 3 === 2 ? rootMeaning : rootTiles)(fam, roots, rnd));
+  const weak = fams.map(fam => shuffle(fam.forms.filter(f => stats[keyOf(f)]), rnd).sort((a, b) => stats[keyOf(a)].box - stats[keyOf(b)].box)[0]);
+  const second = [...weak, ...chosen.filter(c => c.word).map(c => c.word)]
+    .map((w, i) => (i % 3 === 2 && !w.aff ? typeWord(w, all) : pick(w, i % 3 ? 'r' : 'f', pool, rnd)));
+  return [...first, ...shuffle(second, rnd), match(fams, rnd) || match([...weak, ...chosen.filter(c => c.word).map(c => c.word)], rnd)].filter(Boolean);
 }
 
-export const dueCount = (stats, now = Date.now()) => Object.values(stats).filter(s => s.due <= now).length;
+export const dueCount = (course, stats, now = Date.now()) => cards(course, stats).filter(c => c.due <= now).length;
+export const hasRoots = course => families(allLessons(course)).length > 0;
 
 export function isRight(step, value) {
   if (step.type === 'pick' || step.type === 'gap') return norm(value) === norm(step.answer);

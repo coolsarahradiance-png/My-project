@@ -50,3 +50,27 @@ test('подсказка находит корни, а ответ с ней сл
   assert.equal(E.updateWord({ box: 2, due: 0 }, true, 10, true).box, 2);
   assert.equal(E.updateWord({ box: 2, due: 0 }, false, 10, true).box, 1);
 });
+
+test('корень учится целиком: его строят, собирают и повторяют одной карточкой', () => {
+  const fam = (root, a, i, u) => [['a', a, 'существительное'], ['i', i, 'прилагательное'], ['u', u, 'глагол']]
+    .map(([v, t, cls]) => ({ w: root.split('-').map(c => c + v).join(''), t, cls, root }));
+  const c = { units: [{ id: 'u', lessons: [
+    { id: 'l1', words: [...fam('s-w-l', 'вода', 'жидкий', 'пить'), ...fam('h-ʒ-l', 'огонь', 'горячий', 'гореть')] },
+    { id: 'l2', words: [...fam('f-l-z', 'еда', 'съедобный', 'есть'), ...fam('ʃ-w-r', 'камень', 'твёрдый', 'каменеть'), { w: 'sa', t: 'я' }] },
+  ] }] };
+  const all = c.units[0].lessons.flatMap(l => l.words.map(E.keyOf));
+  for (let n = 0; n < 50; n++) {
+    const steps = E.lessonSession(c, 'l2');
+    const asked = new Set(steps.flatMap(s => s.words));
+    for (const w of c.units[0].lessons[1].words) assert.ok(asked.has(w.w), w.w);
+    for (const root of ['f-l-z', 'ʃ-w-r', 's-w-l', 'h-ʒ-l']) assert.ok(steps.some(s => s.dir === 'root' && s.full === root), root); // новые и прежние
+    const built = steps.find(s => s.full === 'f-l-z');
+    assert.ok(E.isRight(built, 'f l z') && !E.isRight(built, 'l f z'));
+    assert.ok(steps.filter(s => s.dir === 'form').every(s => s.options.length === 3 && s.base));
+  }
+  const stats = Object.fromEntries(all.map(k => [k, { box: 1, due: 5 }]));
+  assert.equal(E.dueCount(c, stats, 10), 5); // четыре корня и одно слово, а не тринадцать слов
+  stats.suwulu = { box: 0, due: 0 };
+  const review = E.reviewSession(c, stats, 10);
+  assert.ok(review.some(s => s.words.length === 1 && s.words[0] === 'suwulu')); // спрашивают самую слабую форму
+});
