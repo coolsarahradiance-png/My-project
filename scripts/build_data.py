@@ -278,6 +278,57 @@ def parse_order(feats, sections):
     return secs, first, then
 
 
+def parse_rules(feats):
+    """правила «ответ закрывает вопрос», сверенные с базами. Значение 0 в -1 – «вопрос не имеет смысла»"""
+    by = {f['id']: f for f in feats}
+
+    def lit(t):
+        k, v = t.split('=')
+        if k not in by:
+            sys.exit(f'rules.txt: нет признака {k}')
+        if v == '-':
+            return [k, [-1]]
+        got = set()
+        for x in v.lstrip('!').split(','):
+            a, _, b = x.partition('-')
+            got |= set(range(int(a), int(b or a) + 1))
+        have = {x['v'] for x in by[k]['vals']}
+        if not got <= have:
+            sys.exit(f'rules.txt: нет значения {t}')
+        return [k, sorted(have - got if v[0] == '!' else got)]
+
+    langs = lambda k, vs: {i for i, c in enumerate(by[k]['col']) if c != '.' and int(c, 36) in vs}
+    out = []
+    for line in lines('rules'):
+        hard = ' > ' in line
+        a, b = line.split(' > ' if hard else ' ~ ')
+        cond = [lit(x) for x in a.split(' & ')]
+        where = set.intersection(*(langs(k, v) for k, v in cond))
+        for k, v in map(lit, b.split()):
+            out.append([cond, [k, v], int(hard)])
+            if v == [-1]:
+                continue
+            seen = where & langs(k, range(36))
+            bad = len(seen - langs(k, v))
+            if len(seen) >= 8 and bad / len(seen) > (0.1 if hard else 0.5):
+                print(f'правило {a} -> {k}={v}: не так у {bad} из {len(seen)}')
+    return out
+
+
+def parse_complexity(feats):
+    """признак -> [вес, {значение: сложность от 0 до 1}]"""
+    by = {f['id']: {v['v'] for v in f['vals']} for f in feats}
+    out = {}
+    for line in lines('complexity'):
+        ids, w, v = line.split('|')
+        for k in ids.split():
+            val = {0: 0, 1: 1} if v == '+' else {int(a): float(b) for a, b in (x.split(':') for x in v.split())}
+            if k in out or k not in by or set(val) != by[k]:
+                sys.exit(f'complexity.txt: {k}: повтор или не те значения, нужны {sorted(by.get(k, []))}')
+            out[k] = [float(w), val]
+    return out
+
+
 def parse_types():
     types, fam, notfam, soft, lang = [], {}, {}, {}, {}
     for line in lines('types'):
@@ -533,12 +584,13 @@ def main():
 
     out = ROOT / 'site/data'
     out.mkdir(parents=True, exist_ok=True)
+    rules = parse_rules(feats)
     cols = {f['id']: f.pop('col') for f in feats}
     dump = lambda x: json.dumps(x, ensure_ascii=False, separators=(',', ':'))
     (out / 'features.js').write_text(
         '// Собрано scripts/build_data.py, не править вручную\nwindow.SECTIONS=[\n' + ',\n'.join(map(dump, sections)) +
         '];\nwindow.FEATURES=[\n' + ',\n'.join(map(dump, feats)) +
-        f'];\n// языкообразующие признаки по типам языка, в порядке выбора\nwindow.FIRST={dump(first)};\n', encoding='utf-8')
+        f'];\n// языкообразующие признаки по типам языка, в порядке выбора\nwindow.FIRST={dump(first)};\n// [условия, следствие, строгое ли]\nwindow.RULES=[\n' + ',\n'.join(map(dump, rules)) + f'];\n// вес признака и сложность каждого значения\nwindow.HARD={dump(parse_complexity(feats))};\n', encoding='utf-8')
     (out / 'languages.js').write_text(
         '// Собрано scripts/build_data.py, не править вручную\n'
         f'window.LANGS={dump(names)};\nwindow.FAMILIES={dump(fams)};\nwindow.KNOWN={dump(rank)};\n'

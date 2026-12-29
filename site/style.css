@@ -214,3 +214,30 @@ main a{color:var(--pen)}
 .tiers i{height:9px;background:var(--grid);position:relative}
 .tiers u{position:absolute;inset:0 auto 0 0;background:var(--pen)}
 .tiers b{font-weight:500;text-align:right}
+
+/* закрытые вопросы и итог */
+.shut{margin:30px 0 0;padding:0}
+.shut summary{font-weight:500;cursor:pointer;padding:8px 0}
+.shut ul,ul.shut{list-style:none;margin:6px 0 0;padding:0}
+.shut li{padding:10px 0;border-top:1px solid var(--grid);max-width:76ch}
+.shut small{display:block;color:var(--soft);font-size:15px;margin-top:2px}
+.no{color:var(--red)!important}
+.scale{max-width:760px;margin:16px 0 18px;padding:0 6px}
+.scale .bar{height:16px;background:var(--grid);position:relative}
+.scale .bar u{position:absolute;inset:0 auto 0 0;background:var(--pen)}
+.scale .bar s{position:absolute;top:-7px;bottom:-7px;width:4px;margin-left:-2px;background:var(--red)}
+.scale .nums,.scale .refs{position:relative;height:24px;margin-top:8px;font-size:15px}
+.scale span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.scale .refs{margin-top:0;color:var(--soft)}
+.scale .refs .r{transform:translateX(-80%)}
+.scale .refs .s{transform:translateX(-4px)}
+ul.hard{list-style:none;margin:0;padding:0}
+.hard li{display:grid;grid-template-columns:minmax(0,1fr) 70px 48px;gap:10px;align-items:center;padding:5px 0}
+.hard i{height:9px;background:var(--grid);position:relative}
+.hard u{position:absolute;inset:0 auto 0 0;background:var(--pen)}
+.hard u.up{background:var(--red)}
+.hard b{font-weight:500;text-align:right}
+.near{list-style:none;margin:0;padding:0;max-width:640px}
+.near li{padding:7px 0;border-top:1px solid var(--grid)}
+.near small{color:var(--soft)}
+@media(max-width:600px){.scale .refs{font-size:13px}}
