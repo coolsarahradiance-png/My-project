@@ -14,6 +14,8 @@
   const tier = f => (window.FIRST[st.type].includes(f.id) ? 0 : f.imp ? 1 : 2);
   const place = {};                                  // место признака внутри раздела
   for (const s of S) F.filter(f => f.sec === s.id).forEach((f, i) => { place[f.id] = i * 100 + S.indexOf(s); });
+  // Звуки, слог, тон и письмо не меняют доли других признаков: такие связи в базах – след родства и соседства языков
+  const quiet = id => ['fonet', 'fonol', 'pismo'].includes(byId[id].sec);
   const byWeight = (a, b) => tier(a) - tier(b) || (tier(a) ? place[a.id] - place[b.id] : window.FIRST[st.type].indexOf(a.id) - window.FIRST[st.type].indexOf(b.id));
   const NL = LANGS.length, NW = Math.ceil(NL / 32);
 
@@ -91,7 +93,7 @@
     let best = null;
     const s = stat(f), here = s.group ? typeMask[st.type] : null;
     for (const g in st.ch) {
-      if (g === f.id) continue;
+      if (g === f.id || quiet(g)) continue;
       const own = bits[g][st.ch[g]], mask = here ? and(own, here) : own, n = both(mask, coded[f.id]);
       if (n < 25) continue;
       let kl = 0; const p = {};
@@ -175,20 +177,22 @@
       if (fit.length) s.scr = fit[Math.floor(Math.random() * fit.length)].sc.id;
     }
     Object.assign(ch, derive(s));
-    const w = donors(ch);
+    // Для грамматики звуки не в счёт, для самих звуков учитывается всё
+    const loud = Object.fromEntries(Object.entries(ch).filter(([id]) => !quiet(id)));
+    const wAll = donors(ch), wGram = donors(loud);
     const rest = F.filter(f => ch[f.id] == null).sort(byWeight);   // сначала то, от чего зависит остальное
     for (const f of rest) {
-      const col = COLS[f.id], sum = {}, sf = stat(f); let top = -Infinity, all = 0;
+      const q = quiet(f.id), w = q ? wAll : wGram, col = COLS[f.id], sum = {}, sf = stat(f); let top = -Infinity, all = 0;
       for (let i = 0; i < col.length; i++) if (col[i] !== '.' && w[i] > top) top = w[i];
       for (let i = 0; i < col.length; i++) if (col[i] !== '.') { const v = digit(col[i]); if (sf.c[v]) sum[v] = (sum[v] || 0) + Math.exp(w[i] - top) + 1e-6; }
       if (f.id === '9A' && s.ph.length) delete sum[3];   // ŋ в наборе есть, иначе признак уже определён
-      const ok = Object.keys(sum).map(Number).filter(v => !Object.keys(ch).some(g => { const x = pairStat(f.id, v, g, ch[g]); return x && x.exp >= 4 && x.obs / x.exp <= 0.2; }));
+      const ok = Object.keys(sum).map(Number).filter(v => !Object.keys(ch).some(g => { if (!q && quiet(g)) return false; const x = pairStat(f.id, v, g, ch[g]); return x && x.exp >= 4 && x.obs / x.exp <= 0.2; }));
       const list = ok.length ? ok : Object.keys(sum).map(Number);
       for (const v of list) all += sum[v];
       let r = Math.random() * all, pick = list[list.length - 1];
       for (const v of list) if ((r -= sum[v]) <= 0) { pick = v; break; }
       if (pick == null) continue;
-      ch[f.id] = pick; learn(w, f.id, pick);
+      ch[f.id] = pick; learn(wAll, f.id, pick); if (!q) learn(wGram, f.id, pick);
     }
   }
   // Новые слова из набора звуков; вписанное вручную не трогаем.
@@ -326,7 +330,7 @@
       : s.few ? `<p class="cond">Для этого типа данных почти нет (${plural(s.had, 'язык', 'языка', 'языков')}), поэтому показаны доли по всем языкам.</p>` : '';
     const cond = c ? `<p class="cond"><b>При вашем выборе</b> (${named(c.g)}) доли другие: красная метка на полосе, ${plural(c.n, 'язык', 'языка', 'языков')} в сравнении.</p>` : '';
     const chosen = st.ch[f.id] != null;
-    const sway = f.inf >= 10 && f.to.length && tier(f) < 2 ? `<p class="sway">Меняет доли у ${plural(f.inf, 'признака', 'признаков', 'признаков')}. Сильнее всего в других разделах: ${f.to.map(id => `<a href="#${byId[id].sec}" data-go="${id}">${esc(byId[id].title.replace(/[?:].*$/, ''))}</a>`).join(', ')}.</p>` : '';
+    const sway = !quiet(f.id) && f.inf >= 10 && f.to.length && tier(f) < 2 ? `<p class="sway">Меняет доли у ${plural(f.inf, 'признака', 'признаков', 'признаков')}. Сильнее всего в других разделах: ${f.to.map(id => `<a href="#${byId[id].sec}" data-go="${id}">${esc(byId[id].title.replace(/[?:].*$/, ''))}</a>`).join(', ')}.</p>` : '';
     return `<article class="f" id="f-${f.id}"><h3>${esc(f.title)}</h3>${f.about ? `<p class="about">${esc(f.about)}</p>` : ''}${sway}
       <fieldset aria-label="${esc(f.title)}">${opts(shown)}${none.length ? `<details class="none"><summary>${plural(none.length, 'вариант не встретился', 'варианта не встретились', 'вариантов не встретились')} у языков этого типа</summary>${opts(none)}</details>` : ''}</fieldset>${hint}${cond}
       <div class="fx">${chosen ? `<label>Как это выглядит в вашем языке <input id="n-${f.id}" data-note="${f.id}" maxlength="400" value="${esc(st.notes[f.id] || '')}" autocomplete="off"></label>${lock ? '' : `<button class="link" data-reset="${f.id}">Снять выбор</button>`}` : ''}
@@ -593,7 +597,7 @@
       <h3 class="g">Письменность</h3><p>Какой язык чем пишется, взято из <a href="https://github.com/silnrsi/langtags">langtags</a>, открытой базы SIL International (лицензия MIT). Учтены только записи, которые подтвердили её редакторы: ${plural(both(scrAll, scrAll), 'язык', 'языка', 'языков')}. Указано основное современное письмо, поэтому древние и вторые письменности в доли не попали.</p>
       <p>Подбор сравнивает ваши звуки с ${window.SCRIPTS.length} образцами письма. Больше всего ценится своя буква для каждого звука. Дальше идут буква близкого звука, сочетание букв и буква с добавочным знаком. Близость звуков посчитана по признакам PHOIBLE. Лишние буквы немного снижают оценку, слоговое письмо проигрывает при сложных слогах, консонантное – там, где гласные важны. Это оценка удобства, а не единственно верный ответ. Иероглифы в подборе не участвуют: они обозначают смысл, а не звук.</p>
       <p>Значения букв упрощены до основного чтения, а запись слов идёт по прямым правилам, без исторической орфографии.</p>
-      <h3 class="g">Что значит красная метка</h3><p>Приложение находит среди ваших выборов тот, который сильнее всего меняет картину, и показывает долю только среди языков с таким же значением. Это совпадение в данных, а не закон.</p>
+      <h3 class="g">Что значит красная метка</h3><p>Приложение находит среди ваших выборов тот, который сильнее всего меняет картину, и показывает долю только среди языков с таким же значением. Это совпадение в данных, а не закон. Фонетика, фонология и письменность в расчёт не берутся: их выбор не меняет доли ни у грамматики, ни друг у друга.</p>
       <h3 class="g">Насколько список полон</h3><p>Из Grambank вошли все 195 признаков. Из WALS вошли главы о звуках (1–19) и грамматике: морфология, имя, глагол, порядок слов, простое и сложное предложение. Не вошли цвета и другая лексика, жестовые языки, а также подробные разбивки тех же признаков (главы 90B–90G, 95–97, 143B–143G, 144A и 144C–144Y). Полного перечня всех мыслимых признаков в лингвистике не существует: это самый широкий набор, для которого есть сопоставимые подсчёты.</p>
       <h3 class="g">Примеры</h3><p>Язык каждого примера сверен с базой: он действительно отнесён к этому значению или имеет этот звук. Сами фразы подобраны вручную и частью взяты из примеров WALS; транскрипция упрощена. Для редких языков иногда дано описание вместо фразы. Примеры к типам и звуковым процессам с базами не сверялись: таких данных там нет. Перед научным использованием сверяйтесь с грамматиками.</p>
       <h3 class="g">Где хранится работа</h3><p>Только в этом браузере. Чтобы перенести её или не потерять, скопируйте код языка в разделе «Очерк грамматики».</p></div>`;
