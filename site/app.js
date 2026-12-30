@@ -305,11 +305,12 @@
   function settle(s, lead) {
     const { base, olds } = split(s), was = s.im, ch = {}, im = {}, lost = [];
     logic = solver(s.op);
+    const leads = [].concat(lead || []);
     const go = (id, v) => { if (logic.accept(id, v)) ch[id] = v; else { im[id] = { v: null, old: v }; if (base[id] != null) lost.push(id); } };
-    if (lead && base[lead] != null) go(lead, base[lead]);
+    for (const l of leads) if (base[l] != null) go(l, base[l]);
     // Новый ответ закрывает и те вопросы, на которые уже отвечали: прежний ответ запоминается и вернётся, если его причина исчезнет
-    if (lead && ch[lead] != null) { const now = logic.closed(); for (const id in now) if (base[id] != null && !s.op.includes(id)) { olds[id] = base[id]; delete base[id]; } }
-    for (const id of Object.keys(base).sort((a, b) => byWeight(byId[a], byId[b]))) if (id !== lead) go(id, base[id]);
+    if (leads.some(l => ch[l] != null)) { const now = logic.closed(); for (const id in now) if (base[id] != null && !leads.includes(id) && !s.op.includes(id)) { olds[id] = base[id]; delete base[id]; } }
+    for (const id of Object.keys(base).sort((a, b) => byWeight(byId[a], byId[b]))) if (!leads.includes(id)) go(id, base[id]);
     const auto = logic.closed();
     for (const id of Object.keys(olds)) if (!auto[id] || s.op.includes(id)) go(id, olds[id]); else im[id] = { v: null, old: olds[id] };
     const all = logic.closed();
@@ -317,6 +318,8 @@
     s.ch = ch; s.im = im;
     return { lost, more: Object.keys(all).filter(id => !(was[id]?.v != null)).length };
   }
+  // Новые ответы в копии языка (история грамматики): они важнее прежних. Расчёт открытого языка не трогаем
+  function putIn(s, to) { const keep = logic; for (const id in to) { delete s.im[id]; s.ch[id] = to[id]; } s.op = s.op.filter(id => to[id] == null); const r = settle(s, Object.keys(to)); logic = keep; return r; }
   const decided = () => F.filter(f => st.ch[f.id] != null || shut(f.id)).length;
   // Исходные ответы, из-за которых закрыт вопрос
   function roots(id, deep = 0) {
@@ -334,7 +337,7 @@
   const SAMPLE = { ch: { '20A': 1, '26A': 2, '30A': 1, '33A': 2, '37A': 3, '49A': 6, '51A': 1, '66A': 1, '69A': 2, '81A': 1, '83A': 1, '85A': 1, '86A': 1, '87A': 1, '88A': 1, '89A': 1, '98A': 2, '102A': 2, '112A': 1, '143A': 4, '92A': 2, '116A': 1, '12A': 2, '13A': 1, '14A': 6 }, name: 'Тавори', notes: {}, lex: {}, sample: true, type: 'a', ph: 'p b t d k ɡ m n ŋ v s l r j w i u e o a'.split(' '), proc: ['nasal'], scr: 'geor' };
   const natives = nativeList(), VOC = { new: ['придуманы с нуля', 1], half: ['частью знакомы', 0.5], known: ['почти все знакомы', 0.1] };
   const clean = o => {
-    const s = { ch: {}, notes: {}, lex: {}, name: '', sample: false, sy: null, sh: [], fm: { n: 1, v: 1, s: 0, a: {}, t: {}, w: {} }, wf: { c: {}, w: {} }, hi: '', hp: '', pn: '', par: '', type: '', tn: [], tw: 'syl', tm: '', ts: {}, ph: [], proc: [], auto: [], scr: '', wl: {}, im: {}, op: [], keep: [], nat: 'Русский', voc: 'new', lvl: 'C1', size: 0 };
+    const s = { ch: {}, notes: {}, lex: {}, name: '', sample: false, sy: null, sh: [], fm: { n: 1, v: 1, s: 0, a: {}, t: {}, w: {} }, wf: { c: {}, w: {} }, hi: '', hp: '', gi: [], gp: [], pn: '', par: '', type: '', tn: [], tw: 'syl', tm: '', ts: {}, ph: [], proc: [], auto: [], scr: '', wl: {}, im: {}, op: [], keep: [], nat: 'Русский', voc: 'new', lvl: 'C1', size: 0 };
     if (!o || typeof o !== 'object') return s;
     for (const [k, v] of Object.entries(o.ch || {})) if (byId[k] && valOf(byId[k], v)) s.ch[k] = v;
     for (const [k, v] of Object.entries(o.notes || {})) if (byId[k] && typeof v === 'string') s.notes[k] = v.slice(0, 400);
@@ -470,7 +473,7 @@
     baseFor = st.type;
     $('base').innerHTML = '<option value="">выбрать…</option>' + rich.filter(([i]) => !st.type || window.TYPE[i] === st.type).map(([i, n]) => `<option value="${i}">${esc(LANGS[i])} (${n})</option>`).join('');
   }
-  const START = [['start', 'Быстрый старт'], ['yazyki', 'Мои языки'], ['tip', 'Тип языка'], ['ochered', 'Очередь выбора']], EXTRA = [['slova', 'Слова и аффиксы'], ['formy', 'Таблицы форм'], ['slovotest', 'Тест словообразования'], ['istoria', 'История языка'], ['ocherk', 'Очерк грамматики'], ['svodesh', 'Список Сводеша: 100 слов'], ['itog', 'Итог: сложность, изучение, уникальность, сходство'], ['dannye', 'Откуда данные']];
+  const START = [['start', 'Быстрый старт'], ['yazyki', 'Мои языки'], ['tip', 'Тип языка'], ['ochered', 'Очередь выбора']], EXTRA = [['slova', 'Слова и аффиксы'], ['formy', 'Таблицы форм'], ['slovotest', 'Тест словообразования'], ['istoria', 'История звуков'], ['istgram', 'История грамматики'], ['ocherk', 'Очерк грамматики'], ['svodesh', 'Список Сводеша: 100 слов'], ['itog', 'Итог: сложность, изучение, уникальность, сходство'], ['dannye', 'Откуда данные']];
   function drawNav() {
     const cnt = {}, all = {};
     for (const f of F) { all[f.sec] = (all[f.sec] || 0) + 1; if (st.ch[f.id] != null || shut(f.id)) cnt[f.sec] = (cnt[f.sec] || 0) + 1; }
@@ -1206,6 +1209,7 @@
       <p>Признаки, которые следуют из вашего набора, приложение определяет само. На реальных языках его ответ совпадает с WALS в 69–97% случаев, смотря по признаку: описания в двух базах иногда расходятся.</p>
       <h3 class="g">Таблицы форм и словообразование</h3><p>Таблицы строятся по вашим ответам о числе, падежах, времени, лице и роде. Падежи добавляются в том порядке, в каком они обычно появляются в языках: сначала роли в предложении, потом принадлежность, место и орудие; это приближение по иерархии Б. Блейка. Показатели, которых вы не вписали, придуманы из ваших звуков. Задания теста словообразования составлены для этого приложения, примеры взяты из настоящих языков, а оценка теста условная.</p>
       <h3 class="g">Звуковые процессы и история</h3><p>Процессы работают по упрощённым правилам и только на вашем наборе звуков. Наборы исторических изменений составлены по обычным учебным описаниям (закон Гримма, закон Вернера, Великий сдвиг гласных и другие). Они неполные: в настоящей истории изменений было намного больше, а у слов встречались и свои особенности. Каждая пара настоящих слов в наборе проверена: программа действительно получает второе слово из первого этими правилами. Запись слов упрощена.</p>
+      <h3 class="g">История грамматики</h3><p>Изменения и цепочки составлены по обычным учебным описаниям: как послелоги становятся падежами, указательные слова – артиклями, «иметь» и «прийти» – временами (книги Б. Хайне и Т. Кутевой, П. Хоппера и Э. Траугот), как меняется отрицание (О. Есперсен). Порядок шагов внутри пути приблизительный: многие изменения шли одновременно. Некоторые объяснения спорны, тогда об этом сказано. Как часто происходят сами изменения, никто не подсчитал, поэтому проценты показывают только, у скольких языков сейчас такой же результат.</p>
       <h3 class="g">Откуда тоны</h3><p>Какие тоны есть в языках, взято из PHOIBLE. Высоту там записывают по-разному, поэтому тоны сведены к ${TONES.length} видам по их месту среди остальных тонов языка. Например, верхний ровный тон считается высоким, если над ним нет другого. В словах тоны расставляются случайно, частые в мире попадаются чаще.</p>
       <h3 class="g">Коротко о языках</h3><p>Карточки на главной странице собраны из тех же баз: семья из Glottolog и WALS, страна из WALS, порядок слов, падежи, род и тоны из WALS, а где их там нет – из Grambank. «Необычное» – ответы, которые есть не больше чем у 8% языков мира. Чем больше признаков описано, тем полнее будет основа.</p>
       <h3 class="g">Письменность</h3><p>Какой язык чем пишется, взято из <a href="https://github.com/silnrsi/langtags">langtags</a>, открытой базы SIL International (лицензия MIT). Учтены только записи, которые подтвердили её редакторы: ${plural(both(scrAll, scrAll), 'язык', 'языка', 'языков')}. Указано основное современное письмо, поэтому древние и вторые письменности в доли не попали.</p>
@@ -1245,7 +1249,7 @@
   function setScript(v) { change(() => { for (const k in scriptFacts(st.scr)) delete st.ch[k]; if (v !== st.scr) { st.wl = {}; st.tm = ''; st.ts = {}; sign = null; } st.scr = v; Object.assign(st.ch, scriptFacts(st.scr)); st.sample = false; }); }
   function setTones(l) { change(() => { st.tn = sortTones(l); st.ch['13A'] = st.tn.length > 2 ? 3 : 2; st.sample = false; }, '13A'); refresh('f-13A'); }
   const more2 = morePages({
-    $, esc, plural, toast, byId, LANGS, change, pct, stat, wr, form, lexNow, toner, toned, tonesOf, swRows, swDone, invOf, newWords, fill, clean, save, draw, drawNav, drawSentence, setSounds, setScript, sortSounds, scriptFont, saveFile, openProject, addProjects, dropProject, shut,
+    $, esc, plural, toast, byId, LANGS, change, pct, stat, wr, form, lexNow, toner, toned, tonesOf, swRows, swDone, invOf, newWords, fill, clean, save, draw, drawNav, drawSentence, setSounds, setScript, putCh: putIn, quiet, valOf, sortSounds, scriptFont, saveFile, openProject, addProjects, dropProject, shut,
     get st() { return st; }, mode: () => mode, projects: () => projects, locked: () => derive(st), allows: id => logic.allows(id), go: id => { if (location.hash === '#' + id) route(true); else location.hash = id; },
     write: (w, sc) => put(w, sc, curFit().map), script: () => scriptById[st.scr], putIn: (w, sc, map) => put(w, sc, map, {})
   });
@@ -1309,7 +1313,7 @@
     else if (b.id === 'qnext') { nextBatch(); draw(true); document.querySelector('.tiers').scrollIntoView({ block: 'start', behavior: 'instant' }); const i = $('queue').querySelector('input'); if (i) i.focus({ preventScroll: true }); }
     else if (['dxsw', 'dxgr', 'dxall'].includes(b.id)) saveDoc(b.id.slice(2));
     else if (b.id === 'cpmd') copy(markdown(), 'Очерк скопирован');
-    else if (b.id === 'cpjs') copy(JSON.stringify({ sy: st.sy, sh: st.sh, fm: st.fm, wf: st.wf, hi: st.hi, hp: st.hp, pn: st.pn, name: st.name, ch: st.ch, notes: st.notes, lex: st.lex, type: st.type, ph: st.ph, proc: st.proc, auto: st.auto, scr: st.scr, wl: st.wl, tn: st.tn, tw: st.tw, tm: st.tm, ts: st.ts, im: st.im, op: st.op, keep: st.keep, nat: st.nat, voc: st.voc, lvl: st.lvl, size: st.size }), 'Код языка скопирован');
+    else if (b.id === 'cpjs') copy(JSON.stringify({ sy: st.sy, sh: st.sh, fm: st.fm, wf: st.wf, hi: st.hi, hp: st.hp, gi: st.gi, gp: st.gp, pn: st.pn, name: st.name, ch: st.ch, notes: st.notes, lex: st.lex, type: st.type, ph: st.ph, proc: st.proc, auto: st.auto, scr: st.scr, wl: st.wl, tn: st.tn, tw: st.tw, tm: st.tm, ts: st.ts, im: st.im, op: st.op, keep: st.keep, nat: st.nat, voc: st.voc, lvl: st.lvl, size: st.size }), 'Код языка скопирован');
     else if (b.id === 'load') {
       let o; try { o = clean(JSON.parse($('code').value)); } catch { o = null; }
       if (!o || !(Object.keys(o.ch).length || Object.keys(o.lex).length || o.ph.length)) return toast('Код не распознан. Вставьте его целиком, от { до }.');

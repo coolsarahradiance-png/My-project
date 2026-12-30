@@ -209,9 +209,9 @@ function morePages(A) {
       <details class="none"><summary>Таблица: ${plural(rows.length, 'слово', 'слова', 'слов')}, ${plural(S0.length, 'язык', 'языка', 'языков')}</summary><div class="scrollx"><table class="forms"><thead><tr><td></td>${S0.map(x => `<th scope="col">${esc(st2(x).name || 'Без названия')}</th>`).join('')}</tr></thead><tbody>${rows.map(([k, t]) => `<tr><th scope="row">${esc(t)}</th>${S0.map(x => `<td class="ipa">${esc(st2(x).lex[k])}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
   }
   function drawHist() {
-    const s = st(), par = A.projects().list.find(x => x.id === s.par);
-    $('view').innerHTML = `<h2>История языка</h2><p class="lead">Со временем звуки меняются сразу во всех словах, где для этого есть условия. Соберите цепочку таких изменений, и из вашего языка получится его потомок. Один предок с разными цепочками даёт целую семью.</p>
-      ${s.par || s.pn ? `<p>Предок этого языка: ${par ? `<button class="link" data-popen="${par.id}">${esc(par.st.name || 'Без названия')}</button>` : esc(s.pn || 'не сохранён')}.</p>` : ''}
+    const s = st();
+    $('view').innerHTML = `<h2>История звуков</h2><p class="lead">Со временем звуки меняются сразу во всех словах, где для этого есть условия. Соберите цепочку таких изменений, и из вашего языка получится его потомок. Один предок с разными цепочками даёт целую семью.</p>
+      ${parentHtml(false)}
       ${haveWords(s).length > 20 ? '' : '<p class="cond">Слов в языке пока нет, правила показаны на образцах. <button id="swmake2">Придумать 100 слов</button></p>'}
       <h3 class="g">Как это было на самом деле</h3><p class="about">Каждый набор взят из истории настоящих языков, и настоящие слова рядом выведены этими же правилами. Запись упрощена: показано только то, что меняет набор.</p>
       ${CHANGES.map(c => `<details class="chg"><summary><b>${c.title}</b><small>${c.when}</small></summary><p>${c.about}</p><ul class="real">${realOf(c)}</ul><p class="rl">${c.rules.map(r => `<code>${esc(r)}</code>`).join('')}</p><div class="row"><button data-addch="${c.id}">Применить к моему языку</button></div></details>`).join('')}
@@ -221,13 +221,98 @@ function morePages(A) {
       <details class="none"><summary>Как писать правила</summary><div class="about"><p><code>p &gt; b / V_V</code> читается так: p становится b между гласными. После знака / стоит место звука: _ – сам звук, # – край слова. После ! можно указать исключение: <code>t &gt; s / _i ! s_</code>.</p>
         <ul><li>V – любой гласный, C – согласный, N – носовой, P – взрывной, F – щелевой, L – плавный, E – передний гласный или j, A – непередний гласный, B – звонкий шумный, T – глухой шумный</li><li><code>[p t k] &gt; [b d ɡ]</code> меняет каждый звук на соответствующий</li><li><code>h &gt; ∅</code> – звук исчезает, вместо ∅ можно написать 0</li><li><code>V &gt; +ː</code> удлиняет, <code>Vː &gt; -ː</code> сокращает</li><li><code>'a</code> – ударный a, <code>~a</code> – безударный</li><li>строка без знака &gt; считается заметкой</li></ul></div></details>
       <div id="hres">${resultHtml(s)}</div>
-      <h3 class="g">Сделать потомка</h3><p>Появится новый язык с изменёнными словами, аффиксами и набором звуков. Грамматика перейдёт к нему, её можно менять дальше. У ${COMMON.length} самых частых слов сохранятся чередования, которые дали эти изменения: так в языках и появляются исключения. Нынешний язык останется в списке <a href="#yazyki">«Мои языки»</a>.</p>
-      <div class="row"><label>Название потомка <input id="hname" maxlength="60" value="${esc((s.name || 'Язык') + ' II')}" autocomplete="off"></label><button id="hmake"${ruleLines(s.hi).some(x => /[>→]/.test(x)) ? '' : ' disabled'}>Создать потомка</button></div>
+      ${makePart()}
       ${familyHtml()}`;
+  }
+  // ---------- история грамматики ----------
+  const NAMES = Object.fromEntries([...Object.values(LEX).flat(), ...MORE_AFFIXES, ...SWADESH].map(x => [x[0], x[1]]));
+  // Доступ к словам копии языка o; log – какие слова и показатели появились: [что, форма, откуда]
+  const words2 = (o, log) => {
+    let src = null;
+    const used = () => new Set([...log.map(x => x[1]), ...['this', 'the', 'not', 'in', 'pl', 'acc', 'gen', 'loc', 'pst', 'pfv', 's3', 'o3'].map(k => o.lex[k])].map(x => NFC(x || '')));
+    const H = {
+      get: k => word(o, k), aff: k => { src = `бывший ${NAMES[k]} падеж`; return affix(o, 1)(k); },
+      // Служебное слово произносят слабее, и от него остаётся слог
+      short: k => {
+        const w = word(o, k), z = soundsOf(w, listOf(o)), v = z.map((p, i) => (p.v && !p.u ? i : -1)).filter(i => i >= 0), n = v.length, cons = i => (i > 0 && !z[i - 1].v ? i - 1 : i);
+        src = `из «${NAMES[k] || k}» ${NFC(w)}`; if (!n) return w;
+        const opt = n > 1 ? [z.slice(cons(v[n - 1])), z.slice(cons(v[n - 1]), v[n - 1] + 1), z.slice(0, v[0] + 1), z] : [z.slice(0, v[0] + 1), z], u = used();
+        return wordOf(opt.find(x => !u.has(NFC(wordOf(x)))) || opt[0]);
+      },
+      setLex: (k, w) => { log.push([NAMES[k], NFC(w), src]); o.lex[k] = w; o.auto = o.auto.filter(x => x !== k); src = null; },
+      setAff: (k, w) => { log.push([NAMES[k], NFC(w), src]); if (BASE.includes(k)) o.lex[k] = w; for (let t = BASE.includes(k) ? 2 : 1; t <= 3; t++) o.fm.a[`${t}|${k}`] = w; for (const n of NUMS2) for (let t = 1; t <= 3; t++) delete o.fm.a[`${t}|${k}.${n}`]; src = null; },
+      tell: (id, t, w, from) => { log.push([t, NFC(w), from]); if (!o.notes[id]) o.notes[id] = `${t}: ${NFC(w)}`; },
+      settle: A.putCh
+    };
+    return H;
+  };
+  // Проходит цепочку изменений на копии языка
+  function grow(s = st(), ids = s.gi) {
+    const o = JSON.parse(JSON.stringify(s)), steps = []; o.sample = false;
+    for (const [k] of Object.values(LEX).flat()) o.lex[k] = NFC(word(s, k));
+    for (const id of ids) { const lex = { ...o.lex }, r = gramStep(o, id, words2); if (!r) continue; if (!r.why) Object.assign(r, { a: buildSentence(r.was, lex, r.c.show || 'pos').words, b: buildSentence(r.now, o.lex, r.c.show || 'pos').words }); steps.push({ ...r, id }); }
+    return { o, steps };
+  }
+  const label = (id, v) => (v == null ? 'не решено' : A.valOf(byId[id], v)?.label || 'вопрос не нужен');
+  const phrase = l => l.map(w => plain(w.m)).join(' '), glossed = l => l.map(w => w.m.map(x => x[1]).filter(Boolean).join('-')).join(' ');
+  const diffs = (a, b, skip = {}) => Object.keys(byId).filter(id => a[id] !== b[id] && !(id in skip));
+  const diffLi = (id, a, b) => `<li><b>${esc(byId[id].title)}</b><small>${esc(label(id, a[id]))} → ${esc(label(id, b[id]))}</small></li>`;
+  function gramResult(g) {
+    if (!g.steps.length) return '<p class="empty">Добавьте путь или отдельное изменение выше, и здесь появится, что с ним станет с вашим языком.</p>';
+    return `<ol class="gsteps">${g.steps.map((r, i) => {
+      const head = `<div class="ghead"><b>${i + 1}. ${esc(r.c.title)}</b><button data-gdel="${i}" aria-label="Убрать: ${esc(r.c.title)}">Убрать</button></div>`;
+      if (r.why) return `<li>${head}<p class="cond">Не сработает: ${esc(r.why[0].toLowerCase() + r.why.slice(1))}</p></li>`;
+      const main = Object.keys(r.to).filter(id => r.was[id] !== r.now[id]), rest = diffs(r.was, r.now, r.to), pa = phrase(r.a), pb = phrase(r.b);
+      return `<li>${head}<ul class="real">${main.map(id => diffLi(id, r.was, r.now)).join('')}</ul>
+        ${r.log.length ? `<p>${r.log.map(([t, w, f]) => `${esc(t)}: <b class="ipa">${esc(w)}</b>${f ? ` <small>${esc(f)}</small>` : ''}`).join('<br>')}</p>` : ''}
+        ${pa === pb ? '<p class="about">В предложении-образце этого не видно: в нём нет подходящей формы.</p>' : `<p class="gph"><span class="ipa">${esc(pa)}</span><b class="ipa">${esc(pb)}</b><small>${esc(glossed(r.b))}</small></p>`}
+        ${rest.length ? `<details class="none"><summary>Заодно изменилось: ${plural(rest.length, 'ответ', 'ответа', 'ответов')}</summary><ul class="real">${rest.map(id => diffLi(id, r.was, r.now)).join('')}</ul></details>` : ''}</li>`;
+    }).join('')}</ol>`;
+  }
+  const share = (id, v) => { const x = A.stat(byId[id]); return x.n && x.c[v] != null ? `${byId[id].title}: ${label(id, v)} – ${A.pct(x.c[v], x.n)} ${x.group ? 'языков вашего типа' : 'языков'}` : ''; };
+  let gopen = '';
+  function makePart() {
+    const s = st(), n = ruleLines(s.hi).filter(x => /[>→]/.test(x)).length, m = grow().steps.filter(r => !r.why).length, w = [m && plural(m, 'изменение грамматики', 'изменения грамматики', 'изменений грамматики'), n && plural(n, 'звуковое правило', 'звуковых правила', 'звуковых правил')].filter(Boolean);
+    return `<div id="hchild"><h3 class="g">Сделать потомка</h3><p>${w.length ? `В потомка войдут ${w.join(' и ')}.` : 'Пока нечего менять: добавьте звуковые правила или изменения грамматики.'} Сначала меняется грамматика, потом звуки, поэтому новые окончания тоже успеют измениться. Нынешний язык останется в списке <a href="#yazyki">«Мои языки»</a>.</p>
+      <p>${n ? `У ${COMMON.length} самых частых слов сохранятся чередования, которые дали звуковые изменения: так в языках и появляются исключения. ` : ''}Звуки меняются на странице <a href="#istoria">«История звуков»</a>, грамматика – на странице <a href="#istgram">«История грамматики»</a>.</p>
+      <div class="row"><label>Название потомка <input id="hname" maxlength="60" value="${esc((s.name || 'Язык') + ' II')}" autocomplete="off"></label><button id="hmake"${w.length ? '' : ' disabled'}>Создать потомка</button></div></div>`;
+  }
+  function parentHtml(more) {
+    const s = st(), par = A.projects().list.find(x => x.id === s.par); if (!s.par && !s.pn) return '';
+    const d = more && par ? diffs(par.st.ch, s.ch).filter(id => !A.quiet(id)) : [];
+    return `<p>Предок этого языка: ${par ? `<button class="link" data-popen="${par.id}">${esc(par.st.name || 'Без названия')}</button>` : esc(s.pn || 'не сохранён')}.</p>
+      ${more && s.gp.length ? `<p>Пройдено: ${s.gp.map(id => esc(gChange(id).title.toLowerCase())).join('; ')}.</p>` : ''}
+      ${d.length ? `<details class="none"><summary>Чем грамматика отличается от предка: ${plural(d.length, 'ответ', 'ответа', 'ответов')}</summary><ul class="real">${d.map(id => diffLi(id, par.st.ch, s.ch)).join('')}</ul></details>` : ''}`;
+  }
+  function drawGram() {
+    const s = st(), g = grow(), now = g.o.ch, sounds = id => CHANGES.find(c => c.id === id);
+    $('view').innerHTML = `<h2>История грамматики</h2><p class="lead">Окончания стираются, отдельные слова превращаются в новые окончания, порядок слов закрепляется или меняется. Соберите цепочку таких изменений, и ваш язык пройдёт дорогу настоящих языков.</p>
+      ${parentHtml(true)}
+      <h3 class="g">Пути настоящих языков</h3><p class="about">Каждый путь – готовая цепочка. Шаги, для которых в вашем языке нет условий, пропускаются.</p>
+      ${GPATHS.map(p => `<details class="chg" data-gc="p-${p.id}"${gopen === 'p-' + p.id ? ' open' : ''}><summary><b>${p.title}</b><small>${plural(p.steps.length, 'шаг', 'шага', 'шагов')}</small></summary><p>${p.about}</p><ol class="gway">${p.steps.map(id => `<li>${gChange(id).title}</li>`).join('')}</ol>
+        <div class="row"><button data-gpath="${p.id}">Пройти этот путь</button>${p.snd.length ? `<button data-gpath="${p.id}" data-snd="1">Пройти вместе со звуками</button>` : ''}</div>${p.snd.length ? `<p class="about">Вместе со звуками добавятся правила: ${p.snd.map(id => sounds(id).title).join(', ')}.</p>` : ''}</details>`).join('')}
+      <h3 class="g">Отдельные изменения</h3><p class="about">Примеры взяты из истории настоящих языков. Доступность считается с учётом уже собранной цепочки.</p>
+      ${GGROUPS.map(([k, t]) => `<h4>${t}</h4>${GCHANGES.filter(c => c.g === k).map(c => { const why = c.need(now), to = why ? {} : c.to(now);
+        return `<details class="chg${why ? ' shut' : ''}" data-gc="${c.id}"${gopen === c.id ? ' open' : ''}><summary><b>${c.title}</b><small>${c.when}${why ? `. ${why}` : ''}</small></summary><p>${c.about}</p><ul class="real">${realOf(c)}</ul>
+          ${why ? '' : `<p class="about">Станет: ${Object.entries(to).slice(0, 2).map(([id, v]) => share(id, v)).filter(Boolean).map(esc).join('; ')}.</p>`}
+          <div class="row"><button data-gadd="${c.id}"${why ? ' disabled' : ''}>Добавить в цепочку</button></div></details>`; }).join('')}`).join('')}
+      <h3 class="g" id="gchain">Цепочка вашего языка</h3><p class="about">Сверху вниз, от древних изменений к новым. Сам язык не меняется, пока вы не создадите потомка.</p>
+      ${gramResult(g)}
+      <div class="row"><button id="gclear"${s.gi.length ? '' : ' disabled'}>Убрать все изменения</button></div>
+      ${makePart()}`;
+  }
+  function gramAdd(ids, snd = []) {
+    const s = st(), list = [...s.gi]; let skip = 0;
+    const { o } = grow();
+    for (const id of ids) { const r = list.length < 40 ? gramStep(o, id, words2) : null; if (r && !r.why) list.push(id); else skip++; }
+    const n = list.length - s.gi.length, sets = snd.map(id => CHANGES.find(c => c.id === id)).filter(c => !ruleLines(s.hi).includes(c.title));
+    if (n || sets.length) A.change(() => { const x = st(); x.gi = list; if (sets.length) x.hi = [x.hi.trim(), ...sets.flatMap(c => [c.title, ...c.rules])].filter(Boolean).join('\n').slice(0, 4000); x.sample = false; });
+    drawGram(); A.drawNav(); if (n) $('gchain').scrollIntoView({ block: 'start' });
+    toast(n || sets.length ? `Добавлено шагов: ${n}.${skip ? ` Пропущено: ${skip}, для них нет условий.` : ''}${sets.length ? ' Звуковые правила тоже добавлены.' : ''}` : 'Ни один шаг не подходит к вашему языку: для них нет условий.');
   }
   const sideOf = (s, k) => { const c = s.ch, cs = k.split('.')[0].replace('dir1', 'dir'); return k === 'pl' || k === 'du' ? c['33A'] === 1 && k === 'pl' : CASES[cs] ? c['51A'] === 2 || c['51A'] === 7 : /^(pst|pfv|fut)/.test(k) ? c['69A'] === 1 : /^pos/.test(k) ? c['57A'] === 1 : k.startsWith('w_') ? wayOf(s, DGROUPS.find(g => 'w_' + g.id === k)) === 'pre' : k === 'qa' || k === 'cmp' ? false : c['26A'] >= 5; };
   function makeChild(name) {
-    const s = st(), lines = ruleLines(s.hi), l = listOf(s), o = JSON.parse(JSON.stringify(s)), ev = w => evolve(w, lines, l, s.ch).w, info = { gone: [], odd: 0 };
+    const cur0 = st(), grown = grow(cur0), s = cur0.gi.length ? grown.o : cur0, lines = ruleLines(s.hi), snd = lines.some(x => /[>→]/.test(x)), l = listOf(s), o = JSON.parse(JSON.stringify(s)), ev = w => evolve(w, lines, l, s.ch).w, info = { gone: [], odd: 0, gram: grown.steps.filter(x => !x.why).map(x => x.id) };
     // Аффикс живёт только вместе со словом, поэтому меняем его в составе слова и потом отделяем
     const stems = COMMON.slice(0, 11).map(k => word(s, k)), part = (k, a) => {
       if (!a || a === '∅') return a;
@@ -242,7 +327,9 @@ function morePages(A) {
     for (const k in s.wf.w) o.wf.w[k] = ev(s.wf.w[k]) || s.wf.w[k];
     for (const g of DGROUPS) o.wf.c[g.id] = wayOf(s, g);
     for (const [k] of WORDS()) o.fm.t[k] = typeFor(s, k);
-    o.auto = []; o.name = name; o.par = A.projects().cur; o.pn = s.name; o.hi = ''; o.hp = lines.join('\n'); o.sample = false; o.sy = null; o.fm.w = {};
+    o.auto = []; o.name = name; o.par = A.projects().cur; o.pn = s.name; o.hi = ''; o.hp = lines.join('\n'); o.gi = []; o.gp = info.gram; o.sample = false;
+    if (!snd) return { child: A.clean(o), info };
+    o.sy = null; o.fm.w = {};
     // Набор звуков: всё, что осталось в словах, и то, что в словах не встречалось
     const was = new Set(), now = new Set(), see = (w, set) => { for (const p of soundsOf(w, [...l, ...PLAIN])) set.add(p.s); };
     for (const [k, w] of Object.entries(o.lex)) { see(w, now); see(word(s, k) || '', was); }
@@ -351,20 +438,25 @@ function morePages(A) {
     const s = st(), o = [], f = docForms(), d = docDerived();
     if (f.length) { o.push('## Таблицы форм', ''); for (const [t, l] of f) { o.push(`### ${t}`, ''); for (const x of l) o.push(`**${x.title}**`, '', `| | ${x.cols.join(' | ')} |`, `|${' --- |'.repeat(x.cols.length + 1)}`, ...x.rows.map(r => `| ${r.join(' | ')} |`), ''); } if (oddCount(s)) o.push('Звёздочкой отмечены исключения.', ''); }
     if (d.length) o.push('## Производные слова', '', ...d.map(x => `- ${x[0]}: ${x[2]} (от ${x[1]})`), '');
-    if (s.pn || s.hp) o.push('## История', '', `Предок: ${s.pn || 'не назван'}. Звуковые изменения:`, '', ...ruleLines(s.hp).map(x => `- \`${x}\``), '');
+    if (s.pn || s.hp || s.gp.length) o.push('## История', '', `Предок: ${s.pn || 'не назван'}.`, '');
+    if (s.gp.length) o.push('Изменения грамматики:', '', ...s.gp.map(id => `- ${gChange(id).title}`), '');
+    if (s.hp) o.push('Звуковые изменения:', '', ...ruleLines(s.hp).map(x => `- \`${x}\``), '');
     return o;
   }
   function docMore() {
     const s = st(), o = [], f = docForms(), d = docDerived(), I = t => ({ t, ipa: 1 });
     if (f.length) { o.push(['h1', 'Таблицы форм']); for (const [t, l] of f) { o.push(['h2', t]); for (const x of l) for (let i = 0; i < x.cols.length; i += 4) { const n = x.cols.slice(i, i + 4).length; o.push(['p', [{ t: x.title + (i ? ' (продолжение)' : ''), b: 1 }]], ['table', [28, ...Array(n).fill(72 / n)], ['', ...x.cols.slice(i, i + 4)], x.rows.map(r => [r[0], ...r.slice(1 + i, 1 + i + n).map(I)])]); } } if (oddCount(s)) o.push(['small', 'Звёздочкой отмечены исключения.']); }
     if (d.length) o.push(['h1', 'Производные слова'], ['table', [36, 32, 32], ['Значение', 'Основа', 'Слово'], d.map(x => [x[0], I(x[1]), I(x[2])])]);
-    if (s.pn || s.hp) o.push(['h1', 'История'], ['p', `Предок: ${s.pn || 'не назван'}. Звуковые изменения от древних к новым:`], ...ruleLines(s.hp).map(x => ['p', I(x)]));
+    if (s.pn || s.hp || s.gp.length) o.push(['h1', 'История'], ['p', `Предок: ${s.pn || 'не назван'}.`]);
+    if (s.gp.length) o.push(['p', 'Изменения грамматики от древних к новым:'], ...s.gp.map((id, i) => ['p', `${i + 1}. ${gChange(id).title}`]));
+    if (s.hp) o.push(['p', 'Звуковые изменения от древних к новым:'], ...ruleLines(s.hp).map(x => ['p', I(x)]));
     return o;
   }
 
   // ---------- события ----------
   function toggle(list, x) { return list.includes(x) ? list.filter(y => y !== x) : [...list, x]; }
   function editShape(fn, sel) { A.change(() => { const s = st(), p = JSON.parse(JSON.stringify(s.sy || shapeFor(level(s), listOf(s)))); fn(p); s.sy = p; s.ch['12A'] = shapeLevel(p); }, '12A'); redoLive(sel); }
+  const delBtn = i => document.querySelector(`[data-gdel="${i}"]`);
   function click(b) {
     const d = b.dataset, s = st();
     if (d.cell) { open = open === d.cell ? null : d.cell; drawForms(); document.querySelector(`[data-cell="${d.cell}"]`)?.focus({ preventScroll: true }); $('cellbox')?.scrollIntoView({ block: 'nearest' }); }
@@ -378,8 +470,12 @@ function morePages(A) {
     else if (d.need) editShape(p => { p.need = !p.need; }, '[data-need]');
     else if (b.id === 'shback') { A.change(() => { st().sy = null; }); redoLive('#shape'); }
     else if (d.addch || d.addone) { const c = d.addch ? CHANGES.find(x => x.id === d.addch) : null, add = c ? [c.title, ...c.rules] : [SINGLE[+d.addone][0]]; A.change(() => { st().hi = [st().hi.trim(), ...add].filter(Boolean).join('\n').slice(0, 4000); st().sample = false; }); drawHist(); A.drawNav(); $('rules').scrollIntoView({ block: 'start' }); toast(c ? `Добавлено правил: ${c.rules.length}` : 'Правило добавлено'); }
+    else if (d.gadd) gramAdd([d.gadd]);
+    else if (d.gpath) { const p = GPATHS.find(x => x.id === d.gpath); gramAdd(p.steps, d.snd ? p.snd : []); }
+    else if (d.gdel != null) { A.change(() => { st().gi = st().gi.filter((x, i) => i !== +d.gdel); }); const y = scrollY; drawGram(); scrollTo({ top: y, behavior: 'instant' }); A.drawNav(); (delBtn(Math.min(+d.gdel, st().gi.length - 1)) || $('gclear')).focus({ preventScroll: true }); }
+    else if (b.id === 'gclear') { A.change(() => { st().gi = []; }); drawGram(); A.drawNav(); $('gchain').scrollIntoView({ block: 'start' }); }
     else if (b.id === 'hclear') { A.change(() => { st().hi = ''; }); drawHist(); A.drawNav(); }
-    else if (b.id === 'hmake') { const { child, info } = makeChild($('hname').value.trim() || 'Без названия'); A.save(); A.addProjects([{ id: '', st: child }], true); A.draw(); A.go('istoria'); const names = Object.fromEntries([...LEX.affixes, ...MORE_AFFIXES].map(x => [x[0], x[1]])); const g = info.gone.filter(k => names[k]); toast(`Потомок открыт.${info.odd ? ` Исключений в формах: ${info.odd}.` : ''}${g.length ? ` Стёрлись показатели: ${g.length}.` : ''}`); }
+    else if (b.id === 'hmake') { const { child, info } = makeChild($('hname').value.trim() || 'Без названия'); A.save(); A.addProjects([{ id: '', st: child }], true); A.draw(); A.go(info.gram.length ? 'istgram' : 'istoria'); const names = Object.fromEntries([...LEX.affixes, ...MORE_AFFIXES].map(x => [x[0], x[1]])); const g = info.gone.filter(k => names[k]); toast(`Потомок открыт.${info.gram.length ? ` Изменений грамматики: ${info.gram.length}.` : ''}${info.odd ? ` Исключений в формах: ${info.odd}.` : ''}${g.length ? ` Стёрлись показатели: ${g.length}.` : ''}`); }
     else if (d.popen) { A.openProject(d.popen); kill = null; open = null; qi = -1; A.draw(); toast(`Открыт язык: ${st().name || 'Без названия'}`); }
     else if (d.pcopy) { const all = A.projects(), x = all.list.find(y => y.id === d.pcopy), c = A.clean(JSON.parse(JSON.stringify(x.id === all.cur ? s : x.st))); c.name = `${c.name || 'Без названия'} (копия)`.slice(0, 60); A.addProjects([{ id: '', st: c }]); drawProjects(); toast('Копия добавлена в список'); }
     else if (d.pkill) { if (kill !== d.pkill) { kill = d.pkill; drawProjects(); document.querySelector(`[data-pkill="${d.pkill}"]`).focus({ preventScroll: true }); } else { kill = null; A.dropProject(d.pkill); A.draw(true); toast('Язык удалён'); } }
@@ -413,11 +509,11 @@ function morePages(A) {
     else return false;
     return true;
   }
-  function drawRes() { const s = st(); $('hres').innerHTML = resultHtml(s); $('hmake').disabled = !ruleLines(s.hi).some(x => /[>→]/.test(x)); $('hclear').disabled = !s.hi; A.drawNav(); }
+  function drawRes() { const s = st(); $('hres').innerHTML = resultHtml(s); { const n = $('hname').value; $('hchild').outerHTML = makePart(); $('hname').value = n; } $('hclear').disabled = !s.hi; A.drawNav(); }
   let rt;
   function input(t) { if (t.id !== 'rules') return false; const v = t.value; clearTimeout(rt); rt = setTimeout(() => { if (!$('rules') || $('rules').value !== v) return; if (v.slice(0, 4000) !== st().hi) { A.change(() => { st().hi = v.slice(0, 4000); st().sample = false; }); drawRes(); } }, 500); return true; }
-  document.addEventListener('toggle', e => { if (e.target.dataset?.aff != null && e.target.tagName === 'DETAILS') affOpen = e.target.open; }, true);
-  return { views: { start: drawQuick, yazyki: drawProjects, formy: drawForms, slovotest: drawTest, istoria: drawHist }, click, change, input, phonology, said, mdMore, docMore, makeChild, reset: () => { open = null; } };
+  document.addEventListener('toggle', e => { const gc = e.target.dataset?.gc; if (gc) { if (e.target.open) gopen = gc; else if (gopen === gc) gopen = ''; } if (e.target.dataset?.aff != null && e.target.tagName === 'DETAILS') affOpen = e.target.open; }, true);
+  return { views: { start: drawQuick, yazyki: drawProjects, formy: drawForms, slovotest: drawTest, istoria: drawHist, istgram: drawGram }, click, change, input, phonology, said, mdMore, docMore, makeChild, grow, reset: () => { open = null; } };
 }
 const cleanMore = (o, s) => {
   const obj = x => (x && typeof x === 'object' && !Array.isArray(x) ? x : {}), str = (x, n) => (typeof x === 'string' ? x.slice(0, n) : ''), int = (x, a, b, d) => (Number.isInteger(x) && x >= a && x <= b ? x : d);
@@ -433,5 +529,6 @@ const cleanMore = (o, s) => {
   s.sy = y && typeof y === 'object' ? { s: arr(y.s).filter(x => PH_NUM[x] != null), e: arr(y.e).filter(x => PH_NUM[x] != null), cl: CLUSTERS.map(c => c[0]).filter(c => arr(y.cl).includes(c)), need: !!y.need } : null;
   s.sh = SANDHI.map(x => x.id).filter(x => arr(o.sh).includes(x));
   if (!Array.isArray(o.sh) && arr(o.proc).includes('sandhi')) s.sh = ['third', 'glide'];
+  for (const k of ['gi', 'gp']) s[k] = arr(o[k]).filter(id => gChange(id)).slice(0, 40);
   s.hi = str(o.hi, 4000); s.hp = str(o.hp, 4000); s.pn = str(o.pn, 60); s.par = str(o.par, 24);
 };

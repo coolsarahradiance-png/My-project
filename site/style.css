@@ -410,3 +410,17 @@ code{font:17px/1.5 var(--text);overflow-wrap:anywhere}
 .row input:not([type]){width:auto;max-width:100%}
 .dg .row input{width:130px}
 .forms thead td{border-top:0}
+.chg.shut summary b{color:var(--soft);font-weight:500}
+.gway{margin:0 0 12px 18px;padding-left:22px}
+.gsteps{list-style:none;margin:0 0 16px;padding:0}
+.gsteps>li{padding:14px 0;border-top:1px solid var(--grid);max-width:78ch}
+.gsteps .real{margin:0 0 8px}
+.gsteps .real li{padding:3px 0}
+.gsteps .real b{font-weight:500}
+.ghead{display:flex;gap:16px;justify-content:space-between;align-items:center;margin-bottom:6px}
+.ghead b{font-size:18px;font-weight:600}
+.ghead button{flex:none}
+.gph span,.gph b{display:block;font-size:20px;word-spacing:.15em;overflow-wrap:anywhere}
+.gph span{color:var(--soft)}
+.gph b{color:var(--pen)}
+.gph small,.gsteps p small{color:var(--soft);font-size:14px}
