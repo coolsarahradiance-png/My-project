@@ -6,7 +6,7 @@
 Проценты считаются здесь же по values.csv, вручную они нигде не записаны.
 Скрипт сверяет язык каждого примера с кодировкой в базе и печатает расхождения.
 """
-import argparse, collections, csv, json, math, pathlib, re, sys, unicodedata
+import argparse, collections, csv, json, math, pathlib, re, sys, unicodedata, urllib.parse
 
 csv.field_size_limit(10**9)
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -226,7 +226,8 @@ def parse_more():
         x = info.get(name, {})
         if x.get('w'):
             out.append(dict(g=g, title=title, about=about, pic=x['file'], w=x['w'], h=x['h'], by=x['by'], lic=x['lic'], page=x['page']))
-        else:
+        else:      # картинка ещё не скачана: остаются описание и ссылка
+            out.append(dict(g=g, title=title, about=about, page='https://commons.wikimedia.org/wiki/File:' + urllib.parse.quote(name.replace(' ', '_'))))
             print('нет картинки:', title)
     return out
 
