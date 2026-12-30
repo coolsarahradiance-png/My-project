@@ -724,7 +724,7 @@
     return `<label class="o${on ? ' on' : ''}" data-sc="${sc.id}"><input type="radio" name="scr" id="scr-${sc.id}" value="${sc.id}"${on ? ' checked' : ''}>
       <span class="l">${esc(sc.title)}<small>${vid(sc)}, ${DIR[sc.dir]}</small></span>
       <span class="smp">${wr(esc(x.map ? sentenceIn(sc, x.map, {}, 'pos') : letters(sc)), sc)}</span>
-      <span class="g">${sc.kind === 'x' ? signText(sc) : x.map ? fitText(x) : `Звуки письма: ${count(scriptSounds(sc).list)}.`}</span><span class="g">${esc(sc.about)}</span><span class="e"${sc.ex[1] ? '' : ' hidden'}>${sc.ex[0] ? `<em>${esc(sc.ex[0])}:</em> ` : ''}<bdi class="scr"${face(sc)} dir="ltr">${esc(sc.ex[1])}</bdi></span>
+      <span class="g">${sc.kind === 'x' ? signText(sc) : x.map ? fitText(x) : `Звуки письма: ${count(scriptSounds(sc).list)}.`}</span>${scrS.length && hasLetters(sc, scrS) ? (m => `<span class="g">Выбранные звуки: ${scrS.map(s => `<b class="ipa">${esc(s)}</b> – ${wr(esc(letterOf(sc, m, s)), sc)}`).join(', ')}</span>`)(fitScript(scrS, sc).map) : ''}<span class="g">${esc(sc.about)}</span><span class="e"${sc.ex[1] ? '' : ' hidden'}>${sc.ex[0] ? `<em>${esc(sc.ex[0])}:</em> ` : ''}<bdi class="scr"${face(sc)} dir="ltr">${esc(sc.ex[1])}</bdi></span>
       <span class="p">${x.map && sc.kind !== 'x' ? `<strong>${Math.round(x.score * 100)}%</strong> подходит<span class="t"><u style="width:${x.score * 100}%"></u></span>` : ''}<span class="w0">${sc.kind === 'x' ? ERA[sc.g] : k ? `Этим письмом пользуются ${pct(k, tot)} языков${st.type && !few ? ' этого типа' : ''}` : 'В выборке нет языков с этим основным письмом'}</span></span></label>${on ? takeRow(sc) : ''}`;
   }
   const ERA = { o: 'Древнее письмо', n: 'Живое или недавнее письмо', f: 'Вымышленное или искусственное письмо' };
@@ -772,16 +772,34 @@
   const vid = sc => sc.kind === 'x' ? VID.x : ({ 5: 'иероглифы, взяты по звучанию', 6: 'смешанное, показаны звуковые знаки' }[sc.opt.s1] || VID[sc.kind]);
   const GROUP = [['', 'Любой вид'], ['a', 'Алфавиты'], ['c', 'Консонантные'], ['b', 'Слогоалфавиты'], ['s', 'Слоговые'], ['i', 'Иероглифические'], ['rtl', 'Справа налево'], ['ttb', 'Сверху вниз'], ['live', 'Есть в выборке языков'], ['x', 'Без чтения: звуки назначаете вы'], ['go', 'Древние без чтения'], ['gf', 'Вымышленные и искусственные']];
   const inGroup = (sc, g) => !g || sc.dir === g || (g[0] === 'g' ? sc.g === g[1] : g === 'live' ? !!scrMask[sc.code] : g === 'i' ? !!sc.opt.s1 : g === 'a' ? 'ah'.includes(sc.kind) : sc.kind === g);
-  let scrQ = '', scrG = '';
+  let scrQ = '', scrG = '', scrS = [], sndOpen = false, sndMore = false;
+  // Выбор по звукам: у кнопки стоит, сколько письменностей останется, если её нажать, поэтому пустого списка не бывает
+  const fits = ({ sc }, q, want) => inGroup(sc, scrG) && (!q || [sc.title, ...sc.ex, sc.about].join(' ').toLowerCase().replace(/ё/g, 'е').includes(q)) && hasLetters(sc, want);
+  const scrText = () => scrQ.trim().toLowerCase().replace(/ё/g, 'е');
+  let lettered = null; const canWrite = p => (lettered ??= new Set(allRanked().flatMap(({ sc }) => (hasLetters(sc, []), sc.soundKeys.flat())))).has(p.s);
+  function soundSift(rank) {
+    const box = $('scrsnd'); if (!box) return;
+    const q = scrText(), left = rank.filter(x => fits(x, q, scrS));
+    const btn = p => { const on = scrS.includes(p.s), n = on ? left.length : left.filter(x => hasLetters(x.sc, [...scrS, p.s])).length; return { n, on, html: `<button data-ssnd="${esc(p.s)}" aria-pressed="${on}"${n || on ? '' : ' disabled'} aria-label="${esc(p.s)}: ${esc(p.d)}, письменностей: ${n}"><b>${esc(p.s)}</b><small>${n}</small></button>` }; };
+    const part = (k, m) => PHONES.filter(g => g.k === k && !!g.more === m).flatMap(g => g.ph.filter(canWrite).map(btn)).filter(x => !m || x.n || x.on).map(x => x.html).join('');
+    const C = part('C', true), V = part('V', true);
+    box.innerHTML = `<summary>Выбор по звукам${scrS.length ? `: <b class="ipa">${scrS.map(esc).join(' ')}</b>` : ''}</summary>
+      <p class="about">Отметьте звуки, для которых в письме должна быть своя буква. Под звуком – сколько письменностей останется. Набор звуков вашего языка от этого не меняется.</p>
+      <h4>Согласные</h4><div class="chips snd">${part('C', false)}</div><h4>Гласные</h4><div class="chips snd">${part('V', false)}</div>
+      ${C || V ? `<details class="mph" data-sndmore${sndMore ? ' open' : ''}><summary>Ещё звуки: придыхательные, долгие, носовые и другие</summary><div class="chips snd">${C}${V}</div></details>` : ''}
+      <div class="row"><button id="sndgo"${scrS.length ? '' : ' disabled'}>Показать письменности: ${left.length}</button><button id="sndno"${scrS.length ? '' : ' disabled'}>Снять отметки</button></div>`;
+    box.open = sndOpen;
+  }
   // Без отбора – пять лучших и свёрнутые остальные, с отбором – всё, что ему отвечает, одним списком
   function sift() {
     const box = $('scrlist'); if (!box) return;
-    const q = scrQ.trim().toLowerCase().replace(/ё/g, 'е'), rank = allRanked(), none = st.ph.length < 3, cur = rank.find(x => x.sc.id === st.scr);
+    const q = scrText(), rank = allRanked(), none = st.ph.length < 3, cur = rank.find(x => x.sc.id === st.scr);
     const mine = list => cur && !list.includes(cur) ? `<p class="sub">Ваш выбор</p>${scriptRow(cur)}` : '';
     const own = `<details class="mph" data-sgn${moreSgn ? ' open' : ''}><summary>Письма, которым звуки назначаете вы: ${window.SIGNS.length}, древние и вымышленные</summary><div>${rank.filter(x => x.sc.signs && x !== cur).map(scriptRow).join('')}</div></details>`;
-    if (q || scrG) {
-      const l = rank.filter(({ sc }) => inGroup(sc, scrG) && (!q || [sc.title, ...sc.ex, sc.about].join(' ').toLowerCase().replace(/ё/g, 'е').includes(q)));
-      $('scrn').textContent = l.length ? `Найдено: ${l.length} из ${rank.length}, ${none ? 'сначала распространённые' : 'от подходящих к неудобным'}` : 'Ничего не нашлось. Измените запрос или вид письма.';
+    soundSift(rank);
+    if (q || scrG || scrS.length) {
+      const l = rank.filter(x => fits(x, q, scrS));
+      $('scrn').textContent = l.length ? `Найдено: ${l.length} из ${rank.length}, ${none ? 'сначала распространённые' : 'от подходящих к неудобным'}` : `Ничего не нашлось. Измените запрос или вид письма${scrS.length ? ' либо снимите отметки со звуков' : ''}.`;
       box.innerHTML = l.map(scriptRow).join('') + mine(l);
     } else if (none) {
       const l = rank.filter(x => !x.sc.signs);
@@ -870,7 +888,7 @@
     const tail = plain('own', 'Своя письменность', 'Придумайте буквы сами: ниже появится таблица звуков, куда их можно вписать.') + plain('', 'Без письменности', 'Язык остаётся устным или вы решите позже.');
     $('writing').innerHTML = st.ph.length < 3 ? `<h3 class="g">Начните с письменности</h3><p class="lead">Выберите письмо, которое вам нравится, и под ним появятся наборы звуков, которые можно из него взять. Можно и наоборот: сначала <a href="#fonet">выбрать звуки</a>, тогда приложение посоветует письменности под них.</p>` : `<h3 class="g">Что подходит вашим звукам</h3><p class="lead">Лучшие из ${window.SCRIPTS.length} образцов существующих письменностей. Фраза записана на вашем языке каждой из них. Ещё ${window.SIGNS.length} писем без чтения и вымышленных лежат ниже: их знакам звуки назначаете вы. Процент показывает, насколько легко записать ваши ${plural(st.ph.length, 'звук', 'звука', 'звуков')}. Если важнее письмо, выберите его: под ним можно взять подходящий набор звуков.</p>`;
     $('writing').innerHTML += `
-      <div class="filters"><input type="search" id="scrq" placeholder="Название, язык, страна" aria-label="Поиск письменности" value="${esc(scrQ)}"><select id="scrg" aria-label="Вид письма">${GROUP.map(([v, t]) => `<option value="${v}"${v === scrG ? ' selected' : ''}>${t}</option>`).join('')}</select></div><p class="about" id="scrn" role="status"></p>
+      <div class="filters"><input type="search" id="scrq" placeholder="Название, язык, страна" aria-label="Поиск письменности" value="${esc(scrQ)}"><select id="scrg" aria-label="Вид письма">${GROUP.map(([v, t]) => `<option value="${v}"${v === scrG ? ' selected' : ''}>${t}</option>`).join('')}</select></div><details class="mph" id="scrsnd" data-bysnd></details><p class="about" id="scrn" role="status"></p>
       <fieldset aria-label="Письменность"><div id="scrlist"></div>
       <details class="mph" data-ref><summary>Письменности картинками: ${window.SCRIPTS_MORE.length}, шрифтов для них нет</summary><p class="about">Набрать текст таким письмом нельзя. Если оно вам нравится, выберите «Своя письменность» и подберите похожие знаки из других писем.</p>${PICG.map(([g, t]) => `<h4>${t}</h4><div class="pics">${window.SCRIPTS_MORE.filter(x => x.g === g && hasPic(x)).map(picCard).join('')}</div><ul class="near">${window.SCRIPTS_MORE.filter(x => x.g === g && !hasPic(x)).map(picCard).join('')}</ul>`).join('')}</details>${tail}</fieldset>
       <div id="alphabet">${drawAlphabet()}</div><h3 class="sub">Признаки письма</h3>`;
@@ -1332,6 +1350,9 @@
     else if (b.dataset.snd) { const sc = scriptById[st.scr], l = scriptSounds(sc).list; takeSounds(b.dataset.snd === 'all' ? l : commonSounds(l), sc.title); }
     else if (b.id === 'phrand') { const l = pickSounds({}); change(() => setSounds(l)); drawNav(); drawSentence(); syncSounds(); }
     else if (b.id === 'phclear') { change(() => { for (const id in deriveSounds(st.ph)) delete st.ch[id]; st.ph = []; }); drawNav(); drawSentence(); syncSounds(); }
+    else if (b.dataset.ssnd) { const s = b.dataset.ssnd; scrS = scrS.includes(s) ? scrS.filter(x => x !== s) : [...scrS, s]; sift(); [...document.querySelectorAll('[data-ssnd]')].find(x => x.dataset.ssnd === s)?.focus({ preventScroll: true }); }
+    else if (b.id === 'sndno') { scrS = []; sift(); document.querySelector('#scrsnd summary').focus({ preventScroll: true }); }
+    else if (b.id === 'sndgo') { $('scrn').scrollIntoView({ block: 'center' }); document.querySelector('#scrlist input')?.focus({ preventScroll: true }); }
     else if (b.id === 'phwords') { let n; change(() => { n = newWords(st); }); drawSentence(); toast(n ? 'Слова придуманы, они в предложении наверху. Свои слова не изменены.' : 'Все слова уже вписаны вами, менять нечего.'); }
     else if (b.id === 'swmake') { let n; change(() => { n = newWords(st, true); st.sample = false; }); draw(true); toast(n ? 'Слова придуманы. Те, что вписали вы, остались.' : 'Все слова уже вписаны вами, менять нечего.'); }
     else if (b.id === 'swcopy') copy(swText(), 'Список скопирован, его можно вставить в таблицу');
@@ -1386,7 +1407,7 @@
   document.addEventListener('input', e => { if (e.target.id === 'scrq') { scrQ = e.target.value; sift(); } else if (e.target.id === 'langq') { langQ = e.target.value; langN = 20; drawLangs(); } });
   document.addEventListener('change', e => { if (e.target.id === 'scrg') { scrG = e.target.value; sift(); } });
   narrow.addEventListener('change', () => drawNav());
-  document.addEventListener('toggle', e => { if (e.target.matches?.('details.np')) navOpen = narrow.matches && e.target.open; if (e.target.dataset?.fold) { const k = view + e.target.dataset.fold; if (e.target.open) folds.add(k); else folds.delete(k); } if (e.target.matches?.('details.shut')) shutOpen = e.target.open; if (e.target.dataset?.scr != null) moreScr = e.target.open; if (e.target.dataset?.sgn != null) moreSgn = e.target.open; if (e.target.matches?.('details.odds')) oddOpen = e.target.open; if (e.target.matches?.('details.take')) takeOpen = e.target.open; if (e.target.dataset?.more) more[e.target.dataset.more] = e.target.open; }, true);
+  document.addEventListener('toggle', e => { if (e.target.dataset?.bysnd != null) sndOpen = e.target.open; if (e.target.dataset?.sndmore != null) sndMore = e.target.open; if (e.target.matches?.('details.np')) navOpen = narrow.matches && e.target.open; if (e.target.dataset?.fold) { const k = view + e.target.dataset.fold; if (e.target.open) folds.add(k); else folds.delete(k); } if (e.target.matches?.('details.shut')) shutOpen = e.target.open; if (e.target.dataset?.scr != null) moreScr = e.target.open; if (e.target.dataset?.sgn != null) moreSgn = e.target.open; if (e.target.matches?.('details.odds')) oddOpen = e.target.open; if (e.target.matches?.('details.take')) takeOpen = e.target.open; if (e.target.dataset?.more) more[e.target.dataset.more] = e.target.open; }, true);
   let ty = null;   // одна отмена на одно редактирование поля
   document.addEventListener('focusin', e => { if (e.target.matches('[data-note],[data-lex],[data-wl],[data-ts],#langname')) ty = JSON.stringify(st); if (e.target.dataset?.lex) lastLex = e.target.id; });
   // Кнопка тона не должна отбирать курсор у слова

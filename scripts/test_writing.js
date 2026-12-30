@@ -77,4 +77,12 @@ for (const sc of window.SCRIPTS) if (/^Z /.test(sc.font)) assert(fs.existsSync(`
   assert.equal(writeWord('ba', dv, m2, l, { b: 'म' }), writeWord('ma', dv, m2, l));
   assert.equal(writeWord('mi', dv, m2, l, { i: 'उ' }), writeWord('mu', dv, m2, l));
 }
+// Выбор по звукам: у каждого звука своя буква, одна буква на два звука не годится
+{
+  const { hasLetters } = require(D + 'writing.js'), all = window.SCRIPTS.concat(window.SIGNS), n = l => all.filter(sc => hasLetters(sc, l)).length;
+  assert(hasLetters(scriptById['latn-sq'], S('θ ð ɲ ʒ')) && !hasLetters(scriptById['latn-sq'], S('ʕ'))); assert.equal(n([]), all.length);
+  assert(n(S('q')) >= n(S('q ʕ')) && n(S('q ʕ')) > 0);
+  const own = { opt: {}, map: [[S('t d'), 'x'], [S('t'), 'y']] }; assert(hasLetters(own, S('t d'))); assert(!hasLetters({ opt: {}, map: [[S('t d'), 'x']] }, S('t d')));
+  for (const sc of all) for (const s of scriptSounds(sc).bare ? [] : scriptSounds(sc).list) assert(hasLetters(sc, [s]), sc.id + ' ' + s);
+}
 console.log('ok, записей проверено', tries);

@@ -138,6 +138,13 @@ function scriptSounds(sc) {
   return { list: [...out], bare };
 }
 
+// Есть ли в письме своя буква для каждого из звуков, причём у разных звуков – разные буквы
+function hasLetters(sc, want) {
+  const L = sc.soundKeys ??= [...sc.map.map(([k]) => k).filter(k => k[0] !== '0' && k[0][0] !== '^'), ...(sc.opt.v || sc.opt.orders || '').split(',').filter(Boolean).map(v => [v])];
+  const by = new Map(), put = (s, seen) => L.some((k, i) => k.includes(s) && !seen.has(i) && (seen.add(i), !by.has(i) || put(by.get(i), seen)) && (by.set(i, s), true));
+  return want.every(s => put(s, new Set()));
+}
+
 // Последний расчёт храним: список перерисовывается чаще, чем меняются звуки
 let ranked = { key: null };
 function rankScripts(list, syl, root) {
@@ -292,4 +299,4 @@ function finals(w, sc) {
 const lettersFor = (sc, s, list) => fitScript([...list.filter(x => x !== s), s], sc).map[s];
 const capital = (w, sc) => { if (!sc?.cased) return w; const [a, ...r] = [...w]; return (sc.id === 'latn-tr' ? a.toLocaleUpperCase('tr') : a.toUpperCase()) + r.join(''); };
 
-if (typeof module !== 'undefined') module.exports = { isV, vowelSigns, scriptSounds, fitScript, rankScripts, writeWord, toSounds, capital, scriptById, soundDist, MARKS };
+if (typeof module !== 'undefined') module.exports = { hasLetters, isV, vowelSigns, scriptSounds, fitScript, rankScripts, writeWord, toSounds, capital, scriptById, soundDist, MARKS };
