@@ -38,6 +38,8 @@ function morePages(A) {
       for (const k in auto) if (Object.keys(auto).length > 12) delete auto[k];
       const keys = (type > 1 ? [...BASE.filter(k => !KEYS.includes(k)), ...KEYS] : KEYS).map(k => [k, 'affixes']), rnd = seeded(11 + type * 977 + s.fm.s * 131);
       auto[key] = { ...makeWords(l, level(s), false, keys, LEX.affixes.map(x => s.lex[x[0]] || x[2]), rnd, A.toner(s, rnd), shapeOf(s)), ...makeWords(l, level(s), false, [['alt', 'words'], ['alt2', 'words'], ['w1', 'small'], ['w2', 'small'], ...STEMS.map(x => [x[0], 'small']), ...PRON_AFFIXES.map(x => [x[0], 'affixes'])], [], rnd, A.toner(s, rnd), shapeOf(s)) };
+      // Слова для фраз под вопросами придумываем последними, чтобы от них не менялись остальные
+      if (type === 1) Object.assign(auto[key], Object.fromEntries(Object.entries(makeWords(l, level(s), false, [...PHRASE_WORDS.map(x => ['f_' + x[0], 'small']), ...PHRASE_AFFIXES.map(x => ['x_' + x[0], 'affixes'])], Object.values(auto[key]), rnd, A.toner(s, rnd), shapeOf(s)) || {})));
     }
     return auto[key];
   }
@@ -62,6 +64,15 @@ function morePages(A) {
     // Другой корень в прошедшем: по-английски go – went, по-русски идти – шёл
     if (kind === 'v') return verbForms(s.ch, root, a, W, { ...o, alt: k === 'sw65' ? made(s, 1).alt : k === 'sw71' ? made(s, 1).alt2 : null });
     return kind === 'a' ? adjForms(s.ch, root, a) : nounForms(s.ch, root, a, W, o);
+  }
+  // Фразы под вопросом: те же слова, показатели и свои формы, что в таблицах
+  const NAME = Object.fromEntries([...SWADESH, ...Object.values(LEX).flat()].map(x => [x[0], x[1].replace(/ \(.*|,.*/, '')])), FW = new Set(PHRASE_WORDS.map(x => x[0])), FX = new Set(PHRASE_AFFIXES.map(x => x[0]));
+  function phrases(id) {
+    const s = st(), v = s.ch[id]; if (v == null || !PHRASE[id]) return null;
+    const lex = A.lexNow(), a = affix(s, 1), W = k => lex[k] || word(s, k);
+    const cellIn = ch => { const z = { ...s, ch, lex }, memo = {}; return (k, c) => { const x = (memo[k] ??= Object.fromEntries(cells(tables(z, k)).map(y => [y.id, y.m])))[c], o = x && own(s, k, c); return o ? [[o, x.filter(y => y[1]).map(y => y[1]).join('.'), true]] : x; }; };
+    const env = { W, N: k => (FW.has(k) ? a('f_' + k) : a(k)), A: k => (FX.has(k) ? a('x_' + k) : a(k)), name: k => NAME[k] || k, with: cellIn, cell: cellIn(s.ch), shift: w => shiftVowel(w, listOf(s)), syl: w => { const z = soundsOf(w, listOf(s)), i = z.findIndex(x => x.v); return i < 0 ? '' : wordOf(z.slice(0, i + 1)); } };
+    return PHRASE[id](v, phraseKit(s.ch, env));
   }
   const cells = t => t.flatMap(x => x.rows.flatMap(r => r.cells.filter(Boolean)));
 
@@ -520,7 +531,7 @@ function morePages(A) {
   let rt;
   function input(t) { if (t.id !== 'rules') return false; const v = t.value; clearTimeout(rt); rt = setTimeout(() => { if (!$('rules') || $('rules').value !== v) return; if (v.slice(0, 4000) !== st().hi) { A.change(() => { st().hi = v.slice(0, 4000); st().sample = false; }); drawRes(); } }, 500); return true; }
   document.addEventListener('toggle', e => { const gc = e.target.dataset?.gc; if (gc) { if (e.target.open) gopen = gc; else if (gopen === gc) gopen = ''; } if (e.target.dataset?.aff != null && e.target.tagName === 'DETAILS') affOpen = e.target.open; }, true);
-  return { views: { start: drawQuick, yazyki: drawProjects, formy: drawForms, slovotest: drawTest, istoria: drawHist, istgram: drawGram }, click, change, input, phonology, said, mdMore, docMore, makeChild, grow, reset: () => { open = null; } };
+  return { views: { start: drawQuick, yazyki: drawProjects, formy: drawForms, slovotest: drawTest, istoria: drawHist, istgram: drawGram }, click, change, input, phonology, said, phrases, mdMore, docMore, makeChild, grow, reset: () => { open = null; } };
 }
 const cleanMore = (o, s) => {
   const obj = x => (x && typeof x === 'object' && !Array.isArray(x) ? x : {}), str = (x, n) => (typeof x === 'string' ? x.slice(0, n) : ''), int = (x, a, b, d) => (Number.isInteger(x) && x >= a && x <= b ? x : d);

@@ -92,6 +92,17 @@ fieldset{border:0;margin:12px 0 0;padding:0}
 .p .c{color:var(--red)}
 .cond{margin:8px 10px 0;font-size:15px;max-width:76ch}
 .cond b{color:var(--red);font-weight:500}
+.again{margin:0 0 16px;align-items:center}
+.again span{font-size:15px;color:var(--soft)}
+.pin[aria-pressed=true]{font-weight:600}
+.fz{margin:10px 10px 0;padding:10px 14px;background:var(--pick);border-radius:4px;display:grid;gap:12px}
+.fz p{margin:0 0 4px;font-size:15px;max-width:76ch}
+.fz p small{color:var(--soft);font-size:14px;margin-left:8px}
+.fz>div>div{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:flex-start}
+.fw b{display:block;font:20px/1.3 var(--text);color:var(--pen)}
+.fw i{font-style:normal;color:var(--red)}
+.fw small{display:block;font-size:13px;line-height:1.3;color:var(--soft)}
+.fs{margin-left:-14px;font:20px/1.3 var(--text)}
 .fx{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin:8px 10px 0}
 .fx label{flex:1 1 280px;font-size:14px;color:var(--soft)}
 .fx input{font:18px/1.3 var(--text);color:var(--ink)}
