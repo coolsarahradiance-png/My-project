@@ -146,7 +146,7 @@ PHRASES = {
     10: [ask('haʒala ɹaθuluju sa', 'Я сам вижу огонь', ['Я сама вижу огонь', 'Я вижу огонь сам', 'Я вижу огонь сама']),
          ask('sawala ɹuwuzulu ða', 'Говорят, они ищут воду', ['Говорят, что они ищут воду']),
          ask('haɹaða ɹiluzuwu laɹala', 'Судя по всему, человек находит пещеру', ['Человек, судя по всему, находит пещеру'])],
-    11: [ask('sawalaaza θulujuusu laɹalaaza', 'Человек видит воду', ['Воду видит человек'])],
+    11: [ask('sawalaaza θulujuusu laɹalaaza', 'Человек видит воду', ['Воду видит человек']) | {'note': 'книжная речь'}],
     13: [ask('thiziʃiili jaɹaθa θuluju za', 'Мы видим дом побольше', ['Мы видим больший дом', 'Мы видим более большой дом']),
          ask('ðahaɹaða thiziʃiili jaɹaθa θuluju sa', 'Я вижу дом больше пещеры', ['Я вижу дом больше, чем пещера', 'Я вижу дом, больший чем пещера'])],
     14: [ask('falaza fuluzuuthu ða', 'Они ещё едят еду', ['Они ещё едят']),
@@ -167,6 +167,7 @@ WEEK = {
     1: dict(guide=[
         g('Гласная задаёт часть речи', 'Корень — ровно три согласных. Гласная между ними выбирает класс: a — существительное, i — прилагательное, u — глагол.',
           ['sawala', 'вода'], ['siwili', 'жидкий'], ['suwulu', 'течь']),
+        g('Короткая фраза', 'Сначала глагол, потом тот, кто действует. Прилагательное стоит перед существительным.', ['suwulu sawala', 'Вода течёт'], ['hiʒili sawala', 'Горячая вода']),
         g('Звуки', 'Парами: θ глухой и ð звонкий, ʃ глухой и ʒ звонкий, s и z. ph, th, kh — одна согласная каждая.'),
         g('Ударение', 'Восходящий тон на первом слоге, а в длинных словах ещё и на четвёртом. С приставкой ударение сдвигается на второй и пятый.')]),
     2: dict(guide=[
@@ -224,7 +225,7 @@ WEEK = {
         g('Ударение', 'На первой гласной корня и первой гласной суффикса.')],
         name='Суффиксы класса', words=[aff('-×V-zV', 'маркер имени', 'суффикс'), aff('-×V-sV', 'маркер действия', 'суффикс'), aff('-×V-θV', 'маркер качества', 'суффикс')],
         drill=[('{}, книжная форма', 0, suf('z')), ('{}, книжная форма', 1, suf('θ')), ('{}, книжная форма', 2, suf('s'))],
-        sentences=[ask('rawalaaza ruwuluusu laɹalaaza', 'Человек идёт по пути', ['По пути идёт человек'])]),
+        sentences=[ask('rawalaaza ruwuluusu laɹalaaza', 'Человек идёт по пути', ['По пути идёт человек']) | {'note': 'книжная речь'}]),
     12: dict(guide=[
         g('Разделитель', '-ʒV отделяет друг от друга объект, глагол и субъект.', ['sawalaaʒa', 'вода + граница группы']),
         g('Переходность', '-kxV показывает, что действие направлено на объект.', ['sawalaakxa', 'вода как цель действия'])],
@@ -233,7 +234,7 @@ WEEK = {
     13: dict(guide=[
         g('Более и менее', 'Суффиксы сравнения ставятся на прилагательное.', ['siwiliili', 'более жидкий'], ['siwiliiɹi', 'менее жидкий']),
         g('Больше, чем что', 'То, с чем сравнивают, берёт приставку ð- «от» и стоит перед прилагательным: «от пещеры больший дом».', ['ðahaɹaða thiziʃiili jaɹaθa', 'дом больше пещеры']),
-        g('Чей', '-rV показывает принадлежность.', ['sawalaara', 'принадлежащий воде'])],
+        g('Чей', '-rV показывает принадлежность. Владелец стоит перед тем, чем владеет, как и прилагательное.', ['sawalaara', 'принадлежащий воде'], ['laɹalaara jaɹaθa', 'дом человека'])],
         name='Более и менее', words=[aff('-×V-lV', 'более, чем', 'суффикс'), aff('-×V-ɹV', 'менее, чем', 'суффикс'), aff('-×V-rV', 'принадлежность', 'суффикс')],
         drill=[('более {}', 1, suf('l')), ('менее {}', 1, suf('ɹ')), ('принадлежность: {}', 0, suf('r'))]),
     14: dict(guide=[g('Ещё, уже, только что', 'Суффикс ставится на глагол и продолжает его гласную. -hV значит, что действие уже завершено.', ['suwuluuthu', 'ещё пьёт'], ['suwuluuhu', 'уже выпил'], ['suwuluuðu', 'только что пил'])],
@@ -248,6 +249,7 @@ WEEK = {
     16: dict(guide=[
         g('Счёт шестёрками', 'Свои корни есть только у чисел от 0 до 6. Шесть — это ещё и «цикл».', ['tharakxa', 'шесть, цикл']),
         g('Составные числа', 'Сначала единицы, потом шестёрки, потом тридцатишестёрки. Разряды связывает суффикс -×V-fV.', ['zaɹawaafa sahafa', '8: две единицы и одна шестёрка'], ['ʃafahaafa zaɹawa', '12: ноль единиц и две шестёрки']),
+        g('Сколько чего', 'Число стоит перед существительным, как «много» и «мало». Само существительное не меняется.', ['zaɹawa ʃawara', 'два камня']),
         g('Семь', 'Одна единица и одна шестёрка.', ['sahafaafa sahafa', '7'])],
         name='Числа от 0 до 6',
         words=[word('ʃafaha', 'ноль', 'Дословно «отсутствие».'), word('sahafa', 'один'), word('zaɹawa', 'два', 'Чуть меньше половины цикла.'), word('fawala', 'три', 'Половина цикла.'), word('ðarafa', 'четыре', 'Чуть больше половины цикла.'), word('hawara', 'пять', 'Почти цикл.'), word('tharakxa', 'шесть', 'И «цикл».')],
@@ -268,7 +270,8 @@ WEEK = {
         name='Если бы, свой, чужой', practice='j-ɹ-θ θ-s-r kh-w-θ f-l-z r-w-l',
         words=[aff('θ-f (a)', 'если бы, условно'), aff('ʒ-f (a)', 'свой, сделать своим'), aff('f-ʒ (a)', 'чужой, поработить'), word('ʒafilaɹil', 'наш человек (самоназвание)')],
         drill=[('если бы: {}', 2, two('θ', 'f', 'a')), ('свой + {}', 0, two('ʒ', 'f', 'a')), ('чужой + {}', 0, two('f', 'ʒ', 'a'))]),
-    20: dict(guide=[g('Чем и заставить', 'Период строится так же: встроенная гласная, затем гласная класса.', ['ʃirusiwul', 'течь с помощью чего-то'], ['fawusawul', 'заставить течь'])],
+    20: dict(guide=[g('Чем и заставить', 'Период строится так же: встроенная гласная, затем гласная класса.', ['ʃirusiwul', 'течь с помощью чего-то'], ['fawusawul', 'заставить течь']),
+                    g('Во фразе', 'ʃ-r можно поставить и на сам инструмент. С f-w тот, кого заставляют, занимает место объекта.', ['θasara fawuraθuw phazasa', 'Мастер заставляет ученика работать'])],
              name='С помощью и заставить', words=[aff('ʃ-r (i)', 'с помощью, через'), aff('f-w (a)', 'заставить сделать')],
              drill=[('{} с помощью чего-то', 2, two('ʃ', 'r', 'i')), ('заставить: {}', 2, two('f', 'w', 'a'))]),
     21: dict(guide=[g('Подвергаться, мочь, нельзя', 'У запрета встроенная гласная u, поэтому глагол звучит на одной гласной.', ['θisusiwul', 'пассив от «течь»'], ['sihusiwul', 'мочь течь'], ['kxuhusuwul', 'нельзя течь'])],
@@ -280,7 +283,7 @@ WEEK = {
              drill=[('благоприятный + {}', 0, two('z', 'θ', 'a')), ('неблагоприятный + {}', 0, two('θ', 'z', 'a')), ('чистый + {}', 0, two('ʃ', 'ð', 'i')), ('осквернённый + {}', 0, two('ð', 'ʃ', 'i'))],
              more=('Живой и безжизненный', [aff('tx-r (a)', 'благословенный'), aff('r-tx (a)', 'проклятый'), aff('ph-ʒ (i)', 'целостный'), aff('ʒ-ph (i)', 'ущербный'), aff('kx-w (u)', 'живой (салатха)'), aff('w-kx (u)', 'безжизненный')],
                    [('благословенный + {}', 0, two('tx', 'r', 'a')), ('проклятый + {}', 0, two('r', 'tx', 'a')), ('живой + {}', 0, two('kx', 'w', 'u')), ('безжизненный + {}', 0, two('w', 'kx', 'u'))])),
-    23: dict(guide=[g('Верх и низ', 'Та же перестановка, теперь для пространства.')], name='Стороны', practice='j-ɹ-θ kh-ʃ-r h-ɹ-ð ʃ-l-h ʃ-w-r',
+    23: dict(guide=[g('Верх и низ', 'Та же перестановка, теперь для пространства. Слово с такой приставкой называет место и стоит в начале фразы.')], name='Стороны', practice='j-ɹ-θ kh-ʃ-r h-ɹ-ð ʃ-l-h ʃ-w-r',
              words=[aff('w-r (a)', 'верх'), aff('r-w (a)', 'низ'), aff('z-ʃ (i)', 'право'), aff('ʃ-z (i)', 'лево'), aff('ph-l (u)', 'перед'), aff('l-ph (u)', 'зад')],
              drill=[('верх + {}', 0, two('w', 'r', 'a')), ('низ + {}', 0, two('r', 'w', 'a')), ('право + {}', 0, two('z', 'ʃ', 'i')), ('лево + {}', 0, two('ʃ', 'z', 'i'))]),
     24: dict(guide=[g('Новые слова из корня', 'Словообразовательные приставки. Гласная у каждой своя.'),
@@ -299,7 +302,8 @@ WEEK = {
                    [('довести до конца: {}', 2, two('z', 'px', 'a')), ('стремиться: {}', 2, two('th', 'kx', 'u')), ('избегать: {}', 2, two('kx', 'th', 'u'))])),
     27: dict(guide=[
         g('Две приставки', 'Сначала грамматическая, затем лексическая, затем корень. По слогам допустимо 2+2, 2+1, 1+1 и 1+2.'),
-        g('Разбор', 'ʃ-r + h + r-w-l: ʃi-ru-hi-ru-wi-l.', ['ʃiruhiruwil', 'не идёт с помощью чего-то'])]),
+        g('Разбор', 'ʃ-r + h + r-w-l: ʃi-ru-hi-ru-wi-l.', ['ʃiruhiruwil', 'не идёт с помощью чего-то']),
+        g('Кто задаёт гласные', 'Период задаёт первая приставка. После односогласной все гласные одинаковы, даже если у второй приставки была своя.', ['θuwuʃuruθuw', 'начнёт работать'], ['θafuharuwal', 'не пошёл бы'])]),
     28: dict(guide=[
         g('Книжная речь', 'Суффиксы обязательны, все гласные сохраняются, -ʒV отделяет группы.'),
         g('Устная речь', 'Суффиксы опускаются, роли передаёт интонация, работает элизия.'),
@@ -340,6 +344,88 @@ def drills(spec, roots, dic):
 def number(n, digits):  # единицы, затем шестёрки, связка -×V-fV
     ones, sixes = digits[n % 6], digits[n // 6]
     return {'w': f'{ones}afa {sixes}', 't': str(n), 'base': ones}
+
+
+SPACE = re.compile(r'\s*\|\s*')
+
+
+def compile_word(tok, dic):
+    """Разбор «h+s-w-l.u» → (варианты написания, что нужно знать, чтобы прочесть слово)."""
+    tail = '?' if tok.endswith('?') else ''
+    tok = tok.rstrip('?')
+    if '.' not in tok:
+        return [tok + tail], [tok]
+    head, _, ev_rest = tok.rpartition('!')
+    *prefs, stem = ev_rest.split('+')
+    stem, *sufs = stem.split('~')
+    root, v = stem.split('.')
+    assert root in dic, tok
+    ci = [c for c, _ in CLS].index(v)
+    need = [root, *([head + '-'] if head else []), *(f'-×V-{c}V' for c in sufs)]
+    # Слова с тем же первым значением и того же класса в переводе неразличимы: верны оба.
+    twins = [root] + [r for r, m in dic.items() if r != root and short(m[0][ci]) == short(dic[root][0][ci])]
+    cons, first = [], None
+    for p in prefs:
+        two_cons, _, own = p.partition('/')
+        cons += two_cons.split('-')
+        need.append(f'{two_cons} ({own})' if own else f'{p}-')
+        first = first or own or v  # период задаёт первая приставка
+    out = []
+    for r in twins:
+        letters = cons + r.split('-')
+        full = ''.join(c + ((first or v) if i % 2 == 0 else v) for i, c in enumerate(letters))
+        if sufs:
+            out.append(full + ''.join(v + c + v for c in sufs))
+        elif len(letters) >= 5:
+            out += [full[:-1], full]
+        else:
+            out += [full, full[:-1]] if prefs else [full]
+    return [head + w + tail for w in out], need
+
+
+def read_phrases(dic):
+    weeks, n = {}, None
+    for line in (Path(__file__).parent / 'zafilail_phrases.txt').read_text().splitlines():
+        if re.match(r'# \d+$', line):
+            n = int(line[2:])
+        elif n and line:
+            spec, t, alt, extra = (SPACE.split(line) + ['', ''])[:4]
+            need, forms = set(), []
+            for one_spec in [spec] + re.findall(r'=(.+)', extra):
+                variants = ['']
+                for tok in one_spec.split():
+                    ways, nd = compile_word(tok, dic)
+                    need |= set(nd) if one_spec == spec else set()
+                    variants = [f'{a} {w}'.strip() for a in variants for w in ways][:24]
+                forms += variants
+            s = ask(forms[0], t, [a for a in alt.split('; ') if a], list(dict.fromkeys(forms[1:])))
+            note, pin = re.search(r'\[(.+)\]', extra), re.search(r'@(\S+)', extra)
+            # Две похожие группы «признак + предмет» или порядок слов, от которого зависит смысл.
+            strict = '!' in extra or ',' in t or len(re.findall(r'\.i\b', spec)) > 1
+            weeks.setdefault(n, []).append(({**s, **({'note': note[1]} if note else {}), **({'strict': True} if strict else {})}, need, pin and pin[1]))
+    return weeks
+
+
+def place_phrases(units, dic):
+    """Каждая фраза попадает в самый свободный урок своей недели, где все её слова уже знакомы."""
+    lessons, known = [], {}
+    for u in units:
+        for l in u['lessons']:
+            for w in l['words']:
+                for k in {w.get('root'), w['w']} - {None}:
+                    known.setdefault(k, len(lessons))
+            lessons.append((u['id'], l))
+    seen = {s['s'] for _, l in lessons for s in l.get('sentences', [])}
+    for n, items in read_phrases(dic).items():
+        for s, need, pin in sorted(items, key=lambda x: -max(known.get(k, 0) for k in x[1])):
+            assert s['s'] not in seen, ('повтор', s['s'])
+            seen.add(s['s'])
+            unknown = [k for k in need if k not in known]
+            assert not unknown or pin, (s, unknown)
+            at = max(known.get(k, 0) for k in need)
+            fit = [l for i, (uid, l) in enumerate(lessons) if (l['id'] == pin if pin else uid == f'z{n}' and i >= at)]
+            assert fit, ('рано', n, s['s'], s['t'], [k for k in need if known.get(k, 0) == at])
+            min(fit, key=lambda l: len(l.get('sentences', []))).setdefault('sentences', []).append(s)
 
 
 def main(xlsx, plan_path):
@@ -387,6 +473,7 @@ def main(xlsx, plan_path):
                             'words': [w for r in again for w in triad(r, dic[r][1], f'Ты уже знаешь этот корень как «{short(dic[r][0][0])}».')]})
         units.append({'id': uid, 'title': f'Неделя {n}. {week["title"]}', 'level': 'A1' if n < 9 else 'A2' if n < 19 else 'B1',
                       'guide': spec['guide'], 'lessons': lessons})
+    place_phrases(units, dic)
     known = set()
     for w in (w for u in units for l in u['lessons'] for w in l['words']):
         if w['w'] in known:

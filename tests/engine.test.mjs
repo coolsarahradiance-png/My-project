@@ -87,3 +87,11 @@ test('12 клавиш: нажатия листают буквы, свайп до
   assert.equal(type(['s z', 'a'], ['s z', 'a']), 'sasa');
   assert.equal(type(['a'], ['a'], [' '], ['s z']), 'aa s');
 });
+
+test('в переводе на русский порядок слов свободный, кроме strict, «не» и предлогов', () => {
+  const s = { type: 'build', dir: 'f', free: true, answers: ['Я не пью горячую воду в доме'] };
+  assert.ok(E.isRight(s, 'в доме горячую воду я не пью'));
+  assert.ok(!E.isRight(s, 'не я пью горячую воду в доме'));
+  assert.ok(!E.isRight(s, 'я не пью в воду горячую доме'));
+  assert.ok(!E.isRight({ ...s, free: false }, 'в доме горячую воду я не пью'));
+});

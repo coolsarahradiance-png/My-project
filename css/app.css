@@ -216,7 +216,9 @@ dialog .sect{gap:20px}
 }
 @media (max-height:700px){
   .task:has(.board){gap:10px;padding-block:0 10px}
-  .task:has(.board) .ask svg{width:56px}
+  .task:has(.board) .ask>svg{display:none}
+  .task:has(.board) .say{flex:1;padding:8px 14px}
+  .line{min-height:76px}
   .board .tile{min-height:48px}
   .play:has(.board) .foot{padding-block:10px calc(10px + env(safe-area-inset-bottom))}
 }

@@ -19,8 +19,8 @@ const memo = f => {
 export const norm = memo(s => String(s).normalize('NFC').toLowerCase().replace(/ё/g, 'е')
   .replace(/[.,!?;:«»"“”„()…]/g, ' ').replace(/\s[–—-]\s/g, ' ').replace(/\s+/g, ' ').trim());
 
-export const tokens = s => String(s).normalize('NFC').replace(/[.,!?;:«»"“”„()…]/g, ' ')
-  .replace(/\s[–—-]\s/g, ' ').split(/\s+/).filter(Boolean);
+export const tokens = memo(s => Object.freeze(String(s).normalize('NFC').replace(/[.,!?;:«»"“”„()…]/g, ' ')
+  .replace(/\s[–—-]\s/g, ' ').split(/\s+/).filter(Boolean)));
 
 export function shuffle(a, rnd = Math.random) {
   a = [...a];
@@ -130,10 +130,27 @@ function typeWord(word, pool) {
   };
 }
 
-const inSentence = (s, words) => {
-  const hay = ` ${norm(s.s)} `;
-  return words.filter(w => hay.includes(` ${norm(w.w)} `)).map(keyOf);
+// Подготовка списка делается один раз: в занятии он один и тот же для всех заданий.
+const once = f => {
+  const done = new WeakMap();
+  return list => {
+    if (!done.has(list)) done.set(list, f(list));
+    return done.get(list);
+  };
 };
+const spelled = once(words => {
+  const by = new Map();
+  for (const w of words) by.set(norm(w.w), [...(by.get(norm(w.w)) || []), keyOf(w)]);
+  return { by, long: [...by.keys()].filter(k => k.includes(' ')) };
+});
+const inSentence = (s, words) => {
+  const { by, long } = spelled(words), hay = norm(s.s);
+  const found = [...new Set([...hay.split(' '), ...long.filter(k => ` ${hay} `.includes(` ${k} `))])];
+  // У омонима по фразе не понять, какое значение вспомнили, поэтому он не засчитывается.
+  return found.map(k => by.get(k) || []).filter(keys => keys.length === 1).flat();
+};
+const sentenceTokens = once(list => list.flatMap(x => tokens(x.s)).map(w => ({ w: norm(w) })));
+const plainWords = once(words => words.filter(w => !w.aff && !/\s/.test(w.w)).map(w => ({ w: norm(w.w) })));
 
 function build(s, dir, sentences, words, rnd) {
   const [q, a, alts] = dir === 'f' ? [s.s, s.t, s.altT] : [s.t, s.s, s.altS];
@@ -148,25 +165,25 @@ function build(s, dir, sentences, words, rnd) {
     extra.push(t);
     if (extra.length === 3) break;
   }
-  return { type: 'build', dir, q, answers: [a, ...(alts || [])], tiles: shuffle([...right, ...extra], rnd), words: inSentence(s, words), text: s.s };
+  return { type: 'build', dir, q, answers: [a, ...(alts || [])], tiles: shuffle([...right, ...extra], rnd), words: inSentence(s, words), text: s.s, note: s.note, free: dir === 'f' && !s.strict };
 }
 
 function gap(s, sentences, words, rnd) {
   const ts = tokens(s.s);
   if (ts.length < 2) return null;
   const i = Math.floor(rnd() * ts.length);
-  const pool = [...sentences.flatMap(x => tokens(x.s)), ...words.filter(w => !w.aff).map(w => w.w).filter(w => !/\s/.test(w))].map(w => ({ w: norm(w) }));
+  const pool = shuffle([...sentenceTokens(sentences), ...plainWords(words)], rnd).slice(0, 60);
   // Вариант, который даёт другой допустимый ответ, неверным быть не может.
   const ok = new Set([s.s, ...(s.altS || [])].map(norm));
   const safe = pool.filter(p => !ok.has(norm(ts.map((t, j) => (j === i ? p.w : t)).join(' '))));
   const opts = distractors(safe, ts[i], 'w', 3, rnd);
   return {
     type: 'gap', before: ts.slice(0, i).join(' '), after: ts.slice(i + 1).join(' '), hint: s.t,
-    answer: norm(ts[i]), options: shuffle([norm(ts[i]), ...opts], rnd), full: s.s, words: inSentence(s, words), text: ts[i],
+    answer: norm(ts[i]), options: shuffle([norm(ts[i]), ...opts], rnd), full: s.s, words: inSentence(s, words), text: ts[i], note: s.note,
   };
 }
 
-const typeSentence = (s, words) => ({ type: 'type', q: s.t, answers: [s.s, ...(s.altS || [])], words: inSentence(s, words), long: true, text: s.s });
+const typeSentence = (s, words) => ({ type: 'type', q: s.t, answers: [s.s, ...(s.altS || [])], words: inSentence(s, words), long: true, text: s.s, note: s.note });
 
 const match = (words, rnd) => {
   const uniq = [], a = new Set();
@@ -228,7 +245,7 @@ const isTriad = fam => fam.forms.length === 3 && fam.forms.every(f => f.cls);
 
 const sentenceStep = (s, i, sentences, words, rnd) =>
   [() => build(s, 'f', sentences, words, rnd), () => build(s, 'r', sentences, words, rnd),
-    () => gap(s, sentences, words, rnd), () => typeSentence(s, words)][i % 4]() || build(s, 'r', sentences, words, rnd);
+    () => gap(s, sentences, words, rnd), () => tokens(s.s).length < 5 && typeSentence(s, words)][i % 4]() || build(s, 'r', sentences, words, rnd);
 
 const weakest = now => (a, b) => (b.due <= now) - (a.due <= now) || a.box - b.box;
 
@@ -257,14 +274,22 @@ export function lessonSession(course, lessonId, rnd = Math.random, stats = null,
   const before = families(lessons.slice(0, at)), own = familiesIn(lesson).filter(isTriad);
   const roots = before.length + own.length >= 8 ? [...before, ...own] : families(lessons);
   const old = (stats ? shuffle(cards(course, stats).filter(c => c.fam && before.includes(c.fam)), rnd).sort(weakest(now)).map(c => c.fam)
-    : shuffle(before, rnd)).filter(f => !own.some(o => o.root === f.root)).slice(0, 2);
+    : shuffle(before, rnd)).filter(f => !own.some(o => o.root === f.root)).slice(0, own.length > 2 ? 1 : 2);
+  // Фразы урока; если их мало, добавляются недавние из прошлых уроков.
+  const order = shuffle(sentences, rnd).slice(0, words.length ? 5 : 12);
+  const recent = lessons.slice(0, at).flatMap(l => l.sentences || []).slice(-24);
+  order.push(...shuffle(recent, rnd).slice(0, Math.max(0, (words.length > 5 && lesson.forms ? 3 : 5) - order.length)));
   const steps = [];
   const later = [];
   for (const fam of own) {
     steps.push({ type: 'root', root: fam.root, forms: fam.forms, words: [] });
     const [first, second, third] = shuffle(fam.forms, rnd);
     steps.push(rootForm(first, fam, rnd));
-    later.push(pick(second, 'f', pool, rnd), typeWord(third, seen), rootTiles(fam, roots, rnd));
+    // Форму, которая встретится во фразе, отдельно спрашивать незачем.
+    const inPhrase = w => order.some(s => inSentence(s, words).includes(keyOf(w)));
+    if (!inPhrase(second)) later.push(pick(second, 'f', pool, rnd));
+    if (!inPhrase(third)) later.push(typeWord(third, seen));
+    later.push(rootTiles(fam, roots, rnd));
   }
   const rest = words.filter(w => !own.some(fam => fam.forms.includes(w)));
   for (let i = 0; i < rest.length; i += 3) {
@@ -277,12 +302,12 @@ export function lessonSession(course, lessonId, rnd = Math.random, stats = null,
   if (own.length) steps.push(...shuffle(later, rnd));
   else steps.push(match(words, rnd));
   const forms = lesson.forms || [];
-  shuffle(forms, rnd).slice(0, sentences.length > 2 ? 6 : 9).forEach((f, i) => steps.push(formStep(f, forms, i, roots, rnd)));
+  shuffle(forms, rnd).slice(0, order.length > 2 ? 5 : 9).forEach((f, i) => steps.push(formStep(f, forms, i, roots, rnd)));
   if (!own.length) steps.push(...later);
-  const order = shuffle(sentences, rnd);
-  order.forEach((s, i) => steps.push(sentenceStep(s, i, known, seen, rnd)));
+  const turn = Math.floor(rnd() * 4); // чтобы виды заданий чередовались от урока к уроку
+  order.forEach((s, i) => steps.push(sentenceStep(s, i + turn, known, seen, rnd)));
   // Урок из одних фраз короток, поэтому каждая встречается ещё раз в другом задании.
-  if (!words.length && order.length < 7) order.forEach((s, i) => steps.push(sentenceStep(s, i + 1, known, seen, rnd)));
+  if (!words.length && order.length < 7) order.forEach((s, i) => steps.push(sentenceStep(s, i + turn + 1, known, seen, rnd)));
   const plain = words.filter(w => !w.aff);
   if (plain.length && !own.length) steps.push(typeWord(shuffle(plain, rnd)[0], seen));
   return steps.filter(Boolean);
@@ -312,24 +337,32 @@ export function reviewSession(course, stats, now = Date.now(), rnd = Math.random
   const chosen = [];
   let size = 0;
   for (const c of shuffle(cards(course, stats), rnd).sort(weakest(now))) {
-    if (size >= 12) break;
+    if (size >= 10) break;
     size += c.fam ? 2 : 1;
     chosen.push(c);
   }
+  // Фразы из полностью пройденных уроков, прежде всего с теми корнями, что повторяются сейчас.
+  const keys = new Set(chosen.flatMap(c => c.fam?.keys || [keyOf(c.word)]));
+  const ready = allLessons(course).filter(l => l.words?.length && l.words.every(w => stats[keyOf(w)])).flatMap(l => l.sentences || []);
+  const near = new Map(ready.map(s => [s, inSentence(s, all).filter(k => keys.has(k)).length]));
+  const phrases = shuffle(ready, rnd).sort((a, b) => near.get(b) - near.get(a)).slice(0, 5);
   const fams = chosen.filter(c => c.fam).map(c => c.fam);
   const first = fams.map((fam, i) => (i % 3 === 2 ? rootMeaning : rootTiles)(fam, roots, rnd));
   const weak = fams.map(fam => shuffle(fam.forms.filter(f => stats[keyOf(f)]), rnd).sort((a, b) => stats[keyOf(a)].box - stats[keyOf(b)].box)[0]);
   const second = [...weak, ...chosen.filter(c => c.word).map(c => c.word)]
     .map((w, i) => (i % 3 === 2 && !w.aff ? typeWord(w, all) : pick(w, i % 3 ? 'r' : 'f', pool, rnd)));
-  return [...first, ...shuffle(second, rnd), match(fams, rnd) || match([...weak, ...chosen.filter(c => c.word).map(c => c.word)], rnd)].filter(Boolean);
+  return [...first, ...shuffle([...second, ...phrases.map((s, i) => sentenceStep(s, i, ready, learnt, rnd))], rnd), match(fams, rnd) || match([...weak, ...chosen.filter(c => c.word).map(c => c.word)], rnd)].filter(Boolean);
 }
 
 export const dueCount = (course, stats, now = Date.now()) => cards(course, stats).filter(c => c.due <= now).length;
 export const hasRoots = course => families(allLessons(course)).length > 0;
 
+const bag = memo(t => norm(t).replace(/(^| )(не|в|на|к|из|от|с|со|по|за|под|перед|до|без|для) (?=\S)/g, '$1$2_').split(' ').sort().join(' '));
 export function isRight(step, value) {
   if (step.type === 'pick' || step.type === 'gap') return norm(value) === norm(step.answer);
-  return step.answers.some(a => norm(a) === norm(value));
+  if (step.answers.some(a => norm(a) === norm(value))) return true;
+  // В русском переводе порядок слов свободный; предлог и «не» держатся своего слова.
+  return !!step.free && step.answers.some(a => bag(a) === bag(value));
 }
 
 export const rightAnswer = step => step.full || step.answer || step.answers[0];

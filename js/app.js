@@ -165,10 +165,10 @@ function body(s, p) {
   const cls = o => (p.state && E.isRight(s, o) ? 'ok' : p.ans === o ? (p.state ? 'no' : 'sel') : '');
   const opts = () => `<div class="opts">${s.options.map((o, i) => `<button class="opt ${cls(o)}" data-opt="${i}" ${lock} aria-pressed="${p.ans === o}"><kbd aria-hidden="true">${i + 1}</kbd>${esc(o)}</button>`).join('')}</div>`;
   if (s.type === 'pick') return h + ask(s.q, (s.ipa ? `<small>[${esc(s.ipa)}]</small>` : '') + small(s.hint) + (s.base ? `<div class="roots"><span>корень <b>${esc(s.base).replace(/-/g, '-\u2060')}</b></span></div>` : ''), s.dir === 'f') + opts();
-  if (s.type === 'gap') return `${h}${ask(s.hint)}<p class="gapline">${esc(s.before)} <span>${p.ans ? esc(p.ans) : '&nbsp;'}</span> ${esc(s.after)}</p>${opts()}`;
+  if (s.type === 'gap') return `${h}${ask(s.hint, small(s.note))}<p class="gapline">${esc(s.before)} <span>${p.ans ? esc(p.ans) : '&nbsp;'}</span> ${esc(s.after)}</p>${opts()}`;
   if (s.type === 'build') {
     const used = p.ans || [];
-    return `${h}${ask(s.q, '', s.dir === 'f')}<div class="line" aria-label="Твой ответ">${used.map((t, i) => `<button class="tile" data-back="${i}" ${lock}>${esc(s.tiles[t])}</button>`).join('')}</div>
+    return `${h}${ask(s.q, small(s.note), s.dir === 'f')}<div class="line" aria-label="Твой ответ">${used.map((t, i) => `<button class="tile" data-back="${i}" ${lock}>${esc(s.tiles[t])}</button>`).join('')}</div>
       <div class="bank">${s.tiles.map((t, i) => `<button class="tile ${used.includes(i) ? 'used' : ''}" data-tile="${i}" ${lock}>${esc(t)}</button>`).join('')}</div>`;
   }
   if (s.type === 'type') {
@@ -182,7 +182,7 @@ function body(s, p) {
     const [left, up, right] = rows ? keys.at(-1) : [];
     const how = rows && !st().flick && keys.flat().some(k => k.includes(' '))
       ? `<p class="soft how">Нажми клавишу ещё раз, чтобы сменить букву. Проведи по ней, чтобы сразу добавить гласную: влево ${esc(left)}, вверх ${esc(up)}, вправо ${esc(right)}.</p>` : '';
-    return `${h}${ask(s.q, small(s.hint))}<input id="answer" class="field" ${rows ? 'inputmode="none"' : ''} ${lock} value="${esc(p.ans)}" aria-label="Ответ" placeholder="${esc(course.title)}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+    return `${h}${ask(s.q, small(s.hint || s.note))}<input id="answer" class="field" ${rows ? 'inputmode="none"' : ''} ${lock} value="${esc(p.ans)}" aria-label="Ответ" placeholder="${esc(course.title)}" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
       ${rows ? `<div class="board" role="group" aria-label="Клавиатура языка"><div>${keys.map(r => `<div class="${r.every(k => /^[aeiouy]$/.test(k)) ? 'vowels' : ''}">${r.map(key).join('')}</div>`).join('')}</div>
         <div class="side"><button class="tile" data-erase="1" ${lock} aria-label="Стереть">${icon.erase}</button><button class="tile" data-key=" " ${lock}>пробел</button></div></div>${how}`
         : keys.length ? `<div class="keys" role="group" aria-label="Особые буквы">${keys.map(key).join('')}</div>` : ''}`;
