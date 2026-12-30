@@ -4,7 +4,7 @@
 # Ключ подписи берётся из KEYSTORE (пароль в KEYPASS). Обновить установленное приложение можно только с тем же ключом.
 set -euo pipefail
 cd "$(dirname "$0")"
-VERSION=${VERSION:-1.8} CODE=${CODE:-9} SDK=/usr/lib/android-sdk/platforms/android-23/android.jar
+VERSION=${VERSION:-1.9} CODE=${CODE:-10} SDK=/usr/lib/android-sdk/platforms/android-23/android.jar
 KEYSTORE=${KEYSTORE:-build/key.jks} KEYPASS=${KEYPASS:-conlang}
 rm -rf build/assets build/classes build/gen
 mkdir -p build/assets build/classes build/gen

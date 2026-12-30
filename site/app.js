@@ -10,8 +10,9 @@
 
   // ---------- порядок выбора ----------
   // Ступени: 0 – языкообразующие (для каждого типа свои), 1 – важные, 2 – уточняющие
-  const TIER = [['Языкообразующие', 'Задают строй языка. С них лучше начать: от ответов зависят доли у остальных признаков.'], ['Важные', 'Заметны почти в каждом предложении, но опираются на решения выше.'], ['Уточняющие', 'Частности. Можно оставить напоследок или дополнить автоматически.']];
-  const tier = f => (window.FIRST[st.type].includes(f.id) ? 0 : f.imp ? 1 : 2);
+  const TIER = [['Языкообразующие', 'Задают строй языка. С них лучше начать: от ответов зависят доли у остальных признаков.'], ['Важные', 'Заметны почти в каждом предложении, но опираются на решения выше.'], ['Уточняющие', 'Частности. Можно оставить напоследок или дополнить автоматически.'], ['Переспрашивают то же', 'Вопросы базы Grambank о том, что вы уже решили выше. Обычно они закрываются сами. Отвечать на них отдельно нужно, только если язык ведёт себя необычно.']];
+  const twin = id => TWIN[id] != null;
+  const tier = f => (window.FIRST[st.type].includes(f.id) ? 0 : TWIN[f.id] ? 3 : f.imp ? 1 : 2);
   const place = {};                                  // место признака внутри раздела
   for (const s of S) F.filter(f => f.sec === s.id).forEach((f, i) => { place[f.id] = i * 100 + S.indexOf(s); });
   // Звуки, слог, тон и письмо не меняют доли других признаков: такие связи в базах – след родства и соседства языков
@@ -42,6 +43,7 @@
   const FEW = 10;                                    // меньше языков в группе – доли по группе не показываем
   const cache = {};
   function stat(f, t = st.type) {
+    if (quiet(f.id)) t = '';                         // звуки и письмо от типа грамматики не зависят
     return cache[t + f.id] ||= (() => {
       const all = Object.fromEntries(f.vals.map(v => [v.v, v.n]));
       if (!t) return { n: f.n, c: all, few: false, group: false };
@@ -67,7 +69,7 @@
     invOf[i] = [...window.INV[row]].map(c => c.codePointAt(0) - 256);
     for (const n of invOf[i]) setBit(phMask[n], i);
   }
-  const phBase = () => { const m = st.type ? and(typeMask[st.type], phAll) : phAll; return both(m, m) < FEW ? phAll : m; };
+  const phBase = () => phAll;                        // доли звуков одинаковы для всех типов грамматики
 
   // Письменности: сколько языков пишет каждым письмом
   const scrMask = {}, scrAll = new Uint32Array(NW);
@@ -93,7 +95,7 @@
     let best = null;
     const s = stat(f), here = s.group ? typeMask[st.type] : null;
     for (const g in st.ch) {
-      if (g === f.id || quiet(g) || shut(g)) continue;
+      if (g === f.id || shut(g) || (quiet(f.id) ? !quiet(g) : quiet(g) || !kin(f.id, g))) continue;
       const own = bits[g][st.ch[g]], mask = here ? and(own, here) : own, n = both(mask, coded[f.id]);
       if (n < 25) continue;
       let kl = 0; const p = {};
@@ -118,14 +120,14 @@
   function rare() {
     const ids = Object.keys(st.ch).filter(id => !shut(id)), out = [];
     for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++) {
-      const s = pairStat(ids[i], st.ch[ids[i]], ids[j], st.ch[ids[j]]);
+      const s = kin(ids[i], ids[j]) && pairStat(ids[i], st.ch[ids[i]], ids[j], st.ch[ids[j]]);
       if (s && s.exp >= 6 && s.obs / s.exp <= 0.2) out.push({ a: ids[i], b: ids[j], ...s });
     }
     return out.sort((x, y) => (y.exp - y.obs) - (x.exp - x.obs));
   }
   function similar() {
     // Закрытые автоматически ответы не считаем: иначе один ответ «падежей нет» совпал бы десять раз
-    const ids = Object.keys(st.ch).filter(id => !shut(id)), k = ids.map(id => [3, 2, 1][tier(byId[id])]), out = [];
+    const ids = Object.keys(st.ch).filter(id => !shut(id)), k = ids.map(id => [3, 2, 1, 1][tier(byId[id])]), out = [];
     const need = Math.max(8, k.reduce((a, b) => a + b, 0) * 0.4);
     for (let i = 0; i < NL; i++) {
       let n = 0, m = 0, w = 0, g = 0;
@@ -138,13 +140,17 @@
   // Заполняет пустые признаки: значение берётся у случайного языка,
   // причём чем больше язык совпадает с уже сделанным выбором, тем выше его шанс.
   // Внутри типа доноры – языки этого типа, и значения, которых там нет, не выпадают.
-  function donors(ch) {
+  function donors(ch, off = 8, k = 1) {
     const w = new Float64Array(NL);
-    if (st.type) for (let i = 0; i < NL; i++) if (window.TYPE[i] !== st.type) w[i] = -8;
-    for (const id in ch) learn(w, id, ch[id]);
+    if (st.type) for (let i = 0; i < NL; i++) if (window.TYPE[i] !== st.type) w[i] = -off;
+    for (const id in ch) learn(w, id, ch[id], k);
     return w;
   }
-  function learn(w, id, v) { const c = COLS[id]; for (let i = 0; i < c.length; i++) if (c[i] !== '.') w[i] += digit(c[i]) === v ? 0.35 : -0.7; }
+  function learn(w, id, v, k = 1) { const c = COLS[id]; for (let i = 0; i < c.length; i++) if (c[i] !== '.') w[i] += k * (digit(c[i]) === v ? 0.35 : -0.7); }
+  // Близкие по смыслу ответы весят полностью, остальные – впятеро меньше: иначе артикль решал бы, как строить вопрос
+  const FAR = 0.2;
+  function near(base, id, ch) { const w = Float64Array.from(base); for (const g in ch) if (g !== id && kin(g, id)) learn(w, g, ch[g], 1 - FAR); return w; }
+  const only = (ch, q) => Object.fromEntries(Object.entries(ch).filter(([id]) => quiet(id) === q));
   function draw1(keys, weight) {
     let top = -Infinity, all = 0;
     for (const k of keys) top = Math.max(top, weight(k));
@@ -154,9 +160,9 @@
     return keys[keys.length - 1];
   }
   // Набор звуков: реальный инвентарь близкого языка с небольшими заменами.
-  // Уже сделанный выбор важнее: набор, который ему противоречит, не берём.
-  function pickSounds(ch) {
-    const w = donors(ch), rows = Object.keys(invOf).map(Number);
+  // Уже сделанный выбор о звуках важнее: набор, который ему противоречит, не берём. Грамматика на звуки не влияет, тип – едва заметно.
+  function pickSounds(all) {
+    const ch = only(all, true), w = donors(ch, 0.5), rows = Object.keys(invOf).map(Number);
     for (let t = 0; t < 150; t++) {
       const list = invOf[draw1(rows, i => w[i])].map(n => PH_LIST[n].s);
       if (t < 60) {
@@ -184,17 +190,20 @@
     for (const id of Object.keys(ch).sort((a, b) => byWeight(byId[a], byId[b]))) if (!logic.accept(id, ch[id])) { delete own[id]; delete ch[id]; }
     const follow = () => { const o = logic.closed(), l = []; for (const id in o) if (o[id].v !== NA && ch[id] == null) { ch[id] = o[id].v; l.push(id); } return l; };
     follow();
-    // Для грамматики звуки не в счёт, для самих звуков учитывается всё
-    const loud = Object.fromEntries(Object.entries(ch).filter(([id]) => !quiet(id)));
-    const wAll = donors(ch), wGram = donors(loud);
+    // Звуки подбираются только по звукам, грамматика – только по грамматике
+    const wSnd = donors(only(ch, true), 0.5), wGram = donors(only(ch, false), 8, FAR);
     const rest = F.filter(f => ch[f.id] == null).sort(byWeight);   // сначала то, от чего зависит остальное
     for (const f of rest) {
       if (ch[f.id] != null || logic.allows(f.id)[0] === NA) continue;
-      const q = quiet(f.id), w = q ? wAll : wGram, col = COLS[f.id], sum = {}, sf = stat(f); let top = -Infinity, all = 0;
+      const q = quiet(f.id), w = q ? wSnd : near(wGram, f.id, ch), col = COLS[f.id], sum = {}, sf = stat(f); let top = -Infinity, all = 0;
       for (let i = 0; i < col.length; i++) if (col[i] !== '.' && w[i] > top) top = w[i];
       for (let i = 0; i < col.length; i++) if (col[i] !== '.') { const v = digit(col[i]); if (sf.c[v] && logic.allows(f.id).includes(v)) sum[v] = (sum[v] || 0) + Math.exp(w[i] - top) + 1e-6; }
       if (f.id === '9A' && s.ph.length) delete sum[3];   // ŋ в наборе есть, иначе признак уже определён
-      const ok = Object.keys(sum).map(Number).filter(v => !Object.keys(ch).some(g => { if (!q && quiet(g)) return false; const x = pairStat(f.id, v, g, ch[g]); return x && x.exp >= 4 && x.obs / x.exp <= 0.2; }));
+      // Правило работает и назад: если следствие уже решено иначе, такое значение не берём («пассива нет», когда его показатель уже выбран)
+      const breaks = v => (RULES_BY[f.id] || []).some(([c, [to, good]]) => good[0] !== NA && ch[to] != null && !good.includes(ch[to]) && c.some(([id]) => id === f.id) && c.every(([id, l]) => l.includes(id === f.id ? v : ch[id])));
+      if (!Object.keys(sum).some(v => !breaks(+v))) for (const v of logic.allows(f.id)) if (!breaks(v)) sum[v] = 1e-6;
+      for (const v of Object.keys(sum)) if (breaks(+v) && Object.keys(sum).length > 1) delete sum[v];
+      const ok = Object.keys(sum).map(Number).filter(v => !Object.keys(ch).some(g => { if (q ? !quiet(g) : !kin(g, f.id)) return false; const x = pairStat(f.id, v, g, ch[g]); return x && x.exp >= 4 && x.obs / x.exp <= 0.2; }));
       const list = ok.length ? ok : Object.keys(sum).map(Number);
       for (const v of list) all += sum[v];
       let r = Math.random() * all, pick = list[list.length - 1];
@@ -202,14 +211,15 @@
       if (pick == null) pick = logic.allows(f.id)[0];
       if (!logic.accept(f.id, pick)) continue;
       ch[f.id] = own[f.id] = pick;
-      for (const id of [f.id, ...follow()]) { learn(wAll, id, ch[id]); if (!quiet(id)) learn(wGram, id, ch[id]); }
+      for (const id of [f.id, ...follow()]) quiet(id) ? learn(wSnd, id, ch[id]) : learn(wGram, id, ch[id], FAR);
     }
     s.ch = own; s.im = {};
     if (toned(s) && !fitTones(s.tn, s.ch['13A'])) { const real = Object.values(window.TONED).map(x => [...x]).filter(x => fitTones(x, s.ch['13A'])); s.tn = real[Math.floor(Math.random() * real.length)]; }
     for (const id in part.olds) if (own[id] == null) s.im[id] = { v: null, old: part.olds[id] };
   }
   // Новые слова из набора звуков; вписанное вручную не трогаем.
-  function newWords(s, hundred = Object.keys(s.lex).some(k => /^sw\d/.test(k) && s.lex[k])) {
+  const DEMO = new Set(Object.values(LEX).flat().map(x => x[0]));
+  function newWords(s, hundred = Object.keys(s.lex).some(k => /^sw\d/.test(k) && !DEMO.has(k) && s.lex[k])) {
     const had = new Set(), all = [...Object.entries(LEX).flatMap(([g, l]) => l.map(x => [x[0], g])), ...(hundred ? swRows(s).map(x => [x[0], x[2]]) : [])].filter(([k]) => !had.has(k) && had.add(k));
     const keys = all.filter(([k]) => !s.lex[k] || s.auto.includes(k)), mine = Object.entries(s.lex).filter(([k, v]) => v && !s.auto.includes(k)).map(x => x[1]);
     const w = makeWords(s.ph, s.ch['12A'] || 2, s.ch['9A'] === 2, keys, mine, Math.random, toner(s), s.sy);
@@ -217,9 +227,19 @@
     if (hundred) {
       const one = s.ch['39A'] === 2 ? [['sw3', 'sw1', 1]] : [];
       for (const [b, a, p] of [...SAME_WORD, ...one]) if (w[b] && Math.random() < p) w[b] = w[a] || s.lex[a];
+      // границы значений: «рука» вместе с кистью или без неё, «зелёный» вместе с синим
+      s.mean = Object.fromEntries(WIDE.filter(([k, , p]) => (w[k] ? Math.random() < p : s.mean?.[k])).map(([k, t]) => [k, t]));
     }
     Object.assign(s.lex, w); s.auto = Object.keys(w);
     return keys.length;
+  }
+  // Языку, сохранённому до того, как предложение-образец выросло, придумываем недостающие слова. Готовые не меняются
+  function topUp(s) {
+    for (const k of ['pos1', 'o3s']) { const a = s.fm.a['1|' + k]; if (a && !s.lex[k]) s.lex[k] = a; delete s.fm.a['1|' + k]; }
+    const miss = Object.entries(LEX).flatMap(([g, l]) => l.filter(x => !s.lex[x[0]]).map(x => [x[0], g])); if (!s.auto.length || !miss.length) return;
+    let n = 5; for (const c of s.ph.join('') + s.name) n = (n * 31 + c.codePointAt(0)) % 65537;
+    const w = makeWords(s.ph, s.ch['12A'] || 2, s.ch['9A'] === 2, miss, Object.values(s.lex), () => (n = (n * 75 + 74) % 65537) / 65537, x => x, s.sy);
+    if (w) { Object.assign(s.lex, w); s.auto.push(...Object.keys(w)); }
   }
   // ---------- тоны ----------
   // Набор тонов держится в согласии с ответом 13A: два тона, три и больше или ни одного.
@@ -267,7 +287,7 @@
   function tonePart() {
     if (!toned(st)) return '';
     const set = tonesOf(st), key = l => sortTones([...l]).join(''), mine = key(set);
-    const all = Object.entries(window.TONED), own = st.type ? all.filter(([i]) => window.TYPE[i] === st.type) : all, base = own.length < FEW ? all : own;
+    const all = Object.entries(window.TONED), base = all;
     const has = t => base.filter(([, l]) => l.includes(t)).length, count = {};
     for (const [, l] of base) count[l] = (count[l] || 0) + 1;
     const known = l => window.KNOWN.filter(i => window.TONED[i] === l).slice(0, 3).map(i => LANGS[i]);
@@ -275,7 +295,7 @@
     const like = window.KNOWN.filter(i => window.TONED[i]?.length > 1).sort((a, b) => LANGS[a].localeCompare(LANGS[b], 'ru'));
     const n = bare().length, sample = LEX.words.slice(0, 6).map(([k, t, d]) => `<li><b class="ipa">${esc(form(k, d))}</b><small>${esc(t)}</small></li>`).join('');
     return `<div class="tones" id="tones"><h4>Какие тоны в вашем языке</h4>
-      <p class="about">Отметьте тоны, и они сразу появятся в словах. Процент – доля ${base === own && st.type ? 'тоновых языков этого типа' : 'тоновых языков'}, где такой тон есть (PHOIBLE, ${plural(base.length, 'язык', 'языка', 'языков')}).</p>
+      <p class="about">Отметьте тоны, и они сразу появятся в словах. Процент – доля тоновых языков, где такой тон есть (PHOIBLE, ${plural(base.length, 'язык', 'языка', 'языков')}).</p>
       <div class="tns">${TONES.map(t => `<button data-tone="${t.id}" aria-pressed="${set.includes(t.id)}"><b>a${t.mark}</b><i aria-hidden="true">${pitchOf(t.id, set)}</i><span>${t.title}</span><small>${pct(has(t.id), base.length)}</small></button>`).join('')}</div>
       <h4>Готовые системы</h4><div class="tsy">${sys.map(l => `<button data-tset="${l}" aria-pressed="${l === mine}"><b>${[...l].map(t => 'a' + TONE[t].mark).join(' ')}</b><span>${[...l].map(t => TONE[t].title).join(', ')}</span><small>${pct(count[l], base.length)}${known(l).length ? `, например ${known(l).map(esc).join(', ')}` : ''}</small></button>`).join('')}</div>
       <div class="row"><label>Взять тоны языка <select id="tlike"><option value="">выберите</option>${like.map(i => `<option value="${window.TONED[i]}">${esc(LANGS[i])}: ${window.TONED[i].length}</option>`).join('')}</select></label>
@@ -288,7 +308,8 @@
   const toneBar = () => (toned(st) ? `<div class="tbar" role="group" aria-label="Тон для гласного у курсора"><p>Поставьте курсор после гласного и нажмите тон:</p><div>${tonesOf(st).map(t => `<button data-put="${t}" aria-label="Тон: ${TONE[t].title}">a${TONE[t].mark}</button>`).join('')}<button data-put="" aria-label="Снять тон">a</button></div></div>` : '');
 
   // Сто понятий; если в грамматике есть отдельное «мы с тобой», слов будет 101
-  const swRows = s => (s.ch['39A'] === 4 || s.ch['39A'] === 5 ? [...SWADESH.slice(0, 3), ['sw101', 'мы с тобой (вместе с собеседником)', 'small'], ...SWADESH.slice(3)] : SWADESH);
+  const swRows = s => swBase(s).map(x => (s.mean?.[x[0]] && s.auto.includes(x[0]) ? [x[0], `${x[1]} (и ещё: ${s.mean[x[0]]})`, x[2]] : x));
+  const swBase = s => (s.ch['39A'] === 4 || s.ch['39A'] === 5 ? [...SWADESH.slice(0, 3), ['sw101', 'мы с тобой (вместе с собеседником)', 'small'], ...SWADESH.slice(3)] : SWADESH);
 
   // ---------- какие вопросы закрыты ответами ----------
   // st.ch – все ответы, в том числе следующие из других. st.im – что закрылось само: { v, why, old – прежний ответ человека }.
@@ -320,7 +341,7 @@
   }
   // Новые ответы в копии языка (история грамматики): они важнее прежних. Расчёт открытого языка не трогаем
   function putIn(s, to) { const keep = logic; for (const id in to) { delete s.im[id]; s.ch[id] = to[id]; } s.op = s.op.filter(id => to[id] == null); const r = settle(s, Object.keys(to)); logic = keep; return r; }
-  const decided = () => F.filter(f => st.ch[f.id] != null || shut(f.id)).length;
+  const MAIN = F.filter(f => !twin(f.id)), decided = () => MAIN.filter(f => st.ch[f.id] != null || shut(f.id)).length;
   // Исходные ответы, из-за которых закрыт вопрос
   function roots(id, deep = 0) {
     const w = st.im[id]?.why || logic.why(id);
@@ -337,7 +358,7 @@
   const SAMPLE = { ch: { '20A': 1, '26A': 2, '30A': 1, '33A': 2, '37A': 3, '49A': 6, '51A': 1, '66A': 1, '69A': 2, '81A': 1, '83A': 1, '85A': 1, '86A': 1, '87A': 1, '88A': 1, '89A': 1, '98A': 2, '102A': 2, '112A': 1, '143A': 4, '92A': 2, '116A': 1, '12A': 2, '13A': 1, '14A': 6 }, name: 'Тавори', notes: {}, lex: {}, sample: true, type: 'a', ph: 'p b t d k ɡ m n ŋ v s l r j w i u e o a'.split(' '), proc: ['nasal'], scr: 'geor' };
   const natives = nativeList(), VOC = { new: ['придуманы с нуля', 1], half: ['частью знакомы', 0.5], known: ['почти все знакомы', 0.1] };
   const clean = o => {
-    const s = { ch: {}, notes: {}, lex: {}, name: '', sample: false, sy: null, sh: [], fm: { n: 1, v: 1, s: 0, a: {}, t: {}, w: {} }, wf: { c: {}, w: {} }, hi: '', hp: '', gi: [], gp: [], pn: '', par: '', type: '', tn: [], tw: 'syl', tm: '', ts: {}, ph: [], proc: [], auto: [], scr: '', wl: {}, im: {}, op: [], keep: [], nat: 'Русский', voc: 'new', lvl: 'C1', size: 0 };
+    const s = { ch: {}, notes: {}, lex: {}, name: '', sample: false, sy: null, sh: [], fm: { n: 1, v: 1, s: 0, a: {}, t: {}, w: {} }, wf: { c: {}, w: {} }, hi: '', hp: '', gi: [], gp: [], pn: '', par: '', type: '', tn: [], tw: 'syl', tm: '', ts: {}, ph: [], proc: [], auto: [], mean: {}, scr: '', wl: {}, im: {}, op: [], keep: [], nat: 'Русский', voc: 'new', lvl: 'C1', size: 0 };
     if (!o || typeof o !== 'object') return s;
     for (const [k, v] of Object.entries(o.ch || {})) if (byId[k] && valOf(byId[k], v)) s.ch[k] = v;
     for (const [k, v] of Object.entries(o.notes || {})) if (byId[k] && typeof v === 'string') s.notes[k] = v.slice(0, 400);
@@ -364,6 +385,8 @@
     for (const [k, m] of Object.entries(o.im || {})) if (byId[k] && m && typeof m === 'object') s.im[k] = { v: Number.isInteger(m.v) ? m.v : null, old: valOf(byId[k], m.old) ? m.old : null };
     Object.assign(s.ch, derive(s));
     cleanMore(o, s);
+    for (const [k, t] of WIDE) if (o.mean?.[k]) s.mean[k] = t;
+    topUp(s);
     settle(s);
     tune(s);
     return s;
@@ -457,7 +480,7 @@
     $('inscript').hidden = !t || (st.scr === 'own' && !Object.keys(st.wl).length);
     $('inscript').innerHTML = t ? wr(esc(t), sc) : '';
     const say = more2.said(); $('said').hidden = !say; $('said').textContent = say ? `Произносится: ${say}` : '';
-    $('trans').textContent = { pos: '«Большая собака старика увидела этих двух кошек в доме»', neg: '«Большая собака старика не увидела этих двух кошек в доме»', q: '«Большая собака старика увидела этих двух кошек в доме?»' }[mode];
+    $('trans').textContent = { pos: '«Большая собака старика увидела этих двух кошек в доме, который построил мой брат»', neg: '«Большая собака старика не увидела этих двух кошек в доме, который построил мой брат»', q: '«Большая собака старика увидела этих двух кошек в доме, который построил мой брат?»' }[mode];
     $('why').textContent = used.length
       ? `Схему сейчас определяют ${plural(used.length, 'признак', 'признака', 'признаков')}. Где выбора ещё нет, взят порядок SVO и определения впереди. Подчёркивания – как в школьном разборе.`
       : 'Выбора пока нет: показаны голые корни в порядке SVO. Выбирайте признаки ниже, и предложение перестроится.';
@@ -473,14 +496,20 @@
     baseFor = st.type;
     $('base').innerHTML = '<option value="">выбрать…</option>' + rich.filter(([i]) => !st.type || window.TYPE[i] === st.type).map(([i, n]) => `<option value="${i}">${esc(LANGS[i])} (${n})</option>`).join('');
   }
-  const START = [['start', 'Быстрый старт'], ['yazyki', 'Мои языки'], ['tip', 'Тип языка'], ['ochered', 'Очередь выбора']], EXTRA = [['slova', 'Слова и аффиксы'], ['formy', 'Таблицы форм'], ['slovotest', 'Тест словообразования'], ['istoria', 'История звуков'], ['istgram', 'История грамматики'], ['ocherk', 'Очерк грамматики'], ['svodesh', 'Список Сводеша: 100 слов'], ['itog', 'Итог: сложность, изучение, уникальность, сходство'], ['dannye', 'Откуда данные']];
+  // Четыре группы: что решить, какие вышли слова, как язык менялся и что получилось
+  const START = [['start', 'Быстрый старт'], ['yazyki', 'Мои языки'], ['tip', 'Тип языка'], ['ochered', 'Очередь выбора']], EXTRA = [['slova', 'Слова и аффиксы'], ['formy', 'Таблицы форм'], ['slovotest', 'Тест словообразования'], ['istoria', 'История звуков'], ['istgram', 'История грамматики'], ['ocherk', 'Очерк грамматики'], ['svodesh', 'Список Сводеша: 100 слов'], ['itog', 'Оценка: сложность и сходство'], ['dannye', 'Откуда данные']];
+  const SOUND = ['fonet', 'fonol', 'pismo'], GROUPS = [['Выбор', [['', START.map(x => x[0])], ['Звуки и письмо', SOUND], ['Грамматика', S.map(s => s.id).filter(id => !SOUND.includes(id))]]], ['Слова', [['', ['slova', 'svodesh', 'formy', 'slovotest']]]], ['История', [['', ['istoria', 'istgram']]]], ['Результат', [['', ['ocherk', 'itog', 'dannye']]]]].map(([t, parts]) => ({ t, parts, ids: parts.flatMap(p => p[1]) }));
+  const PAGE = Object.fromEntries([...START, ...EXTRA, ...S.map(s => [s.id, s.title])]), lastIn = {}, narrow = matchMedia('(max-width:900px)'); let navOpen = false;
   function drawNav() {
     const cnt = {}, all = {};
-    for (const f of F) { all[f.sec] = (all[f.sec] || 0) + 1; if (st.ch[f.id] != null || shut(f.id)) cnt[f.sec] = (cnt[f.sec] || 0) + 1; }
-    const a = (id, t, n) => `<a href="#${id}"${view === id ? ' aria-current="page"' : ''}>${t}${n ? `<span>${n}</span>` : ''}</a>`;
-    $('nav').innerHTML = START.map(([i, t]) => a(i, t)).join('') + S.map(s => a(s.id, s.title, `${cnt[s.id] || 0}/${all[s.id]}`)).join('') + '<hr>' + EXTRA.map(([i, t]) => a(i, t)).join('');
-    const n = decided(), self = Object.keys(st.im).filter(shut).length;
-    $('progress').textContent = (st.sample ? 'Открыт пример. ' : '') + `Решено ${n} из ${F.length} признаков` + (self ? `, из них ${self} закрыто автоматически` : '') + (st.ph.length ? `, ${plural(st.ph.length, 'звук', 'звука', 'звуков')}` : '');
+    for (const f of MAIN) { all[f.sec] = (all[f.sec] || 0) + 1; if (st.ch[f.id] != null || shut(f.id)) cnt[f.sec] = (cnt[f.sec] || 0) + 1; }
+    const num = id => (all[id] ? `<span>${cnt[id] || 0}/${all[id]}</span>` : ''), a = id => `<a href="#${id}"${view === id ? ' aria-current="page"' : ''}>${PAGE[id]}${num(id)}</a>`;
+    const at = GROUPS.find(g => g.ids.includes(view)), y = $('nav').querySelector('.np')?.scrollTop || 0; lastIn[at.t] = view;
+    // На широком экране список группы открыт под её названием, на телефоне прячется под строку с названием страницы
+    $('nav').innerHTML = GROUPS.map(g => `<a class="ng${g === at ? ' on' : ''}" href="#${lastIn[g.t] || (g.t === 'Выбор' ? 'tip' : g.ids[0])}">${g.t}</a>${g === at ? `<details class="np"${!narrow.matches || navOpen ? ' open' : ''}><summary><span>${PAGE[view]}</span>${num(view)}</summary>${g.parts.map(([t, l]) => (t ? `<p>${t}</p>` : '') + l.map(a).join('')).join('')}</details>` : ''}`).join('');
+    $('nav').querySelector('.np').scrollTop = y;
+    const n = decided(), self = Object.keys(st.im).filter(id => shut(id) && !twin(id)).length;
+    $('progress').textContent = (st.sample ? 'Открыт пример. ' : '') + `Решено ${n} из ${MAIN.length} вопросов` + (self ? `, из них ${self} закрыто автоматически` : '') + (st.ph.length ? `, ${plural(st.ph.length, 'звук', 'звука', 'звуков')}` : '');
     $('type').value = st.type; drawBase();
     $('undo').disabled = !hist.length;
     if (document.activeElement !== $('langname')) $('langname').value = st.name;
@@ -504,7 +533,7 @@
       : s.few ? `<p class="cond">Для этого типа данных почти нет (${plural(s.had, 'язык', 'языка', 'языков')}), поэтому показаны доли по всем языкам.</p>` : '';
     const cond = c ? `<p class="cond"><b>При вашем выборе</b> (${named(c.g)}) доли другие: красная метка на полосе, ${plural(c.n, 'язык', 'языка', 'языков')} в сравнении.</p>` : '';
     const chosen = st.ch[f.id] != null;
-    const sway = !quiet(f.id) && f.inf >= 10 && f.to.length && tier(f) < 2 ? `<p class="sway">Меняет доли у ${plural(f.inf, 'признака', 'признаков', 'признаков')}. Сильнее всего в других разделах: ${f.to.map(id => `<a href="#${byId[id].sec}" data-go="${id}">${esc(byId[id].title.replace(/[?:].*$/, ''))}</a>`).join(', ')}.</p>` : '';
+    const ties = f.to.filter(id => kin(f.id, id)), sway = !quiet(f.id) && f.inf >= 10 && ties.length && tier(f) < 2 ? `<p class="sway">Связан с: ${ties.map(id => `<a href="#${byId[id].sec}" data-go="${id}">${esc(byId[id].title.replace(/[?:].*$/, ''))}</a>`).join(', ')}.</p>` : '';
     return `<article class="f" id="f-${f.id}"><h3>${esc(f.title)}</h3>${f.about ? `<p class="about">${esc(f.about)}</p>` : ''}${sway}
       <fieldset aria-label="${esc(f.title)}">${opts(shown)}${none.length ? `<details class="none"><summary>${plural(none.length, 'вариант не встретился', 'варианта не встретились', 'вариантов не встретились')} у языков этого типа</summary>${opts(none)}</details>` : ''}</fieldset>${hint}${cond}${f.id === '13A' ? tonePart() : ''}
       <div class="fx">${chosen ? `<label>Как это выглядит в вашем языке <input id="n-${f.id}" data-note="${f.id}" maxlength="400" value="${esc(st.notes[f.id] || '')}" autocomplete="off"></label>${lock ? '' : `<button class="link" data-reset="${f.id}">Снять выбор</button>`}` : ''}${st.op.includes(f.id) ? `<button class="link" data-shut="${f.id}">Снова определять автоматически</button>` : ''}
@@ -513,27 +542,29 @@
   const pass = f => (filter === 'all' || (filter === 'key' ? tier(f) < 2 : filter === 'open' ? st.ch[f.id] == null && !shut(f.id) : st.ch[f.id] != null));
   const hay = new Map(F.map(f => [f, (f.title + ' ' + f.about + ' ' + f.id + ' ' + f.vals.map(v => v.label + ' ' + (v.ex ? v.ex.join(' ') : '')).join(' ')).toLowerCase().replace(/ё/g, 'е')]));
 
-  let locked = {};
+  let locked = {}; const folds = new Set();
   function drawList() {
     locked = derive(st);
     const q = query.trim().toLowerCase().replace(/ё/g, 'е');
     const list = F.filter(f => (q ? q.split(/\s+/).every(w => hay.get(f).includes(w)) : f.sec === view) && pass(f)).sort(byWeight);
     const auto = list.filter(f => shut(f.id)), live = list.filter(f => !shut(f.id)), limit = q ? live.slice(0, 40) : live;
-    let html = '', last = null;
-    for (const f of limit) {
-      const g = tier(f);
-      if (g !== last) html += `<h3 class="sub">${TIER[g][0]}</h3><p class="about tn">${TIER[g][1]}</p>`;
-      last = g; html += card(f);
+    let html = '';
+    // Важное открыто сразу, частности и повторы свёрнуты: иначе раздел пугает длиной
+    for (const g of [0, 1, 2, 3]) {
+      const l = limit.filter(f => tier(f) === g); if (!l.length) continue;
+      const fold = g > 1 && !q && filter === 'all' && l.length < limit.length, inside = `<p class="about tn">${TIER[g][1]}</p>${l.map(card).join('')}`;
+      html += fold ? `<details class="fold" data-fold="${g}"${folds.has(view + g) ? ' open' : ''}><summary>${TIER[g][0]}: ${l.length}</summary>${inside}</details>` : `<h3 class="sub">${TIER[g][0]}</h3>${inside}`;
     }
     if (!list.length) html = `<p class="empty">${q ? 'Ничего не нашлось. Попробуйте короче: «падеж», «вежлив», «эргатив».' : 'Здесь таких признаков нет. Выберите «Все признаки».'}</p>`;
     if (auto.length) html += `<details class="shut"${shutOpen || q ? ' open' : ''}><summary>Закрыто вашими ответами: ${auto.length}</summary><ul>${auto.map(shutRow).join('')}</ul></details>`;
     if (limit.length < live.length) html += `<p class="empty">Показаны первые 40 из ${live.length}. Уточните запрос.</p>`;
-    $('list').innerHTML = html;
+    const to = !q && S[S.findIndex(s => s.id === view) + 1];
+    $('list').innerHTML = html + (to ? `<p class="onward"><a href="#${to.id}">Следующий раздел: ${to.title}</a></p>` : '');
   }
   // ---------- очередь выбора ----------
   // Показанная порция не меняется, пока человек не попросит следующую: выбранная карточка не должна исчезать из-под руки
   let batch = [], batchFor = null, passed = new Set();
-  const STEP = 6, queue = () => F.filter(f => !['fonet', 'pismo'].includes(f.sec)).sort(byWeight);
+  const STEP = 6, queue = () => MAIN.filter(f => !['fonet', 'pismo'].includes(f.sec)).sort(byWeight);
   function nextBatch() {
     if (batchFor !== st.type) passed.clear();
     locked = derive(st); batchFor = st.type;
@@ -546,7 +577,7 @@
     if (batchFor !== st.type || !batch.length) nextBatch();
     locked = derive(st);
     const all = queue(), num = Object.fromEntries(all.map((f, i) => [f.id, i + 1])), left = all.filter(f => st.ch[f.id] == null && !shut(f.id) && !batch.includes(f.id)).length;
-    const bars = TIER.map(([t], g) => { const l = all.filter(f => tier(f) === g), n = l.filter(f => st.ch[f.id] != null || shut(f.id)).length; return `<div><span>${t}</span><i><u style="width:${n / l.length * 100}%"></u></i><b>${n} из ${l.length}</b></div>`; }).join('');
+    const bars = TIER.slice(0, 3).map(([t], g) => { const l = all.filter(f => tier(f) === g), n = l.filter(f => st.ch[f.id] != null || shut(f.id)).length; return `<div><span>${t}</span><i><u style="width:${n / l.length * 100}%"></u></i><b>${n} из ${l.length}</b></div>`; }).join('');
     let html = '', last = null;
     for (const f of batch.map(id => byId[id])) {
       const g = tier(f);
@@ -641,8 +672,8 @@
   function soundInfo() {
     const p = PH_LIST[PH_NUM[seen]]; if (!p) return '<p>Наведите на звук или нажмите на него: здесь появятся описание, пример и языки. Нажатие добавляет звук в набор или убирает его.</p>';
     const base = phBase(), m = phMask[PH_NUM[seen]], all = both(base, base), k = both(m, base);
-    const own = base !== phAll, near = own ? langsOf(i => m[i >> 5] >>> (i & 31) & 1, p.ex && p.ex[0], 6) : p.langs;
-    return `<b class="big">${esc(p.s)}</b><div><p>${esc(p.d[0].toUpperCase() + p.d.slice(1))}. <strong>${pct(k, all)}</strong> языков${base !== phAll ? ` этого типа, ${pct(p.n, Object.keys(invOf).length)} во всех языках` : ''}.</p>${p.ex ? `<p class="e"><em>${esc(p.ex[0])}:</em> ${esc(p.ex[1])}</p>` : ''}${near.length ? `<p class="g">${own ? 'В этом типе' : p.ex ? 'Также' : 'Языки'}: ${near.map(esc).join(', ')}</p>` : ''}</div>`;
+    const near = p.langs;
+    return `<b class="big">${esc(p.s)}</b><div><p>${esc(p.d[0].toUpperCase() + p.d.slice(1))}. <strong>${pct(k, all)}</strong> языков.</p>${p.ex ? `<p class="e"><em>${esc(p.ex[0])}:</em> ${esc(p.ex[1])}</p>` : ''}${near.length ? `<p class="g">${p.ex ? 'Также' : 'Языки'}: ${near.map(esc).join(', ')}</p>` : ''}</div>`;
   }
   function soundsHead() {
     const c = st.ph.filter(s => PH_LIST[PH_NUM[s]].k === 'C'), v = st.ph.filter(s => PH_LIST[PH_NUM[s]].k === 'V'), base = phBase(), lack = lacking(base);
@@ -657,9 +688,8 @@
     const base = phBase();
     const rows = (k, m) => PHONES.filter(g => g.k === k && !!g.more === m).map(g => `<div class="pr"><h4>${g.title}</h4><div>${g.ph.map(p => chip(p.s, base, st.ph.includes(p.s))).join('')}</div></div>`).join('');
     const part = (k, t, m) => `<h3 class="g">${t}</h3>${rows(k, false)}<details class="mph" data-more="${k}"${more[k] ? ' open' : ''}><summary>${m}</summary>${rows(k, true)}</details>`;
-    const few = st.type && base === phAll;
     $('sounds').innerHTML = `<div id="phhead">${soundsHead()}</div><div id="phinfo">${soundInfo()}</div>
-      <p class="about">Процент под звуком: в какой доле языков${st.type && !few ? ' этого типа' : ''} он есть. Описано ${plural(both(base, base), 'язык', 'языка', 'языков')}.</p>
+      <p class="about">Процент под звуком: в какой доле языков он есть. Описано ${plural(both(base, base), 'язык', 'языка', 'языков')}.</p>
       ${part('C', 'Согласные', 'Ещё согласные: абруптивные, придыхательные, мягкие, огублённые, долгие и другие')}${part('V', 'Гласные', 'Ещё гласные: долгие, носовые, дифтонги, с особым голосом')}<h3 class="sub">Признаки звуковой системы</h3>`;
   }
   // Обновить набор на месте, чтобы не терять фокус и прокрутку
@@ -884,7 +914,7 @@
       <div class="row"><button id="swmake"${ok ? '' : ' disabled'}>${done > 20 ? 'Придумать заново' : 'Придумать 100 слов'}</button><button id="swcopy"${done ? '' : ' disabled'}>Скопировать список</button><button id="dxsw"${done ? '' : ' disabled'}>Список в Word</button></div>
       <p class="about" role="status">${done ? `Заполнено: ${done} из ${rows.length}. Любое слово можно исправить, при новой генерации ваши слова останутся.` : 'Список пока пуст.'}${stray ? ` <b>В ${plural(stray, 'слове', 'словах', 'словах')} есть звуки, которых нет в наборе.</b>` : ''}</p>
       <ol class="sw">${rows.map(([k, t], i) => `<li><label for="x-${k}"><i>${i + 1}</i> ${t}</label><input id="x-${k}" data-lex="${k}" maxlength="40" value="${esc(st.lex[k] || '')}" placeholder="–" autocomplete="off" autocapitalize="off" spellcheck="false"><span data-sw="${k}">${swWrite(st.lex[k], sc, map)}</span><small>${twin(k)}</small></li>`).join('')}</ol>${toneBar()}
-      <p class="about">Одинаковые слова у пар вроде «кора» и «кожа» не ошибка: во многих языках это одно слово. Здесь показаны корни, а приставки и суффиксы добавит грамматика.</p>`;
+      <p class="about">Одинаковые слова у пар вроде «кора» и «кожа» не ошибка: во многих языках это одно слово. Пометка «и ещё» значит, что слово шире русского: например, «зелёный» охватывает и синий, как примерно в половине языков. Такие совпадения появляются случайно, только когда слова придумывает приложение. Здесь показаны корни, а приставки и суффиксы добавит грамматика.</p>`;
   }
   const swText = () => { const sc = scriptById[st.scr], { map } = curFit(); return swRows(st).map(([k, t], i) => [i + 1, t, st.lex[k] || '', ...(st.scr && st.lex[k] ? [put(st.lex[k], sc, map)] : [])].join('\t')).join('\n'); };
 
@@ -1065,11 +1095,11 @@
   const ODD_LEVEL = [[2, 'слишком гладкий'], [6.5, 'естественный'], [8.3, 'своеобразный'], [9.5, 'перегружен изюминками'], [11, 'список изюминок']], oddLevel = x => ODD_LEVEL.find(l => Math.round(x * 10) / 10 < l[0])[1];
   const ENOUGH = 6.5;
   // Два ответа почти исключают друг друга: вместе их меньше десятой части от ожидаемого. Звуки с грамматикой не сравниваем.
-  const clash = (a, va, b, vb) => { if (quiet(a) || quiet(b)) return null; const s = pairStat(a, va, b, vb); return s && s.exp >= 6 && s.obs / s.exp <= 0.1 ? { a, b, ...s } : null; };
+  const clash = (a, va, b, vb) => { if (!kin(a, b)) return null; const s = pairStat(a, va, b, vb); return s && s.exp >= 6 && s.obs / s.exp <= 0.1 ? { a, b, ...s } : null; };
   // Доля языков с ответом vb среди тех, у кого есть ответ va
   const given = (a, va, b, vb) => { const na = both(bits[a][va], coded[b]); return na >= 10 ? both(bits[a][va], bits[b][vb]) / na : 0; };
   // Обычно ли ответ для языков с одной из оставленных изюминок
-  const follows = (id, v, ch, kept) => !quiet(id) && kept.some(g => g !== id && !quiet(g) && given(g, ch[g], id, v) >= 0.4);
+  const follows = (id, v, ch, kept) => !quiet(id) && kept.some(g => g !== id && kin(g, id) && given(g, ch[g], id, v) >= 0.4);
   // Самый обычный ответ, который не спорит с остальными. Оставленные изюминки (kept) важнее прочих ответов, и закрыть их вопрос он не может
   function calmer(id, ch, kept = []) {
     const l = solver(st.op), f = byId[id], s = stat(f), first = new Set(kept), rest = kept.filter(g => g !== id);
@@ -1079,7 +1109,7 @@
       if (v.v === ch[id] || !can.includes(v.v) || (s.c[v.v] / s.n < ODD && !follows(id, v.v, ch, rest))) continue;
       const t = solver(st.op); if (!t.accept(id, v.v) || !rest.every(g => t.accept(g, ch[g]))) continue;
       let r = Math.log(Math.max(s.c[v.v], 0.5) / s.n);
-      for (const g in ch) if (g !== id && !quiet(g)) { const x = pairStat(id, v.v, g, ch[g]); if (x && x.exp >= 4) r += (first.has(g) ? 1 : 0.3) * Math.log(Math.min(3, Math.max(0.1, (x.obs + 0.5) / (x.exp + 0.5)))); }
+      for (const g in ch) if (g !== id && kin(g, id)) { const x = pairStat(id, v.v, g, ch[g]); if (x && x.exp >= 4) r += (first.has(g) ? 1 : 0.3) * Math.log(Math.min(3, Math.max(0.1, (x.obs + 0.5) / (x.exp + 0.5)))); }
       if (!best || r > best.r) best = { v: v.v, r };
     }
     return best ? best.v : null;
@@ -1195,8 +1225,10 @@
       <p>Проценты посчитаны по открытым базам. Главные признаки (${by('W')}) взяты из атласа <a href="https://wals.info">WALS Online</a> под редакцией М. Драйера и М. Хаспельмата, уточняющие вопросы по грамматике (${by('G')}) – из базы <a href="https://grambank.clld.org">Grambank</a> (Skirgård и др., 2023). Звуки (${PH_LIST.length}) и ${by('P')} вопросов о них посчитаны по базе <a href="https://phoible.org">PHOIBLE 2.0</a> под редакцией С. Морана и Д. Макклоя. Все три набора данных распространяются по лицензии CC BY 4.0. Русские названия, пояснения и подбор примеров сделаны для этого приложения.</p>
       <h3 class="g">Как читать процент</h3><p>Это доля среди языков, описанных по данному признаку, а не среди всех языков Земли. Выборка у каждого признака своя, от ${lo} до ${hi} языков; её размер указан внизу карточки. Случаи, где источник ставит «неизвестно», не учтены. Родственные языки похожи друг на друга, поэтому процент показывает распространённость, а не «естественность».</p>
       <h3 class="g">Как устроена очередь</h3><p>Признаки в каждом разделе стоят по важности. Первые две ступени составлены вручную по типологии языков: сначала то, что задаёт строй, причём для каждого типа языка порядок свой. Уточняющие признаки расставлены по данным: чем сильнее ответ меняет доли у других признаков, тем он выше. Доверить данным весь порядок нельзя, потому что на них влияют родство и соседство языков.</p>
-      <p>«Меняет доли у стольких-то признаков» значит, что знание ответа снимает не меньше 5% неопределённости у каждого из них. Учтены только пары, для которых описано не меньше 100 общих языков. Это связь в данных, а не доказательство причины.</p>
-      <h3 class="g">Почему часть вопросов закрывается сама</h3><p>Если падежей нет, спрашивать, какие они, незачем. Такие связи заданы правилами, а каждое правило сверено с базами. Большинство правил – ожидания, а не законы: у части языков без падежей у существительных они есть у местоимений. Поэтому у закрытого вопроса есть кнопка «Ответить самому». На реальных языках закрытые ответы совпадают с Grambank в 87% случаев.</p>
+      <p>«Связан с» под главными признаками называет те вопросы из других разделов, у которых ответ сильнее всего меняет доли. Учтены только пары, для которых описано не меньше 100 общих языков.</p>
+      <h3 class="g">Какие ответы влияют друг на друга</h3><p>В базах есть и случайные совпадения: соседние и родственные языки похожи во всём сразу, и по одним числам выходит, будто артикль влияет на вопрос. Поэтому приложение сравнивает ответы, только если они об одном и том же: порядок с порядком, падежи с падежами, лицо глагола с местоимениями. Список таких тем составлен вручную. Он действует везде: в красной метке, в противоречиях и советах, а случайная грамматика подбирается по близким ответам, остальные весят впятеро меньше.</p><p>Звуки, слог, тон и письмо от грамматики не зависят совсем. Их доли считаются по всем языкам, а тип языка на них почти не влияет.</p>
+      <h3 class="g">Вопросы, которые переспрашивают</h3><p>WALS и Grambank нередко спрашивают об одном и том же разными словами. Главным оставлен вопрос WALS, а ${Object.keys(TWIN).length} вопроса Grambank собраны внизу разделов и в счёт решённых не идут. Обычно они закрываются сами.</p>
+      <h3 class="g">Почему часть вопросов закрывается сама</h3><p>Если падежей нет, спрашивать, какие они, незачем. Такие связи заданы правилами, а каждое правило сверено с базами. Большинство правил – ожидания, а не законы: у части языков без падежей у существительных они есть у местоимений. Поэтому у закрытого вопроса есть кнопка «Ответить самому». На реальных языках закрытые ответы совпадают с Grambank в 88% случаев.</p>
       <h3 class="g">Как считается сложность</h3><p>Каждому ответу по ${Object.keys(window.HARD).length} признакам приписана сложность от 0 до 1, у главных признаков вес больше. Веса заданы вручную, это оценка, а не измерение. Ответ сравнивается со средним по миру, поэтому пропущенные вопросы не сдвигают результат. Шкала выставлена по ${hardScale().langs.length} хорошо описанным языкам: 5 – средний из них, 0 и 10 – самые простые и самые сложные 2%.</p>
       <h3 class="g">Как считается фонетическая сложность</h3><p>Учитываются число согласных и гласных, особые группы звуков (абруптивные, щёлкающие, глоточные и другие), пары почти одинаковых звуков, звуки, которые есть меньше чем у 5% языков, сложность слога и тон. Веса заданы вручную, а шкала выставлена по ${phonScale().langs.length} языкам PHOIBLE: 5 – средний, 0 и 10 – края. Трудность для конкретного человека зависит от его родного языка, здесь она не учтена.</p>
       <h3 class="g">Как считается сложность изучения</h3><p>За основу взяты ${HOURS.base} часов общей практики для уровня C1; это число подобрано, а не измерено. К ним добавляется время на новые слова, на грамматику, которой нет в родном языке, на непривычные звуки и на новое письмо. Больше всего весят слова и иероглифы. Веса подобраны вручную и сверены со <a href="https://www.state.gov/foreign-language-training">сроками Института дипломатической службы США</a> для англоговорящих: оценка попадает в ту же группу у 39 языков из 48. Для арабского и корейского она заметно занижена. Для других родных языков таких сроков нет, поэтому там расчёт никто не проверял. Латиница считается знакомой всем.</p>
@@ -1207,7 +1239,7 @@
       <p>Для хорошо описанных семей (тюркских, индоевропейских, эскимосско-алеутских, ирокезских и других) и нескольких отдельных языков тип задан вручную, по традиционному описанию. Тип известен у ${all} языков из ${NL}. Остальные видны только в режиме «Любой тип». Часть отличий между группами следует из самого правила.</p>
       <h3 class="g">Звуки</h3><p>Для каждого языка взято одно описание из PHOIBLE: если их несколько, то самое похожее на остальные. Мелкие различия транскрипции сглажены: например, зубное t̪ показано отдельно, только если язык отличает его от t. В таблицу вошли звуки, известные хотя бы в 10 языках. Австралийские и африканские языки в базе представлены подробнее прочих, и это влияет на проценты.</p>
       <p>Признаки, которые следуют из вашего набора, приложение определяет само. На реальных языках его ответ совпадает с WALS в 69–97% случаев, смотря по признаку: описания в двух базах иногда расходятся.</p>
-      <h3 class="g">Таблицы форм и словообразование</h3><p>Таблицы строятся по вашим ответам о числе, падежах, времени, лице и роде. Падежи добавляются в том порядке, в каком они обычно появляются в языках: сначала роли в предложении, потом принадлежность, место и орудие; это приближение по иерархии Б. Блейка. Показатели, которых вы не вписали, придуманы из ваших звуков. Задания теста словообразования составлены для этого приложения, примеры взяты из настоящих языков, а оценка теста условная.</p>
+      <h3 class="g">Таблицы форм и словообразование</h3><p>Таблицы строятся по вашим ответам о числе, падежах, времени, лице и роде. Падежи добавляются в том порядке, в каком они обычно появляются в языках: сначала роли в предложении, потом принадлежность, место и орудие; это приближение по иерархии Б. Блейка. Местоимения собираются по ответам о лицах, числе, вежливости и падежах местоимений, числительные – по основе счёта. Для «другой основы» взята двенадцатеричная, для счёта по частям тела – порядок частей, как в языке кобон (Папуа – Новая Гвинея). Показатели, которых вы не вписали, придуманы из ваших звуков. Задания теста словообразования составлены для этого приложения, примеры взяты из настоящих языков, а оценка теста условная.</p>
       <h3 class="g">Звуковые процессы и история</h3><p>Процессы работают по упрощённым правилам и только на вашем наборе звуков. Наборы исторических изменений составлены по обычным учебным описаниям (закон Гримма, закон Вернера, Великий сдвиг гласных и другие). Они неполные: в настоящей истории изменений было намного больше, а у слов встречались и свои особенности. Каждая пара настоящих слов в наборе проверена: программа действительно получает второе слово из первого этими правилами. Запись слов упрощена.</p>
       <h3 class="g">История грамматики</h3><p>Изменения и цепочки составлены по обычным учебным описаниям: как послелоги становятся падежами, указательные слова – артиклями, «иметь» и «прийти» – временами (книги Б. Хайне и Т. Кутевой, П. Хоппера и Э. Траугот), как меняется отрицание (О. Есперсен). Порядок шагов внутри пути приблизительный: многие изменения шли одновременно. Некоторые объяснения спорны, тогда об этом сказано. Как часто происходят сами изменения, никто не подсчитал, поэтому проценты показывают только, у скольких языков сейчас такой же результат.</p>
       <h3 class="g">Откуда тоны</h3><p>Какие тоны есть в языках, взято из PHOIBLE. Высоту там записывают по-разному, поэтому тоны сведены к ${TONES.length} видам по их месту среди остальных тонов языка. Например, верхний ровный тон считается высоким, если над ним нет другого. В словах тоны расставляются случайно, частые в мире попадаются чаще.</p>
@@ -1217,7 +1249,7 @@
       <p>Ещё ${window.SIGNS.length} писем в подборе не участвуют: их чтение неизвестно, знак значит слово или письмо вымышлено. Звуки их знакам раздаёте вы, а приложение предлагает начальную раскладку. Она не историческая. Буквы вымышленных писем взяты из реестра UCSUR. Шрифты этих писем – вырезки из свободных шрифтов: Noto, GNU Unifont, Fairfax HD, Alcarin Tengwar, Byblos Syllabary, CW Jiaguwen, шрифты Джорджа Дуроса и другие. <a href="fonts/LICENSES.txt">Авторы и лицензии</a>.</p>
       <p>Письменности, для которых шрифта нет, показаны картинками с Викисклада. Автор и лицензия подписаны под каждой, картинки уменьшены. Где картинки в приложении нет, стоит ссылка на неё.</p>
       <p>Значения букв упрощены до основного чтения, а запись слов идёт по прямым правилам, без исторической орфографии.</p>
-      <h3 class="g">Что значит красная метка</h3><p>Приложение находит среди ваших выборов тот, который сильнее всего меняет картину, и показывает долю только среди языков с таким же значением. Это совпадение в данных, а не закон. Фонетика, фонология и письменность в расчёт не берутся: их выбор не меняет доли ни у грамматики, ни друг у друга.</p>
+      <h3 class="g">Что значит красная метка</h3><p>Приложение находит среди ваших выборов тот, который сильнее всего меняет картину, и показывает долю только среди языков с таким же значением. Это совпадение в данных, а не закон. Сравниваются только ответы, близкие по смыслу. Звуки и письменность на доли грамматики не влияют, и наоборот.</p>
       <h3 class="g">Насколько список полон</h3><p>Из Grambank вошли все 195 признаков. Из WALS вошли главы о звуках (1–19) и грамматике: морфология, имя, глагол, порядок слов, простое и сложное предложение. Не вошли цвета и другая лексика, жестовые языки, а также подробные разбивки тех же признаков (главы 90B–90G, 95–97, 143B–143G, 144A и 144C–144Y). Полного перечня всех мыслимых признаков в лингвистике не существует: это самый широкий набор, для которого есть сопоставимые подсчёты.</p>
       <h3 class="g">Примеры</h3><p>Язык каждого примера сверен с базой: он действительно отнесён к этому значению или имеет этот звук. Сами фразы подобраны вручную и частью взяты из примеров WALS; транскрипция упрощена. Для редких языков иногда дано описание вместо фразы. Примеры к типам и звуковым процессам с базами не сверялись: таких данных там нет. Перед научным использованием сверяйтесь с грамматиками.</p>
       <h3 class="g">Где хранится работа</h3><p>Только в этом ${window.OFFLINE ? "приложении. Если удалить его, она пропадёт" : "браузере"}. Чтобы перенести её или не потерять, сохраните языки в файл на странице <a href="#yazyki">«Мои языки»</a>.</p></div>`;
@@ -1238,9 +1270,9 @@
   function route(jump) {
     const h = location.hash.slice(1);
     view = S.some(s => s.id === h) || START.some(e => e[0] === h) || EXTRA.some(e => e[0] === h) ? h : 'tip';
-    query = ''; draw();
+    query = ''; navOpen = false; draw();
     const cur = $('nav').querySelector('[aria-current]');
-    if (innerWidth <= 900 && cur) $('nav').scrollTo({ left: cur.offsetLeft - 16 });
+    if (!narrow.matches && cur) { const n = cur.closest('.np'), a = cur.getBoundingClientRect(), b = n.getBoundingClientRect(); if (a.top < b.top || a.bottom > b.bottom) n.scrollTop += a.top - b.top - 80; }
     if (jump) { const y = document.querySelector('.main').getBoundingClientRect().top; if (y < 0) scrollBy({ top: y, behavior: 'instant' }); }
   }
 
@@ -1308,12 +1340,12 @@
     else if (b.id === 'fixall') { const l = unique().fix; change(() => putFix(l)); draw(true); toast(`Исправлено: ${plural(l.length, 'ответ', 'ответа', 'ответов')}. Вернуть можно кнопкой «Отменить».`); }
     else if (b.id === 'undo') { st = clean(JSON.parse(hist.pop())); save(); draw(true); }
     else if (b.id === 'clear') { change(() => { st = clean({}); }); seen = null; draw(); toast('Всё очищено. Вернуть можно кнопкой «Отменить».'); }
-    else if (b.id === 'fill') { const n = F.length - decided(); if (!n) return toast('Все признаки уже выбраны.'); change(() => { fill(st); st.sample = false; }); draw(); toast(`Дополнено: ${plural(n, 'признак', 'признака', 'признаков')}`); }
+    else if (b.id === 'fill') { const n = F.filter(f => st.ch[f.id] == null && !shut(f.id)).length; if (!n) return toast('Все признаки уже выбраны.'); change(() => { fill(st); st.sample = false; }); draw(); toast(`Дополнено: ${plural(n, 'признак', 'признака', 'признаков')}`); }
     else if (b.id === 'random') { change(() => { st = { ...st, ch: {}, tn: [], tm: '', ts: {}, ph: [], scr: '', wl: {}, im: {}, op: [], keep: [], notes: {}, sample: false }; fill(st); newWords(st); }); draw(); toast(st.type ? `Готова случайная грамматика, тип: ${typeById[st.type].title.toLowerCase()}` : 'Готова случайная грамматика'); }
     else if (b.id === 'qnext') { nextBatch(); draw(true); document.querySelector('.tiers').scrollIntoView({ block: 'start', behavior: 'instant' }); const i = $('queue').querySelector('input'); if (i) i.focus({ preventScroll: true }); }
     else if (['dxsw', 'dxgr', 'dxall'].includes(b.id)) saveDoc(b.id.slice(2));
     else if (b.id === 'cpmd') copy(markdown(), 'Очерк скопирован');
-    else if (b.id === 'cpjs') copy(JSON.stringify({ sy: st.sy, sh: st.sh, fm: st.fm, wf: st.wf, hi: st.hi, hp: st.hp, gi: st.gi, gp: st.gp, pn: st.pn, name: st.name, ch: st.ch, notes: st.notes, lex: st.lex, type: st.type, ph: st.ph, proc: st.proc, auto: st.auto, scr: st.scr, wl: st.wl, tn: st.tn, tw: st.tw, tm: st.tm, ts: st.ts, im: st.im, op: st.op, keep: st.keep, nat: st.nat, voc: st.voc, lvl: st.lvl, size: st.size }), 'Код языка скопирован');
+    else if (b.id === 'cpjs') copy(JSON.stringify({ sy: st.sy, sh: st.sh, fm: st.fm, wf: st.wf, hi: st.hi, hp: st.hp, gi: st.gi, gp: st.gp, pn: st.pn, name: st.name, ch: st.ch, notes: st.notes, lex: st.lex, type: st.type, ph: st.ph, proc: st.proc, auto: st.auto, mean: st.mean, scr: st.scr, wl: st.wl, tn: st.tn, tw: st.tw, tm: st.tm, ts: st.ts, im: st.im, op: st.op, keep: st.keep, nat: st.nat, voc: st.voc, lvl: st.lvl, size: st.size }), 'Код языка скопирован');
     else if (b.id === 'load') {
       let o; try { o = clean(JSON.parse($('code').value)); } catch { o = null; }
       if (!o || !(Object.keys(o.ch).length || Object.keys(o.lex).length || o.ph.length)) return toast('Код не распознан. Вставьте его целиком, от { до }.');
@@ -1353,7 +1385,8 @@
   });
   document.addEventListener('input', e => { if (e.target.id === 'scrq') { scrQ = e.target.value; sift(); } else if (e.target.id === 'langq') { langQ = e.target.value; langN = 20; drawLangs(); } });
   document.addEventListener('change', e => { if (e.target.id === 'scrg') { scrG = e.target.value; sift(); } });
-  document.addEventListener('toggle', e => { if (e.target.matches?.('details.shut')) shutOpen = e.target.open; if (e.target.dataset?.scr != null) moreScr = e.target.open; if (e.target.dataset?.sgn != null) moreSgn = e.target.open; if (e.target.matches?.('details.odds')) oddOpen = e.target.open; if (e.target.matches?.('details.take')) takeOpen = e.target.open; if (e.target.dataset?.more) more[e.target.dataset.more] = e.target.open; }, true);
+  narrow.addEventListener('change', () => drawNav());
+  document.addEventListener('toggle', e => { if (e.target.matches?.('details.np')) navOpen = narrow.matches && e.target.open; if (e.target.dataset?.fold) { const k = view + e.target.dataset.fold; if (e.target.open) folds.add(k); else folds.delete(k); } if (e.target.matches?.('details.shut')) shutOpen = e.target.open; if (e.target.dataset?.scr != null) moreScr = e.target.open; if (e.target.dataset?.sgn != null) moreSgn = e.target.open; if (e.target.matches?.('details.odds')) oddOpen = e.target.open; if (e.target.matches?.('details.take')) takeOpen = e.target.open; if (e.target.dataset?.more) more[e.target.dataset.more] = e.target.open; }, true);
   let ty = null;   // одна отмена на одно редактирование поля
   document.addEventListener('focusin', e => { if (e.target.matches('[data-note],[data-lex],[data-wl],[data-ts],#langname')) ty = JSON.stringify(st); if (e.target.dataset?.lex) lastLex = e.target.id; });
   // Кнопка тона не должна отбирать курсор у слова
@@ -1373,7 +1406,7 @@
     save();
   });
   addEventListener('hashchange', () => {
-    if (goTo) { filter = 'all'; shutOpen = shutOpen || !!shut(goTo); }
+    if (goTo) { filter = 'all'; folds.add(byId[goTo]?.sec + tier(byId[goTo] || F[0])); shutOpen = shutOpen || !!shut(goTo); }
     route(!goTo);
     if (goTo) { const el = $('f-' + goTo); goTo = null; if (el) { el.scrollIntoView({ block: 'center' }); (el.querySelector('input') || el.querySelector('button'))?.focus({ preventScroll: true }); } }
   });

@@ -40,4 +40,17 @@ eq(E.DTASKS.length, 40); eq(new Set(E.DTASKS.map(t => t[0])).size, 40);
 for (const t of E.DTASKS) { assert(E.DGROUPS.some(g => g.id === t[1]), t[0]); for (const k of [].concat(t[3])) assert(E.SWADESH.some(x => x[0] === k) || k === 'house', k); }
 const d = (id, way, first) => { const m = E.deriveWord(E.DTASKS.find(t => t[0] === id), way, 'er', k => 'k' + k, first, L); return m && m.map(x => x[0]).join(''); };
 eq(d('d1', 'suf', true), 'ksw62er'); eq(d('d1', 'pre', true), 'erksw62'); eq(d('d1', 'word', true), 'ksw62 er'); eq(d('d38', 'comp', false), 'ksw75ksw40', 'индонезийский порядок: вода + глаз'); eq(d('d1', 'none', true), null);
+// местоимения и числительные
+{
+  const P = (ch, W = k => k) => T2(E.pronForms(ch, k => '-' + k, W, k => k)), N = (ch, own) => T2(E.numForms(ch, k => '-' + k, k => ({ sw11: 'n1', two: 'n2', sw10: 'many' }[k]), k => k, own));
+  const T2 = t => Object.fromEntries(t.flatMap(x => x.rows.flatMap(r => r.cells.filter(Boolean).map(c => [c.id, c.m.map(p => p[0]).join('')]))));
+  let c = P({ '49A': 1, '99A': 2 }); eq(c['p.1s.nom'], 'sw1'); eq(c['p.1s.acc'], 'sw1-acc'); assert(!c['p.1i.nom']);
+  c = P({ '39A': 5, '45A': 2, '35A': 8, '44A': 3 }); eq(c['p.1p.nom'], 'sw1-pl'); eq(c['p.2h.nom'], c['p.2p.nom']); assert(c['p.1i.nom'] && c['p.3f.nom'] === 'he-ag2');
+  c = P({ '35A': 2 }); assert(!c['p.1p.nom'] && c['p.3s.nom']); eq(P({ '39A': 2 })['p.1p.nom'], 'sw1');
+  assert(P({})['p.my.1s'] && !P({ '57A': 2 })['p.my.1s']);
+  c = N({ '131A': 1, '53A': 6 }); eq(c['c.21'], 'n2 n10 n1'); eq(c['c.99'], 'n9 n10 n9'); eq(c['o.1'], 'n1st'); eq(c['o.21'], 'n2 n10 n1-ord');
+  eq(N({ '131A': 1, '89A': 2 })['c.30'], 'n10 n3'); eq(N({ '131A': 2 })['c.99'], 'n4 n20 n10 n9'); eq(N({ '131A': 3 })['c.100'], 'n5 n20'); eq(N({ '131A': 4 })['c.100'], 'n8 n12 n4');
+  eq(N({ '131A': 6 })['c.4'], 'n2 n2'); eq(N({ '131A': 6 })['c.3'], 'n2 n1'); eq(N({ '131A': 1, '54A': 2 })['d.3'], 'n3 n3');
+  eq(N({}, n => (n === 11 ? 'eleven' : ''))['c.11'], 'eleven');
+}
 console.log('ok:', all, 'слов');

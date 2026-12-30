@@ -105,9 +105,62 @@ function adjForms(ch, root, A) {
   if (ch.GB275 === 1) out.push({ id: 'cmp', title: 'Сравнение', cols: ['форма'], rows: [{ name: 'сравнительная степень', hint: '', cells: [{ id: 'a.cmp', m: [[root, '', true], [A('cmp'), 'СРАВН']] }] }] });
   return out;
 }
+// ---------- местоимения и числительные ----------
+// Основы, которых нет в словаре: приложение придумывает их само, человек может вписать свои
+const STEMS = [['ye', 'вы'], ['they', 'они'], ['yumi', 'мы с тобой'], ...[3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 20, 100, 144].map(n => ['n' + n, String(n)]), ['n1st', 'первый'], ['n2nd', 'второй'], ['npo', 'слово «по»']];
+const PRON_AFFIXES = [['ppl', 'множественное у местоимений'], ['ord', 'порядковое числительное'], ['dstr', '«по столько-то»']];
+// W(key) – слово из словаря, N(key) – основа из STEMS
+function pronForms(ch, A, W, N) {
+  const cs = caseList(ch), a = ch['99A'], num = ch['35A'], CORE = ['nom', 'abs', 'dir', 'obl', 'acc', 'erg'], rest = cs.filter(c => !CORE.includes(c));
+  const cases = a == null ? cs : [...(a === 2 || a === 3 ? ['nom', 'acc'] : a === 4 || a === 6 ? ['abs', 'erg'] : a === 5 ? ['nom', 'erg', 'acc'] : ['nom']), ...rest];
+  const bare = c => c === 'abs' || c === 'dir' || (c === 'nom' && (a == null ? ch['98A'] !== 3 : a !== 3)) || (c === 'acc' && a === 3), key = c => ({ dir: 'dir1' }[c] || c), pre = ch['51A'] === 2 || ch['51A'] === 7;
+  const many = (one, own) => { const base = num === 7 || num === 8 ? one : own, k = num === 6 || num === 8 ? 'pl' : 'ppl'; return num >= 5 ? (k === 'pl' && ch['33A'] === 1 ? [[A(k), 'МН'], ...base] : [...base, [A(k), 'МН']]) : own; };
+  const w = (f, g) => [[f, g, true]], me = w(W('sw1'), 'я'), you = w(W('sw2'), 'ты'), he = w(W('he'), 'он'), we = many(me, w(W('sw3'), 'мы')), ye = many(you, w(N('ye'), 'вы')), they = many(he, w(N('they'), 'они'));
+  const rows = [['1s', 'я', me], ['2s', 'ты', you]];
+  if (ch['45A'] === 2 || ch['45A'] === 3) rows.push(['2h', 'ты (вежливо)', ye, 'то же, что «вы»']);
+  if (ch['45A'] === 3) rows.push(['2hh', 'ты (почтительно)', they, 'то же, что «они»']);
+  if (ch['45A'] === 4) rows.push(['2h', 'ты (вежливо)', null, 'имя, родство или звание вместо местоимения']);
+  const she = ch['44A'] >= 1 && ch['44A'] <= 3 || ch['44A'] == null && ch.GB030 === 1;
+  if (she) rows.push(['3s', 'он', he], ['3f', 'она', [...he, [A('ag2'), 'Ж']]]); else rows.push(['3s', 'он, она', he]);
+  if (ch['39A'] >= 4) rows.push(['1i', 'мы с тобой', w(W('sw101') || N('yumi'), 'мы с тобой')]);
+  if (num !== 2) {
+    if (ch.GB031 === 1) rows.push(['1d', 'мы двое', [...we, [A('du'), 'ДВ']]], ['2d', 'вы двое', [...ye, [A('du'), 'ДВ']]], ['3d', 'они двое', [...they, [A('du'), 'ДВ']]]);
+    if (ch['39A'] !== 1) rows.push(ch['39A'] === 2 ? ['1p', 'мы', me, 'то же, что «я»'] : ['1p', ch['39A'] === 5 ? 'мы без тебя' : 'мы', we]);
+    rows.push(['2p', 'вы', ye], ['3p', 'они', they]);
+  }
+  const put = (m, c) => (bare(c) ? m : pre ? [[A(key(c)), CASES[c][1]], ...m] : [...m, [A(key(c)), CASES[c][1]]]);
+  const out = [{ id: 'pron', title: num === 1 ? 'Местоимения (как подлежащее почти не нужны)' : 'Личные местоимения', cols: cases.map(c => (cases.length > 1 ? CASES[c][0] : 'форма')), rows: rows.map(([p, name, m, hint]) => ({ name, hint: hint || '', cells: cases.map(c => m && { id: `p.${p}.${c}`, m: put(m, c) }) })) }];
+  if (!(ch['57A'] >= 1 && ch['57A'] <= 3)) {
+    const gen = (ch['24A'] === 2 || ch['24A'] === 3) && cs.length > 1, his = { '1s': 'мой', '2s': 'твой', '3s': she ? 'его' : 'его, её', '3f': 'её', '1i': 'наш с тобой', '1p': 'наш', '2p': 'ваш', '3p': 'их' };
+    out.push({ id: 'my', title: 'Чей: отдельное слово', cols: ['форма'], rows: rows.filter(r => his[r[0]]).map(([p, , m]) => ({ name: his[p], hint: '', cells: [{ id: `p.my.${p}`, m: gen ? put(m, 'gen') : m }] })) });
+  }
+  return out;
+}
+const PARTS = ['мизинец', 'безымянный палец', 'средний палец', 'указательный палец', 'большой палец', 'запястье', 'предплечье', 'локоть', 'плечо', 'плечевой сустав', 'ключица', 'ямка на шее'];
+// own(n) – числительное, вписанное человеком: составные числа строятся уже с ним
+function numForms(ch, A, W, N, own = () => '') {
+  const base = ch['131A'], w = (f, g) => [[f, String(g), true]], stem = n => w(own(n) || (n === 1 ? W('sw11') : n === 2 ? W('two') : N('n' + n)), n), gap = l => l.flatMap((x, i) => (i ? [[' ' + x[0][0], ...x[0].slice(1)], ...x.slice(1)] : x));
+  const UNITS = { 2: [100, 20, 10], 3: [20, 10], 4: [144, 12] }[base] || [100, 10], last = base === 4 ? 12 : base === 5 ? 12 : 10;
+  const words = n => {
+    if (own(n)) return [w(own(n), n)];
+    if (base === 6) return n < 3 ? [stem(n)] : [...words(2), ...words(n - 2)];
+    if (n <= last) return [stem(n)];
+    const u = UNITS.find(x => n >= x), q = Math.floor(n / u), one = [stem(u)];
+    return [...(q === 1 ? one : ch['89A'] === 2 ? [...one, ...words(q)] : [...words(q), ...one]), ...(n % u ? words(n % u) : [])];
+  };
+  const list = base === 6 ? [1, 2, 3, 4] : base === 5 ? PARTS.map((_, i) => i + 1) : base === 4 ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 24, 30, 100, 144] : [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 15, 20, 21, 30, ...(base === 2 || base === 3 ? [40, 50, 99] : [50, 99]), 100];
+  const o = ch['53A'], d = ch['54A'], pre = ch['26A'] >= 5;
+  const add = (l, k, g, before) => { const m = l.map(x => [...x]); if (before) m[0] = [[A(k), g], ...m[0]]; else m[m.length - 1].push([A(k), g]); return m; };
+  const nth = n => (n === 1 && (o === 3 || o >= 6) ? [w(N('n1st'), 'первый')] : n === 2 && o === 7 ? [w(N('n2nd'), 'второй')] : o === 3 ? words(n) : add(words(n), 'ord', 'ПОР', pre));
+  const by = n => (d === 2 ? [...words(n), ...words(n)] : d === 3 ? add(words(n), 'dstr', 'по', true) : d === 5 ? [w(N('npo'), 'по'), ...words(n)] : d === 6 ? [...words(n), w(N('npo'), 'по')] : add(words(n), 'dstr', 'по', false));
+  const cols = [['c', 'сколько', words], ...(o >= 3 ? [['o', 'который по счёту', nth]] : []), ...(d >= 2 ? [['d', 'по сколько', by]] : [])];
+  const rows = list.map(n => ({ name: String(n), hint: base === 5 ? PARTS[n - 1] : '', cells: cols.map(([k, , f]) => ({ id: `${k}.${n}`, m: gap(f(n)) })) }));
+  if (base === 6) rows.push({ name: 'больше', hint: 'слово «много»', cells: cols.map((_, i) => (i ? null : { id: 'c.many', m: w(W('sw10'), 'много') })) });
+  return [{ id: 'num', title: { 2: 'Счёт двадцатками и десятками', 3: 'Счёт двадцатками', 4: 'Счёт дюжинами', 5: 'Счёт по частям тела', 6: 'Счёт до нескольких' }[base] || 'Счёт десятками', cols: cols.map(c => c[1]), rows }];
+}
 // Какая часть речи у слова из списка
-const VERBS = ['see', ...Array.from({ length: 18 }, (_, i) => 'sw' + (54 + i)).filter(k => k !== 'sw57'), 'sw84'];
+const VERBS = ['see', 'build', ...Array.from({ length: 18 }, (_, i) => 'sw' + (54 + i)).filter(k => k !== 'sw57'), 'sw84'];
 const ADJS = ['big', 'sw14', 'sw15', ...Array.from({ length: 5 }, (_, i) => 'sw' + (87 + i)), ...Array.from({ length: 7 }, (_, i) => 'sw' + (93 + i))];
-const kindOf = k => (VERBS.includes(k) ? 'v' : ADJS.includes(k) ? 'a' : 'n');
+const kindOf = k => (k === 'pron' ? 'p' : k === 'num' ? 'm' : VERBS.includes(k) ? 'v' : ADJS.includes(k) ? 'a' : 'n');
 
-if (typeof module !== 'undefined') module.exports = { nounForms, verbForms, adjForms, caseList, MORE_AFFIXES, CASES, VERBS, ADJS, kindOf, shiftVowel };
+if (typeof module !== 'undefined') module.exports = { nounForms, verbForms, adjForms, pronForms, numForms, caseList, MORE_AFFIXES, STEMS, PRON_AFFIXES, CASES, VERBS, ADJS, kindOf, shiftVowel };

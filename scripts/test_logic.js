@@ -8,8 +8,11 @@ const run = (ch, open) => { const s = solver(open); for (const [k, v] of Object.
 
 // нет падежей – закрыты все вопросы о падежах
 let c = run({ '49A': 1 }).closed();
-for (const [k, v] of Object.entries({ '50A': 1, '28A': 1, '21A': 5, '51A': 9, '98A': 1, '99A': 1, GB070: 0, GB071: 0, GB072: 0, GB073: 0 })) assert.equal(c[k]?.v, v, k);
+for (const [k, v] of Object.entries({ '50A': 1, '28A': 1, '21A': 5, '51A': 9, '98A': 1, GB070: 0, GB072: 0 })) assert.equal(c[k]?.v, v, k);
 assert.deepEqual(c['50A'].why, ['49A']);
+// у местоимений падежи бывают и без падежей у имён (he – him): это решает один вопрос 99A
+for (const k of ['99A', 'GB071', 'GB073']) assert.equal(c[k], undefined, k);
+c = run({ '49A': 1, '99A': 1 }).closed(); for (const k of ['GB071', 'GB073', 'GB408']) assert.equal(c[k].v, 0, k);
 // нет приставок
 c = run({ GB079: 0 }).closed(); assert.equal(c.GB090.v, 0); assert(!run({ GB079: 0 }).allows('69A').includes(1));
 c = run({ '26A': 2 }).closed(); assert.equal(c.GB430.v, 0); assert.equal(c.GB079, undefined);

@@ -368,6 +368,18 @@ def parse_rules(feats):
     return out
 
 
+def only_rules():
+    """python3 scripts/build_data.py --rules: пересобрать одни правила из content/rules.txt, исходные базы не нужны"""
+    path, get = ROOT / 'site/data/features.js', lambda s, n: json.loads(re.search(rf'^window\.{n}=(.*?);\n(?=//|window|$)', s, re.S | re.M)[1])
+    s, langs = path.read_text(encoding='utf-8'), (ROOT / 'site/data/languages.js').read_text(encoding='utf-8')
+    cols = get(langs, 'COLS')
+    rules = parse_rules([{**f, 'col': cols[f['id']]} for f in get(s, 'FEATURES')])
+    text = ',\n'.join(json.dumps(r, ensure_ascii=False, separators=(',', ':')) for r in rules)
+    a = s.index('window.RULES=[\n') + len('window.RULES=[\n')
+    path.write_text(s[:a] + text + s[s.index('];\n//', a):], encoding='utf-8')
+    print('правил:', len(rules))
+
+
 def parse_complexity(feats):
     """признак -> [вес, {значение: сложность от 0 до 1}]"""
     by = {f['id']: {v['v'] for v in f['vals']} for f in feats}
@@ -682,4 +694,4 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    only_rules() if sys.argv[1:] == ['--rules'] else main()

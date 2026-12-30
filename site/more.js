@@ -12,7 +12,7 @@ function morePages(A) {
   const env = (s, procs = s.proc) => ({ list: listOf(s), ch: s.ch, procs, sandhi: s.sh, shape: s.sy || shapeFor(level(s), listOf(s)) });
   // Части, перед или после которых стоит пробел, – отдельные слова
   function cut(m) { const out = [[]]; for (const [f, g, r] of m) { if (f.startsWith(' ')) out.push([]); if (f.trim()) out[out.length - 1].push([f.trim(), g, r]); if (f.endsWith(' ')) out.push([]); } return out.filter(x => x.length); }
-  const SMALL = ['the', 'in', 'not', 'this', 'two'];
+  const SMALL = ['the', 'in', 'not', 'this', 'two', 'rel'];
   function speak(words, s = st(), procs = s.proc) {
     const e = env(s, procs), all = []; let prev = null, soft = false;
     for (const w of words) { const z = pronounce(w.m, e, soft, prev); all.push(z); if (z.length) prev = z[z.length - 1]; soft = SMALL.some(k => (w.key || '').split('-').pop() === k); }
@@ -36,8 +36,8 @@ function morePages(A) {
     const l = listOf(s), key = JSON.stringify([l, s.sy, level(s), s.fm.s, type, s.tn, s.ch['13A']]);
     if (!auto[key]) {
       for (const k in auto) if (Object.keys(auto).length > 12) delete auto[k];
-      const keys = (type > 1 ? [...BASE, ...KEYS] : KEYS).map(k => [k, 'affixes']), rnd = seeded(11 + type * 977 + s.fm.s * 131);
-      auto[key] = { ...makeWords(l, level(s), false, keys, LEX.affixes.map(x => s.lex[x[0]] || x[2]), rnd, A.toner(s, rnd), shapeOf(s)), ...makeWords(l, level(s), false, [['alt', 'words'], ['alt2', 'words'], ['w1', 'small'], ['w2', 'small']], [], rnd, A.toner(s, rnd), shapeOf(s)) };
+      const keys = (type > 1 ? [...BASE.filter(k => !KEYS.includes(k)), ...KEYS] : KEYS).map(k => [k, 'affixes']), rnd = seeded(11 + type * 977 + s.fm.s * 131);
+      auto[key] = { ...makeWords(l, level(s), false, keys, LEX.affixes.map(x => s.lex[x[0]] || x[2]), rnd, A.toner(s, rnd), shapeOf(s)), ...makeWords(l, level(s), false, [['alt', 'words'], ['alt2', 'words'], ['w1', 'small'], ['w2', 'small'], ...STEMS.map(x => [x[0], 'small']), ...PRON_AFFIXES.map(x => [x[0], 'affixes'])], [], rnd, A.toner(s, rnd), shapeOf(s)) };
     }
     return auto[key];
   }
@@ -55,7 +55,10 @@ function morePages(A) {
     return e.v ? (n > 2 && FRONT.test(e.s) ? 3 : 1) : 2;
   }
   function tables(s, k) {
-    const kind = kindOf(k), root = word(s, k), a = affix(s, typeFor(s, k)), W = x => (s === st() ? A.lexNow() : s.lex)[x] || DEF[x], o = { list: listOf(s), tones: A.tonesOf(s) };
+    const kind = kindOf(k), root = kind === 'p' || kind === 'm' ? '' : word(s, k), a = affix(s, typeFor(s, k)), W = x => (s === st() ? A.lexNow() : s.lex)[x] || DEF[x], o = { list: listOf(s), tones: A.tonesOf(s) };
+    const V = x => word(s, x);
+    if (kind === 'p') return pronForms(s.ch, a, x => (x === 'sw101' ? s.lex.sw101 : V(x)), a);
+    if (kind === 'm') return numForms(s.ch, a, V, a, n => own(s, 'num', 'c.' + n) || '');
     // Другой корень в прошедшем: по-английски go – went, по-русски идти – шёл
     if (kind === 'v') return verbForms(s.ch, root, a, W, { ...o, alt: k === 'sw65' ? made(s, 1).alt : k === 'sw71' ? made(s, 1).alt2 : null });
     return kind === 'a' ? adjForms(s.ch, root, a) : nounForms(s.ch, root, a, W, o);
@@ -78,28 +81,29 @@ function morePages(A) {
   const oddCount = s => Object.values(s.fm.w).reduce((n, x) => n + Object.keys(x).length, 0);
   function wordSelect(id, k) {
     const g = { n: 'Существительные', v: 'Глаголы', a: 'Прилагательные' }, all = WORDS();
-    return `<select id="${id}">${Object.entries(g).map(([kind, t]) => `<optgroup label="${t}">${all.filter(x => kindOf(x[0]) === kind).map(([x, n]) => `<option value="${x}"${x === k ? ' selected' : ''}>${esc(n)}: ${esc(word(st(), x))}</option>`).join('')}</optgroup>`).join('')}</select>`;
+    return `<select id="${id}"><optgroup label="Закрытые списки"><option value="pron"${k === 'pron' ? ' selected' : ''}>местоимения</option><option value="num"${k === 'num' ? ' selected' : ''}>числительные</option></optgroup>${Object.entries(g).map(([kind, t]) => `<optgroup label="${t}">${all.filter(x => kindOf(x[0]) === kind).map(([x, n]) => `<option value="${x}"${x === k ? ' selected' : ''}>${esc(n)}: ${esc(word(st(), x))}</option>`).join('')}</optgroup>`).join('')}</select>`;
   }
   function used(t) { const f = new Map(); for (const c of cells(t)) for (const [x, g, r] of c.m) if (!r) f.set(x.trim(), g); return f; }
   function drawForms() {
     const s = st(), kind = kindOf(cur), t = tables(s, cur), n = typesOf(s, kind), type = typeFor(s, cur), nm = { n: 'склонения', v: 'спряжения' }[kind];
-    const need = { n: [['33A', 'число'], ['49A', 'падежи']], v: [['66A', 'прошедшее время'], ['102A', 'лицо в глаголе']], a: [['30A', 'роды']] }[kind].filter(([id]) => s.ch[id] == null);
+    const need = { n: [['33A', 'число'], ['49A', 'падежи']], v: [['66A', 'прошедшее время'], ['102A', 'лицо в глаголе']], a: [['30A', 'роды']], p: [['39A', '«мы с тобой»'], ['35A', 'число'], ['99A', 'падежи местоимений'], ['45A', 'вежливость']], m: [['131A', 'основа счёта'], ['53A', '«первый, второй»'], ['54A', '«по два»']] }[kind].filter(([id]) => s.ch[id] == null);
     const keys = affixKeys(s, cur);
-    $('view').innerHTML = `<h2>Таблицы форм</h2><p class="lead">Все формы слова по вашей грамматике. Нажмите на форму, чтобы увидеть, из чего она сложена, или вписать исключение. Исключения отмечены красным.</p>
-      <div class="row"><label>Слово ${wordSelect('fword', cur)}</label>${kind === 'a' ? '' : `<label>Типов ${nm} <select id="ftypes">${[1, 2, 3].map(i => `<option${i === n ? ' selected' : ''}>${i}</option>`).join('')}</select></label>${n > 1 ? `<label>Тип этого слова <select id="ftype">${Array.from({ length: n }, (_, i) => `<option${i + 1 === type ? ' selected' : ''}>${i + 1}</option>`).join('')}</select></label>` : ''}`}</div>
+    $('view').innerHTML = `<h2>Таблицы форм</h2><p class="lead">Все формы слова по вашей грамматике, а ещё местоимения и числительные. Нажмите на форму, чтобы увидеть, из чего она сложена, или вписать исключение. Исключения отмечены красным.</p>
+      <div class="tabs" role="group" aria-label="Что показать">${[['n', 'dog', 'Имя'], ['v', 'see', 'Глагол'], ['a', 'big', 'Прилагательное'], ['p', 'pron', 'Местоимения'], ['m', 'num', 'Числительные']].map(([x, w, t]) => `<button data-fkind="${w}" aria-pressed="${x === kind}">${t}</button>`).join('')}</div>
+      <div class="row"><label>Слово ${wordSelect('fword', cur)}</label>${kind !== 'n' && kind !== 'v' ? '' : `<label>Типов ${nm} <select id="ftypes">${[1, 2, 3].map(i => `<option${i === n ? ' selected' : ''}>${i}</option>`).join('')}</select></label>${n > 1 ? `<label>Тип этого слова <select id="ftype">${Array.from({ length: n }, (_, i) => `<option${i + 1 === type ? ' selected' : ''}>${i + 1}</option>`).join('')}</select></label>` : ''}`}</div>
       ${need.length ? `<p class="cond">Пока не решено: ${need.map(([id, t]) => `<a href="#${byId[id].sec}" data-go="${id}">${t}</a>`).join(', ')}. После ответа таблица вырастет.</p>` : ''}
       ${tableHtml(cur, t)}
-      ${keys.length ? `<details class="none"${affOpen ? ' open' : ''} data-aff><summary>Окончания и приставки этой таблицы: ${keys.length}</summary><div class="lex">${keys.map(([k, g]) => `<label>${esc(g)}<input data-aff="${type}|${k}" maxlength="20" value="${esc(affix(s, type)(k))}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>`).join('')}</div><p class="about">Знак ∅ значит, что показателя нет.</p><div class="row"><button id="fagain">Придумать другие</button></div></details>` : ''}
-      ${n > 1 ? `<p class="about">Тип слова по умолчанию определяет последний звук, но любое слово можно перевести в другой тип. Так устроены латынь (пять склонений) и испанский (три спряжения: -ar, -er, -ir).</p>` : `<p class="about">Один тип – как в турецком: все слова изменяются одинаково. В русском у существительных три склонения, в испанском у глаголов три спряжения.</p>`}
+      ${keys.length ? `<details class="none"${affOpen ? ' open' : ''} data-aff><summary>${kind === 'm' || kind === 'p' ? 'Основы и показатели' : 'Окончания и приставки'} этой таблицы: ${keys.length}</summary><div class="lex">${keys.map(([k, g]) => `<label>${esc(g)}<input data-aff="${type}|${k}" maxlength="20" value="${esc(affix(s, type)(k))}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>`).join('')}</div><p class="about">${kind === 'm' || kind === 'p' ? 'Составные формы строятся из этих частей. Слова «я», «ты», «мы», «один» и «два» меняются в списке Сводеша. ' : ''}Знак ∅ значит, что показателя нет.</p><div class="row"><button id="fagain">Придумать другие</button></div></details>` : ''}
+      ${kind === 'p' || kind === 'm' ? '' : n > 1 ? `<p class="about">Тип слова по умолчанию определяет последний звук, но любое слово можно перевести в другой тип. Так устроены латынь (пять склонений) и испанский (три спряжения: -ar, -er, -ir).</p>` : `<p class="about">Один тип – как в турецком: все слова изменяются одинаково. В русском у существительных три склонения, в испанском у глаголов три спряжения.</p>`}
       ${s.ch['79A'] < 4 && kind === 'v' ? '<p class="about">Вы выбрали супплетивизм: у «идти» и «сказать» в этих формах другой корень. Так в английском go – went, в русском идти – шёл.</p>' : ''}
       <p class="about">Своих форм во всём языке: ${oddCount(s)}. Таблицы для образцов войдут в очерк и в файл Word.</p>`;
   }
   let affOpen = false;
   function affixKeys(s, k) {
     const seen = new Map(), t = typeFor(s, k), spy = { ...s }, a = affix(s, t), root = word(s, k), W = x => DEF[x], o = { list: listOf(s), tones: A.tonesOf(s) }, A2 = x => '\u0001' + x;
-    const kind = kindOf(k), tb = kind === 'v' ? verbForms(spy.ch, root, A2, W, o) : kind === 'a' ? adjForms(spy.ch, root, A2) : nounForms(spy.ch, root, A2, W, o);
-    for (const c of cells(tb)) for (const [f, g, r] of c.m) if (!r && f[0] === '\u0001' && !seen.has(f.slice(1))) seen.set(f.slice(1), g);
-    const name = Object.fromEntries([...LEX.affixes, ...MORE_AFFIXES].map(x => [x[0], x[1]]));
+    const kind = kindOf(k), tb = kind === 'p' ? pronForms(spy.ch, A2, () => 'x', A2) : kind === 'm' ? numForms(spy.ch, A2, () => 'x', A2) : kind === 'v' ? verbForms(spy.ch, root, A2, W, o) : kind === 'a' ? adjForms(spy.ch, root, A2) : nounForms(spy.ch, root, A2, W, o);
+    for (const c of cells(tb)) for (const [f0, g] of c.m) { const f = f0.trim(); if (f[0] === '\u0001' && !seen.has(f.slice(1))) seen.set(f.slice(1), g); }
+    const name = Object.fromEntries([...LEX.affixes, ...MORE_AFFIXES, ...STEMS, ...PRON_AFFIXES].map(x => [x[0], x[1]]));
     return [...seen].map(([x, g]) => [x, name[x] || g]);
   }
 
@@ -225,7 +229,7 @@ function morePages(A) {
       ${familyHtml()}`;
   }
   // ---------- история грамматики ----------
-  const NAMES = Object.fromEntries([...Object.values(LEX).flat(), ...MORE_AFFIXES, ...SWADESH].map(x => [x[0], x[1]]));
+  const NAMES = Object.fromEntries([...Object.values(LEX).flat(), ...MORE_AFFIXES, ...SWADESH, ...STEMS, ...PRON_AFFIXES].map(x => [x[0], x[1]]));
   // Доступ к словам копии языка o; log – какие слова и показатели появились: [что, форма, откуда]
   const words2 = (o, log) => {
     let src = null;
@@ -241,7 +245,7 @@ function morePages(A) {
       },
       setLex: (k, w) => { log.push([NAMES[k], NFC(w), src]); o.lex[k] = w; o.auto = o.auto.filter(x => x !== k); src = null; },
       setAff: (k, w) => { log.push([NAMES[k], NFC(w), src]); if (BASE.includes(k)) o.lex[k] = w; for (let t = BASE.includes(k) ? 2 : 1; t <= 3; t++) o.fm.a[`${t}|${k}`] = w; for (const n of NUMS2) for (let t = 1; t <= 3; t++) delete o.fm.a[`${t}|${k}.${n}`]; src = null; },
-      tell: (id, t, w, from) => { log.push([t, NFC(w), from]); if (!o.notes[id]) o.notes[id] = `${t}: ${NFC(w)}`; },
+      tell: (id, t, w, from) => { log.push([t, NFC(w), from]); if (id === '39A') o.lex.sw101 = w; if (!o.notes[id]) o.notes[id] = `${t}: ${NFC(w)}`; },
       settle: A.putCh
     };
     return H;
@@ -323,7 +327,9 @@ function morePages(A) {
     for (const [k] of [...LEX.words, ...LEX.small]) o.lex[k] = ev(word(s, k)) || word(s, k);
     for (const [k] of haveWords(s)) o.lex[k] = ev(s.lex[k]) || s.lex[k];
     for (const k of BASE) o.lex[k] = part(k, affix(s, 1)(k));
-    o.fm.a = {}; for (let t = 1; t <= Math.max(s.fm.n, s.fm.v); t++) for (const k of t > 1 ? [...BASE, ...KEYS] : KEYS) o.fm.a[`${t}|${k}`] = part(k, affix(s, t)(k));
+    o.fm.a = {}; for (let t = 1; t <= Math.max(s.fm.n, s.fm.v); t++) for (const k of t > 1 ? [...new Set([...BASE, ...KEYS])] : KEYS.filter(k => !BASE.includes(k))) o.fm.a[`${t}|${k}`] = part(k, affix(s, t)(k));
+    for (const [k] of PRON_AFFIXES) o.fm.a['1|' + k] = part(k, affix(s, 1)(k));
+    for (const [k] of STEMS) o.fm.a['1|' + k] = ev(affix(s, 1)(k)) || affix(s, 1)(k);
     for (const k in s.wf.w) o.wf.w[k] = ev(s.wf.w[k]) || s.wf.w[k];
     for (const g of DGROUPS) o.wf.c[g.id] = wayOf(s, g);
     for (const [k] of WORDS()) o.fm.t[k] = typeFor(s, k);
@@ -421,7 +427,7 @@ function morePages(A) {
   function anyAnswer() {
     const q = QUICK[qi], roll = l => { let r = Math.random() * l.reduce((n, x) => n + x[1], 0); for (const [v, w] of l) if ((r -= w) <= 0) return v; return l[0][0]; };
     if (q === 'type') return roll(window.TYPES.map(t => [t.id, t.n]));
-    if (q === 'sounds') { const l = window.KNOWN.filter(i => A.invOf[i] && (!st().type || window.TYPE[i] === st().type)); return String(l[Math.floor(Math.random() * l.length)]); }
+    if (q === 'sounds') { const l = window.KNOWN.filter(i => A.invOf[i]); return String(l[Math.floor(Math.random() * l.length)]); }
     if (q === 'script') return rankScripts(st().ph, st().ch['12A'], st().type === 'r')[Math.floor(Math.random() * 4)].sc.id;
     const x = A.stat(byId[q]), ok = A.allows(q); return String(roll(byId[q].vals.filter(v => x.c[v.v] && ok.includes(v.v)).map(v => [v.v, x.c[v.v]])));
   }
@@ -432,7 +438,7 @@ function morePages(A) {
   }
 
   // ---------- в очерк и Word ----------
-  function docForms(big = ['dog', 'see', 'big']) { const s = st(), out = []; for (const k of [...new Set([...big, ...Object.keys(s.fm.w)])].slice(0, 12)) { const t = tables(s, k); if (cells(t).length < 2 && !s.fm.w[k]) continue; out.push([`${WORDS().find(x => x[0] === k)?.[1] || k} (${NFC(word(s, k))})`, t.map(x => ({ title: x.title, cols: x.cols, rows: x.rows.map(r => [r.name, ...r.cells.map(c => (c ? NFC(cellText(k, c)) + (own(s, k, c.id) ? ' *' : '') : '–'))]) }))]); } return out; }
+  function docForms(big = ['dog', 'see', 'big', 'pron', 'num']) { const s = st(), out = []; for (const k of [...new Set([...big, ...Object.keys(s.fm.w)])].slice(0, 12)) { const t = tables(s, k); if (cells(t).length < 2 && !s.fm.w[k]) continue; out.push([{ pron: 'Местоимения', num: 'Числительные' }[k] || `${WORDS().find(x => x[0] === k)?.[1] || k} (${NFC(word(s, k))})`, t.map(x => ({ title: x.title, cols: x.cols, rows: x.rows.map(r => [r.name, ...r.cells.map(c => (c ? NFC(cellText(k, c)) + (own(s, k, c.id) ? ' *' : '') : '–'))]) }))]); } return out; }
   const docDerived = () => (A.swDone() ? derived().filter(x => x.w).map(x => [x.t[2], [].concat(x.t[3]).map(k => word(st(), k)).join(' + '), x.w]) : []);
   function mdMore() {
     const s = st(), o = [], f = docForms(), d = docDerived();
@@ -459,7 +465,8 @@ function morePages(A) {
   const delBtn = i => document.querySelector(`[data-gdel="${i}"]`);
   function click(b) {
     const d = b.dataset, s = st();
-    if (d.cell) { open = open === d.cell ? null : d.cell; drawForms(); document.querySelector(`[data-cell="${d.cell}"]`)?.focus({ preventScroll: true }); $('cellbox')?.scrollIntoView({ block: 'nearest' }); }
+    if (d.fkind) { cur = d.fkind; open = null; drawForms(); document.querySelector(`[data-fkind="${cur}"]`)?.focus({ preventScroll: true }); }
+    else if (d.cell) { open = open === d.cell ? null : d.cell; drawForms(); document.querySelector(`[data-cell="${d.cell}"]`)?.focus({ preventScroll: true }); $('cellbox')?.scrollIntoView({ block: 'nearest' }); }
     else if (d.cellsave != null) { const v = d.cellsave ? $('cellown').value.trim() : ''; A.change(() => { const w = { ...s.fm.w[cur] }; if (v) w[open] = v; else delete w[open]; if (Object.keys(w).length) st().fm.w[cur] = w; else delete st().fm.w[cur]; }); const at = open; open = null; drawForms(); A.drawNav(); document.querySelector(`[data-cell="${at}"]`)?.focus({ preventScroll: true }); toast(v ? 'Исключение записано' : 'Форма снова по правилу'); }
     else if (d.cellclose) { const at = open; open = null; drawForms(); document.querySelector(`[data-cell="${at}"]`)?.focus({ preventScroll: true }); }
     else if (b.id === 'fagain') { const t = typeFor(s, cur), ks = affixKeys(s, cur).map(x => x[0]); A.change(() => { const x = st(); x.fm.s = (x.fm.s + 1) % 500; for (const k of ks) delete x.fm.a[`${t}|${k}`]; if (t === 1) { const w = made(x, 2); for (const k of ks) if (BASE.includes(k) && (!x.lex[k] || x.auto.includes(k))) { x.lex[k] = w[k]; if (!x.auto.includes(k)) x.auto.push(k); } } }); A.draw(true); toast('Показатели заменены. Те, что вписали вы в «Словах и аффиксах», остались.'); }
