@@ -61,7 +61,7 @@ nav a span{font-size:14px;color:var(--soft);font-variant-numeric:tabular-nums;wh
 nav a[aria-current] span{color:#fff}
 nav a.ng{flex:1 1 45%;font-weight:600;padding:10px 12px;border-bottom:3px solid transparent;border-radius:4px 4px 0 0}
 nav a.ng.on{color:var(--pen);border-bottom-color:var(--pen)}
-.np{order:1;flex:1 0 100%;padding:10px 0;border-top:1px solid var(--grid);max-height:calc(100vh - 160px);overflow-y:auto}
+.np{order:1;flex:1 0 100%;padding:10px 0;border-top:1px solid var(--grid);max-height:calc(100vh - 200px);overflow-y:auto}
 .np summary{display:none}
 .np p{margin:14px 12px 4px;font-size:14px;color:var(--soft)}
 .fold{border-top:1px solid var(--grid);margin-top:26px}
