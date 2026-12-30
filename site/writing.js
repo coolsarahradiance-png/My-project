@@ -163,10 +163,12 @@ const HANG_L = [...'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ'],
 const HANG_T = ['', ...'ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ'];
 const HANG_J = { ㅏ: 'ㅑ', ㅐ: 'ㅒ', ㅓ: 'ㅕ', ㅔ: 'ㅖ', ㅗ: 'ㅛ', ㅜ: 'ㅠ' }, HANG_W = { ㅏ: 'ㅘ', ㅐ: 'ㅙ', ㅓ: 'ㅝ', ㅔ: 'ㅞ', ㅣ: 'ㅟ' };
 
-// Записать слово: text – строка в МФА, own – буквы, которые человек вписал сам
-function writeWord(text, sc, map, list, own = {}) {
-  const ph = [];
-  for (const s of toSounds(text, list)) {
+// Записать слово: text – строка в МФА, own – буквы, которые человек вписал сам, signs – знаки тонов (toneSigns)
+function writeWord(text, sc, map, list, own = {}, signs = null) {
+  const ph = [], sounds = parseTones(text, list);
+  let from = 0;
+  for (const { s, t } of sounds) {
+    from = ph.length;
     // Буква этого же письма, отданная другому звуку, ведёт себя как обычно: гласный после согласного пишется значком
     const lit = own[s] && sc && 'bc'.includes(sc.kind) && sc.map.find(([, v]) => v.split('/')[0] === own[s] && v.includes('/') === isV(s));
     if (lit) ph.push({ s, m: { q: 'exact', l: { k: lit[0], v: lit[1] } }, v: isV(s) });
@@ -178,13 +180,24 @@ function writeWord(text, sc, map, list, own = {}) {
       if (!m) ph.push({ s, raw: s, v: isV(s) });
       else for (const x of m.seq || [s]) ph.push(own[x] ? { s: x, raw: own[x], v: isV(x) } : { s: x, m: m.seq ? map[x] : m, v: isV(x) });
     }
+    const g = t && (signs ? signs[t] : TONE[t].mark), p = g && (ph.slice(from).find(x => x.v) || ph[from]);
+    if (p) p.t = g;
   }
+  // Значок тона ставится над гласным, а цифра или отдельная буква – после всего слога
+  ph.forEach((p, i) => {
+    if (!p.t || /^\p{M}/u.test(p.t)) return;
+    let n = i + 1; while (n < ph.length && !ph[n].v) n++;
+    const c = n - i - 1, duo = c > 1 && /^[lrɾɹjw]$/.test(ph[n - 1].s);
+    const last = i + (n === ph.length ? c : Math.max(0, c - (duo ? 2 : 1)));
+    ph[last].e = (ph[last].e || '') + p.t; delete p.t;
+  });
+  const end = p => (p.t || '') + (p.e || '');
   const mk = p => p.m?.mark || '';
   // Знак внутри слога допустим только там, где так устроено письмо. Иначе он идёт после гласного, чтобы не появлялся пустой кружок.
   const late = p => spacing(mk(p)) || (sc.kind === 'b' && !sc.opt.orders && sc.id !== 'thai' && !'\u093c\u09bc\u0f39'.includes(mk(p)));
   const inner = p => (late(p) ? '' : mk(p)), after = p => (late(p) ? mk(p) : '');
   if (!sc || 'ax'.includes(sc.kind)) {
-    let out = ph.map((p, i) => (p.v && sc?.opt.carrier && !ph[i - 1]?.m ? sc.opt.carrier : '') + (p.raw ?? p.m.l.v + mk(p))).join('');
+    let out = ph.map((p, i) => (p.v && sc?.opt.carrier && !ph[i - 1]?.m ? sc.opt.carrier : '') + putMark(p.raw ?? p.m.l.v + mk(p), p.t) + (p.e || '')).join('');
     return finals(out, sc);
   }
   const next = i => ph[i + 1], coda = i => ph[i] && !ph[i].v && !next(i)?.v;
@@ -198,23 +211,25 @@ function writeWord(text, sc, map, list, own = {}) {
         const sign = p.m.l.v.split('/')[1] ?? p.m.l.v, plain = sign.replace(/[\u05b0-\u05bb\u064b-\u0652\u0730-\u074a]/g, '');
         out += (ph[i - 1] && !ph[i - 1].v ? sign : plain === sc.opt.carrier ? plain : sc.opt.carrier + sign) + mk(p);
       }
+      out += end(p);
     });
     return finals(out, sc);
   }
   if (sc.kind === 'h') {
     for (let i = 0; i < ph.length; i++) {
-      if (ph[i].raw != null) { out += ph[i].raw; continue; }
+      const start = i;
+      if (ph[i].raw != null) { out += ph[i].raw + end(ph[i]); continue; }
       const jamo = p => (p?.m ? p.m.l.v : '');
       let l = 'ㅇ', v = 'ㅡ', t = '', p = ph[i];
       const glide = x => /\+$/.test(jamo(x));
       if (!p.v && !glide(p) && jamo(p) !== 'ㅇ') { l = jamo(p); i++; }
-      else if (!p.v && jamo(p) === 'ㅇ') { out += '응'; continue; }
+      else if (!p.v && jamo(p) === 'ㅇ') { out += '응' + end(p); continue; }
       if (glide(ph[i]) && next(i)?.m && next(i).v) { const g = (jamo(ph[i])[0] === 'ㅣ' ? HANG_J : HANG_W)[jamo(ph[i + 1])]; if (g) { v = g; i += 2; } else { v = jamo(ph[i])[0]; i++; } }
       else if (glide(ph[i])) { v = jamo(ph[i])[0]; i++; }
       else if (ph[i]?.m && ph[i].v) { v = jamo(ph[i]); i++; }
       if (ph[i]?.m && coda(i) && !glide(ph[i]) && HANG_T.includes(jamo(ph[i]))) { t = jamo(ph[i]); i++; }
       i--;
-      out += String.fromCharCode(0xac00 + (HANG_L.indexOf(l) * 21 + HANG_V.indexOf(v)) * 28 + HANG_T.indexOf(t));
+      out += String.fromCharCode(0xac00 + (HANG_L.indexOf(l) * 21 + HANG_V.indexOf(v)) * 28 + HANG_T.indexOf(t)) + ph.slice(start, i + 1).map(end).join('');
     }
     return out;
   }
@@ -230,6 +245,7 @@ function writeWord(text, sc, map, list, own = {}) {
         const r = p.m.l.v.split(','), n = next(i), fin = p.m.l.k.map(k => sc.map.find(([x]) => x[0] === '^' + k)).find(Boolean);
         out += n?.v && n.m ? cell(r, n.m.l.col) + inner(p) + mk(n) + after(p) : (fin ? fin[1] : r[dflt] || r.find(Boolean)) + mk(p);
       }
+      out += end(p);
     });
     return out;
   }
@@ -240,32 +256,40 @@ function writeWord(text, sc, map, list, own = {}) {
       if (p.raw != null) out += p.raw;
       else if (p.v) { if (!(ph[i - 1] && !ph[i - 1].v && ph[i - 1].m)) out += at('አ', p.m.l.col) + mk(p); }
       else { const n = next(i); out += at(p.m.l.v, n?.v && n.m ? n.m.l.col : 5) + inner(p) + (n?.v && n.m ? mk(n) : '') + after(p); }
+      out += end(p);
     });
     return out;
   }
   const ends = p => p.m.l.k.map(k => sc.map.find(([x]) => x[0] === '^' + k)).find(Boolean);
+  // В тайском и лаосском знак тона стоит сразу над согласным, под ним только гласные вроде ี
+  const over = ['thai', 'laoo'].includes(sc.id);
+  let spot = 0;
   ph.forEach((p, i) => {
     const n = next(i), sep = sc.opt.sep && n && (p.v ? n.v || !coda(i + 1) : coda(i) && ph.slice(0, i).some(x => x.v) && ph.slice(i + 1).some(x => x.v) && !(coda(i + 1))) ? sc.opt.sep : '';
-    if (p.raw != null) out += p.raw;
-    else if (p.v) { if (!(ph[i - 1] && !ph[i - 1].v && ph[i - 1].m)) out += p.m.l.v.split('/')[0] + mk(p); }
+    if (p.raw != null) { spot = out.length + 1; out += p.raw; }
+    else if (p.v) { if (!(ph[i - 1] && !ph[i - 1].v && ph[i - 1].m)) { const l = p.m.l.v.split('/')[0]; spot = out.length + Math.max(0, l.indexOf(sc.opt.carrier)) + 1; out += l + mk(p); } }
     else {
       const c = p.m.l.v + inner(p);
       if (n?.v && n.m) {
         let sign = n.m.l.v.split('/')[1];
         if (ph[i + 2] && coda(i + 2)) sign = { ะ: 'ั', ະ: 'ັ' }[sign] || sign;
+        spot = out.length + Math.max(0, sign.indexOf('◌')) + c.length;
         out += (sign.includes('◌') ? sign.replace('◌', c) : c + sign) + mk(n) + after(p);
       } else if (coda(i) && ph.slice(0, i).some(x => x.v) && ends(p)) out += ends(p)[1] + mk(p);
       else out += c + (sc.opt.virama && !(n?.v) ? sc.opt.virama : '') + after(p);
     }
+    if (p.t && over) { while (/\p{M}/u.test(out[spot] || '')) spot++; out = out.slice(0, spot) + p.t + out.slice(spot) + (p.e || ''); }
+    else out += end(p);
     out += sep;
   });
   return out;
 }
 function finals(w, sc) {
+  const tail = w.match(/[⁰¹²³⁴-⁹]*$/)[0]; if (tail) return finals(w.slice(0, -tail.length), sc) + tail;
   for (const p of (sc?.opt.final || '').split(',').filter(Boolean)) { const [a, b] = p.split('>'); if (w.length > 1 && w.endsWith(a)) return w.slice(0, -a.length) + b; }
   return w;
 }
 const lettersFor = (sc, s, list) => fitScript([...list.filter(x => x !== s), s], sc).map[s];
 const capital = (w, sc) => { if (!sc?.cased) return w; const [a, ...r] = [...w]; return (sc.id === 'latn-tr' ? a.toLocaleUpperCase('tr') : a.toUpperCase()) + r.join(''); };
 
-if (typeof module !== 'undefined') module.exports = { vowelSigns, scriptSounds, fitScript, rankScripts, writeWord, toSounds, capital, scriptById, soundDist, MARKS };
+if (typeof module !== 'undefined') module.exports = { isV, vowelSigns, scriptSounds, fitScript, rankScripts, writeWord, toSounds, capital, scriptById, soundDist, MARKS };

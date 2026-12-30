@@ -2,9 +2,9 @@
 const assert = require('assert'), D = '../site/';
 global.window = globalThis;
 for (const f of ['features', 'languages', 'phonemes', 'scripts', 'signs']) require(D + 'data/' + f + '.js');
-Object.assign(globalThis, require(D + 'sounds.js'));
+Object.assign(globalThis, require(D + 'sounds.js'), require(D + 'tones.js'));
 globalThis.PH_NUM = Object.fromEntries(PH_LIST.map((p, i) => [p.s, i]));
-const { scriptSounds, fitScript, rankScripts, writeWord, scriptById, toSounds, vowelSigns } = require(D + 'writing.js');
+const { scriptSounds, fitScript, rankScripts, writeWord, scriptById, toSounds, vowelSigns } = Object.assign(globalThis, require(D + 'writing.js'));
 
 // Запись известных слов
 const S = s => s.split(' ');

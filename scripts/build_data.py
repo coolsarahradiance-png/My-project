@@ -119,6 +119,45 @@ def inventories(path):
     return out
 
 
+def tone_class(name, levels):
+    """Тон PHOIBLE (˥˩) -> id из site/tones.js. levels – все ровные тоны языка: важна не точная высота, а место среди них."""
+    n = ['˩˨˧˦˥'.index(c) + 1 for c in re.sub('[^˩˨˧˦˥]', '', name)]
+    n = [x for i, x in enumerate(n) if not i or x != n[i - 1]]
+    if not n or '↓' in name:
+        return None
+    if len(n) == 1:
+        if len(levels) > 3:
+            return 'blmhx'[n[0] - 1]
+        k = sorted(levels).index(n[0])
+        return 'h' if n[0] >= 4 and k == len(levels) - 1 else 'l' if n[0] <= 2 and k == 0 else 'm' if n[0] == 3 or len(levels) == 3 and k == 1 else 'h' if k else 'l'
+    a, z = n[0], n[-1]
+    if len(n) > 2:
+        if min(n) < min(a, z):
+            return 'v'
+        if max(n) > max(a, z):
+            return 'd'
+    if a < z:
+        return 'R' if a >= 3 else 'L' if z <= 3 else 'r'
+    return 'q' if a <= 3 else 'F' if z >= 3 else 'f'
+
+
+def tone_sets(path):
+    """glottocode -> тоны языка. Если описаний несколько, берётся самое новое из тех, где тоны указаны."""
+    tone = {x['ID']: x['Name'] for x in rows(path / 'parameters.csv') if x['SegmentClass'] == 'tone'}
+    raw = collections.defaultdict(lambda: collections.defaultdict(set))
+    for x in rows(path / 'values.csv'):
+        if x['Parameter_ID'] in tone and x['Marginal'].lower() != 'true':
+            raw[x['Language_ID']][int(x['Inventory_ID'])].add(tone[x['Parameter_ID']])
+    out = {}
+    for l, invs in raw.items():
+        for i in sorted(invs):
+            flat = {'˩˨˧˦˥'.index(t[0]) + 1 for t in invs[i] if len(re.sub('[^˩˨˧˦˥]', '', t)) == 1 and '↓' not in t and t[0] in '˩˨˧˦˥'}
+            got = {tone_class(t, flat) for t in invs[i]} - {None}
+            if got:
+                out[l] = ''.join(t for t in 'xhmlbrfRLFqvd' if t in got)
+    return out
+
+
 MODS = [('ʰ', 'с придыханием'), ('ʱ', 'с придыхательным голосом'), ('\u0324', 'с придыхательным голосом'), ('\u0330', 'со скрипучим голосом'),
         ('ʼ', 'абруптивный, резкий'), ('ʷ', 'огублённый'), ('ʲ', 'мягкий'), ('ˤ', 'со сжатым горлом'), ('ː', 'долгий'),
         ('\u0303', 'носовой'), ('\u0325', 'глухой'), ('\u032a', 'зубной, рядом с альвеолярным')]
@@ -524,6 +563,7 @@ def main():
 
     warn = 0
     invs = {byp[l]: v for l, v in inv.items()}
+    tones = {byp[l]: v for l, v in tone_sets(a.phoible / 'cldf').items() if l in byp}
     for f in feats:
         by = {'W': byw, 'G': byg}.get(f['src'])
         if by:
@@ -631,7 +671,7 @@ def main():
         '// Собрано scripts/build_data.py, не править вручную\nwindow.TYPES=[\n' + ',\n'.join(map(dump, types)) +
         '];\nwindow.PROCESSES=[\n' + ',\n'.join(map(dump, procs)) + '];\nwindow.PHONES=[\n' + ',\n'.join(map(dump, groups)) +
         '];\n// язык -> номера звуков, символ = 0x100 + номер\nwindow.INV={\n' +
-        ',\n'.join(f'{i}:"' + ''.join(chr(0x100 + n) for n in sorted(h)) + '"' for i, h in sorted(have.items())) + '};\n', encoding='utf-8')
+        ',\n'.join(f'{i}:"' + ''.join(chr(0x100 + n) for n in sorted(h)) + '"' for i, h in sorted(have.items())) + f'}};\n// язык -> его тоны (site/tones.js)\nwindow.TONED={dump(tones)};\n', encoding='utf-8')
     (out / 'scripts.js').write_text(
         '// Собрано scripts/build_data.py, не править вручную\nwindow.SCRIPTS=[\n' + ',\n'.join(map(dump, scripts)) +
         f'];\n// письменности, которые показаны картинками\nwindow.SCRIPTS_MORE={dump(parse_more())};\n// письменность языка: символ = 0x100 + номер в SCODES\nwindow.SCODES={dump(codes_used)};\nwindow.SCR="' +

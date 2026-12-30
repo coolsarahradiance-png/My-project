@@ -40,8 +40,8 @@ function deriveSounds(list) {
 }
 
 // Слова из набора. syl – сложность слога (12A): 1 только CV, 2 ещё CVC, 3 группы согласных.
-// taken – занятые слова, чтобы не было омонимов. noNg – ŋ не может начинать слово (9A = 2). Частые в мире звуки попадаются чаще.
-function makeWords(list, syl, noNg, keys, taken = [], rnd = Math.random) {
+// tone – как расставить в слове тоны. taken – занятые слова, чтобы не было омонимов. noNg – ŋ не может начинать слово (9A = 2). Частые в мире звуки попадаются чаще.
+function makeWords(list, syl, noNg, keys, taken = [], rnd = Math.random, tone = w => w) {
   const ps = list.filter(s => PH_NUM[s] != null).map(s => PH_LIST[PH_NUM[s]]);
   const C = ps.filter(p => p.k === 'C'), V = ps.filter(p => p.k === 'V');
   if (!C.length || !V.length) return null;
@@ -64,6 +64,7 @@ function makeWords(list, syl, noNg, keys, taken = [], rnd = Math.random) {
       if (kind === 'words') w = rnd() < 0.25 ? one(true, true) : one(true, false) + one(false, true);
       else if (kind === 'small') w = one(true, true);
       else w = rnd() < 0.35 ? pick(V) : syl !== 1 && coda.length && rnd() < 0.4 ? pick(V) + pick(coda) : pick(C) + pick(V);
+      w = tone(w);
       if (!seen.has(w)) break;
     }
     seen.add(w); out[k] = w;

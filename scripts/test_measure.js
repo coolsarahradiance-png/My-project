@@ -2,7 +2,7 @@
 const assert = require('assert'), D = '../site/';
 global.window = globalThis;
 for (const f of ['features', 'languages', 'phonemes', 'scripts']) require(D + 'data/' + f + '.js');
-Object.assign(globalThis, require(D + 'sounds.js'));
+Object.assign(globalThis, require(D + 'sounds.js'), require(D + 'tones.js'));
 globalThis.PH_NUM = Object.fromEntries(PH_LIST.map((p, i) => [p.s, i]));
 Object.assign(globalThis, require(D + 'writing.js'));
 const { phonComplexity, phonScale, oddMeter } = require(D + 'measure.js');

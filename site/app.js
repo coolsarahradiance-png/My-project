@@ -205,13 +205,14 @@
       for (const id of [f.id, ...follow()]) { learn(wAll, id, ch[id]); if (!quiet(id)) learn(wGram, id, ch[id]); }
     }
     s.ch = own; s.im = {};
+    if (toned(s) && !fitTones(s.tn, s.ch['13A'])) { const real = Object.values(window.TONED).map(x => [...x]).filter(x => fitTones(x, s.ch['13A'])); s.tn = real[Math.floor(Math.random() * real.length)]; }
     for (const id in part.olds) if (own[id] == null) s.im[id] = { v: null, old: part.olds[id] };
   }
   // Новые слова из набора звуков; вписанное вручную не трогаем.
   function newWords(s, hundred = Object.keys(s.lex).some(k => /^sw\d/.test(k) && s.lex[k])) {
     const had = new Set(), all = [...Object.entries(LEX).flatMap(([g, l]) => l.map(x => [x[0], g])), ...(hundred ? swRows(s).map(x => [x[0], x[2]]) : [])].filter(([k]) => !had.has(k) && had.add(k));
     const keys = all.filter(([k]) => !s.lex[k] || s.auto.includes(k)), mine = Object.entries(s.lex).filter(([k, v]) => v && !s.auto.includes(k)).map(x => x[1]);
-    const w = makeWords(s.ph, s.ch['12A'] || 2, s.ch['9A'] === 2, keys, mine);
+    const w = makeWords(s.ph, s.ch['12A'] || 2, s.ch['9A'] === 2, keys, mine, Math.random, toner(s));
     if (!w) return 0;
     if (hundred) {
       const one = s.ch['39A'] === 2 ? [['sw3', 'sw1', 1]] : [];
@@ -220,6 +221,72 @@
     Object.assign(s.lex, w); s.auto = Object.keys(w);
     return keys.length;
   }
+  // ---------- тоны ----------
+  // Набор тонов держится в согласии с ответом 13A: два тона, три и больше или ни одного.
+  const toned = s => s.ch['13A'] >= 2, fitTones = (l, v) => (v === 2 ? l.length === 1 || l.length === 2 : l.length > 2);
+  const toneLangs = {}; for (const [i, l] of Object.entries(window.TONED)) for (const t of l) (toneLangs[t] ||= []).push(+i);
+  const toneWeight = t => Math.sqrt((toneLangs[t] || []).length + 1);
+  function tonesOf(s) {
+    if (!toned(s)) return [];
+    if (!fitTones(s.tn, s.ch['13A'])) s.tn = s.ch['13A'] === 2 ? ['h', 'l'] : ['h', 'm', 'l'];
+    return s.tn;
+  }
+  // Если тон один, он отмечает один слог в слове: иначе различать было бы нечего
+  const oneTone = s => s.tw === 'one' || s.tn.length === 1;
+  const toner = (s, rnd) => { const set = tonesOf(s), one = oneTone(s); return w => (set.length ? toneWord(w, s.ph, set, one, toneWeight, rnd) : w); };
+  // Придуманные приложением слова сразу получают тоны или теряют их. Слова, вписанные человеком, не трогаем
+  let tuned = '';
+  function tune(s) {
+    const set = tonesOf(s), key = JSON.stringify([set, s.tw, s.ph, s.auto.map(k => s.lex[k])]);
+    if (key === tuned) return;
+    const to = toner(s), was = {}, seen = new Set(Object.keys(s.lex).filter(k => !s.auto.includes(k)).map(k => s.lex[k]));
+    for (const k of s.auto) {
+      const w = s.lex[k]; if (!set.length && !hasTone(w)) continue;
+      if (!was[w]) { let n = set.length ? to(w) : dropTones(w); for (let t = 0; set.length && n !== w && seen.has(n) && t < 8; t++) n = to(w); seen.add(n); was[w] = n; }
+      s.lex[k] = was[w];
+    }
+    tuned = JSON.stringify([set, s.tw, s.ph, s.auto.map(k => s.lex[k])]);
+  }
+  // Формы-образцы тоже показываем с тонами, причём всегда с одними и теми же
+  let demo = {}, demoFor = '';
+  function lexNow() {
+    const set = tonesOf(st); if (!set.length) return st.lex;
+    const key = JSON.stringify([set, st.tw, st.ph]);
+    if (key !== demoFor) {
+      demoFor = key; demo = {};
+      for (const [k, , d] of Object.values(LEX).flat()) { let n = 7; for (const c of k) n = (n * 31 + c.codePointAt(0)) % 9973; demo[k] = toner(st, () => (n = (n * 75 + 74) % 65537) / 65537)(d); }
+    }
+    return { ...demo, ...Object.fromEntries(Object.entries(st.lex).filter(x => x[1])) };
+  }
+  const form = (k, d) => lexNow()[k] || d;
+  // Записать слово выбранным письмом вместе с тонами. Знаки, вписанные вручную, относятся только к своему письму
+  const put = (w, sc, map, own = st.wl) => writeWord(w, sc, map, st.ph, own, toned(st) ? toneSigns(sc, tonesOf(st), own === st.wl ? st.tm : '', own === st.wl ? st.ts : {}) : null);
+  const toneName = t => `${TONE[t].title} a${TONE[t].mark} ${pitchOf(t, st.tn)}`;
+  const tonesText = () => tonesOf(st).map(toneName).join(', ') + (st.tn.length === 1 ? ', остальные слоги без тона' : oneTone(st) ? '; один тон на слово' : '; у каждого слога свой тон');
+  const bare = () => Object.keys(st.lex).filter(k => st.lex[k] && !st.auto.includes(k) && (oneTone(st) ? !hasTone(st.lex[k]) && lacksTone(st.lex[k], st.ph) : lacksTone(st.lex[k], st.ph)));
+  function tonePart() {
+    if (!toned(st)) return '';
+    const set = tonesOf(st), key = l => sortTones([...l]).join(''), mine = key(set);
+    const all = Object.entries(window.TONED), own = st.type ? all.filter(([i]) => window.TYPE[i] === st.type) : all, base = own.length < FEW ? all : own;
+    const has = t => base.filter(([, l]) => l.includes(t)).length, count = {};
+    for (const [, l] of base) count[l] = (count[l] || 0) + 1;
+    const known = l => window.KNOWN.filter(i => window.TONED[i] === l).slice(0, 3).map(i => LANGS[i]);
+    const sys = Object.keys(count).filter(l => l.length > 1).sort((a, b) => count[b] - count[a]).slice(0, 6);
+    const like = window.KNOWN.filter(i => window.TONED[i]?.length > 1).sort((a, b) => LANGS[a].localeCompare(LANGS[b], 'ru'));
+    const n = bare().length, sample = LEX.words.slice(0, 6).map(([k, t, d]) => `<li><b class="ipa">${esc(form(k, d))}</b><small>${esc(t)}</small></li>`).join('');
+    return `<div class="tones" id="tones"><h4>Какие тоны в вашем языке</h4>
+      <p class="about">Отметьте тоны, и они сразу появятся в словах. Процент – доля ${base === own && st.type ? 'тоновых языков этого типа' : 'тоновых языков'}, где такой тон есть (PHOIBLE, ${plural(base.length, 'язык', 'языка', 'языков')}).</p>
+      <div class="tns">${TONES.map(t => `<button data-tone="${t.id}" aria-pressed="${set.includes(t.id)}"><b>a${t.mark}</b><i aria-hidden="true">${pitchOf(t.id, set)}</i><span>${t.title}</span><small>${pct(has(t.id), base.length)}</small></button>`).join('')}</div>
+      <h4>Готовые системы</h4><div class="tsy">${sys.map(l => `<button data-tset="${l}" aria-pressed="${l === mine}"><b>${[...l].map(t => 'a' + TONE[t].mark).join(' ')}</b><span>${[...l].map(t => TONE[t].title).join(', ')}</span><small>${pct(count[l], base.length)}${known(l).length ? `, например ${known(l).map(esc).join(', ')}` : ''}</small></button>`).join('')}</div>
+      <div class="row"><label>Взять тоны языка <select id="tlike"><option value="">выберите</option>${like.map(i => `<option value="${window.TONED[i]}">${esc(LANGS[i])}: ${window.TONED[i].length}</option>`).join('')}</select></label>
+      <label>Где стоит тон <select id="tw"${set.length === 1 ? ' disabled' : ''}><option value="syl">у каждого слога</option><option value="one"${oneTone(st) ? ' selected' : ''}>один на слово</option></select></label></div>
+      <ul class="tex">${sample}</ul>
+      <div class="row">${st.auto.length ? '<button id="tagain">Раздать тоны заново</button>' : ''}${n ? `<button id="tmine">Добавить тоны в мои слова: ${n}</button>` : ''}<a href="#svodesh">Тоны в списке слов</a></div></div>`;
+  }
+  // Кнопки, которые ставят тон в слово под курсором
+  let lastLex = null;
+  const toneBar = () => (toned(st) ? `<div class="tbar" role="group" aria-label="Тон для гласного у курсора"><p>Поставьте курсор после гласного и нажмите тон:</p><div>${tonesOf(st).map(t => `<button data-put="${t}" aria-label="Тон: ${TONE[t].title}">a${TONE[t].mark}</button>`).join('')}<button data-put="" aria-label="Снять тон">a</button></div></div>` : '');
+
   // Сто понятий; если в грамматике есть отдельное «мы с тобой», слов будет 101
   const swRows = s => (s.ch['39A'] === 4 || s.ch['39A'] === 5 ? [...SWADESH.slice(0, 3), ['sw101', 'мы с тобой (вместе с собеседником)', 'small'], ...SWADESH.slice(3)] : SWADESH);
 
@@ -267,7 +334,7 @@
   const SAMPLE = { ch: { '20A': 1, '26A': 2, '30A': 1, '33A': 2, '37A': 3, '49A': 6, '51A': 1, '66A': 1, '69A': 2, '81A': 1, '83A': 1, '85A': 1, '86A': 1, '87A': 1, '88A': 1, '89A': 1, '98A': 2, '102A': 2, '112A': 1, '143A': 4, '92A': 2, '116A': 1, '12A': 2, '13A': 1, '14A': 6 }, name: 'Тавори', notes: {}, lex: {}, sample: true, type: 'a', ph: 'p b t d k ɡ m n ŋ v s l r j w i u e o a'.split(' '), proc: ['nasal'], scr: 'geor' };
   const natives = nativeList(), VOC = { new: ['придуманы с нуля', 1], half: ['частью знакомы', 0.5], known: ['почти все знакомы', 0.1] };
   const clean = o => {
-    const s = { ch: {}, notes: {}, lex: {}, name: '', sample: false, type: '', ph: [], proc: [], auto: [], scr: '', wl: {}, im: {}, op: [], keep: [], nat: 'Русский', voc: 'new', lvl: 'C1', size: 0 };
+    const s = { ch: {}, notes: {}, lex: {}, name: '', sample: false, type: '', tn: [], tw: 'syl', tm: '', ts: {}, ph: [], proc: [], auto: [], scr: '', wl: {}, im: {}, op: [], keep: [], nat: 'Русский', voc: 'new', lvl: 'C1', size: 0 };
     if (!o || typeof o !== 'object') return s;
     for (const [k, v] of Object.entries(o.ch || {})) if (byId[k] && valOf(byId[k], v)) s.ch[k] = v;
     for (const [k, v] of Object.entries(o.notes || {})) if (byId[k] && typeof v === 'string') s.notes[k] = v.slice(0, 400);
@@ -282,6 +349,10 @@
     if (scriptById[o.scr] || o.scr === 'own') s.scr = o.scr;
     for (const [k, v] of Object.entries(o.wl || {})) if (PH_NUM[k] != null && typeof v === 'string' && v) s.wl[k] = v.slice(0, 12);
     s.op = arr(o.op).filter(id => byId[id]);
+    s.tn = sortTones(arr(o.tn));
+    if (o.tw === 'one') s.tw = 'one';
+    if (['none', 'num'].includes(o.tm)) s.tm = o.tm;
+    for (const [k, v] of Object.entries(o.ts || {})) if (TONE[k] && typeof v === 'string' && v) s.ts[k] = v.slice(0, 8);
     s.keep = arr(o.keep).filter(id => byId[id]);
     if (natives.some(i => LANGS[i] === o.nat)) s.nat = o.nat;
     if (VOC[o.voc]) s.voc = o.voc;
@@ -290,6 +361,7 @@
     for (const [k, m] of Object.entries(o.im || {})) if (byId[k] && m && typeof m === 'object') s.im[k] = { v: Number.isInteger(m.v) ? m.v : null, old: valOf(byId[k], m.old) ? m.old : null };
     Object.assign(s.ch, derive(s));
     settle(s);
+    tune(s);
     return s;
   };
   let st = { ch: {}, im: {}, op: [], type: '' }, hist = [], mode = 'pos', query = '', filter = 'all', view = 'tip', seen = null, more = { C: false, V: false };
@@ -297,7 +369,7 @@
   try { kept = JSON.parse(localStorage.getItem(KEY)); } catch { /* хранилище недоступно */ }
   st = clean(kept || SAMPLE);
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* хранилище недоступно */ } };
-  const change = (fn, lead) => { hist.push(JSON.stringify(st)); if (hist.length > 60) hist.shift(); fn(); const r = settle(st, lead); save(); return r; };
+  const change = (fn, lead) => { hist.push(JSON.stringify(st)); if (hist.length > 60) hist.shift(); fn(); const r = settle(st, lead); tune(st); save(); return r; };
   let tt;
   const toast = m => { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 3200); };
   const copy = async (text, ok) => {
@@ -325,7 +397,7 @@
   const loadFont = (f, text) => { if (!f || loaded.has(f)) return; loaded.add(f); const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = window.OFFLINE || f.startsWith('Z ') ? `fonts/${f.replace(/ /g, '-')}.css` : `https://fonts.googleapis.com/css2?family=${f.replace(/ /g, '+')}&display=swap${text ? '&text=' + encodeURIComponent(text) : ''}`; document.head.append(l); };
   // Буква и знак над ней должны прийти в одном файле шрифта, иначе на телефоне вместо пары будут квадраты.
   // Google делит шрифт по алфавитам, поэтому просим один файл со всеми знаками МФА, латиницы, кириллицы и греческого.
-  const GENT = [...new Set(PH_LIST.map(p => p.s).join('') + window.SCRIPTS.filter(x => !x.font).map(x => { const t = x.map.map(m => m[1]).join('') + Object.values(x.opt).join(''); return t + t.toUpperCase(); }).join('') + MARKS.join('') + 'ʼʻˇˆ˜²³⁴⁵⁶◌ ')].sort().join('');
+  const GENT = [...new Set(PH_LIST.map(p => p.s).join('') + window.SCRIPTS.filter(x => !x.font).map(x => { const t = x.map.map(m => m[1]).join('') + Object.values(x.opt).join(''); return t + t.toUpperCase(); }).join('') + MARKS.join('') + TONES.map(t => 'a' + t.mark + t.pitch).join('') + 'ʼʻˇˆ˜¹²³⁴⁵⁶⁷⁸⁹⁰ˊˋ◌ ')].sort().join('');
   loadFont('Gentium Plus', GENT);
   const curFit = () => (scriptById[st.scr] ? fitScript(st.ph, scriptById[st.scr], st.ch['12A'], st.type === 'r', st.wl) : { map: {}, unused: [] });
   // Перечисляем только нужные шрифты: длинный список на каждой строке подвешивает браузер.
@@ -342,7 +414,7 @@
   };
   const wr = (html, sc) => `<bdi class="scr ${sc?.dir || 'ltr'}"${face(sc)} dir="${sc?.dir === 'rtl' ? 'rtl' : 'ltr'}">${html}</bdi>`;
   function sentenceIn(sc, map, own, m) {
-    const w = buildSentence(st.ch, st.lex, m).words.map(x => writeWord(x.m.map(y => y[0]).join(''), sc, map, st.ph, own));
+    const w = buildSentence(st.ch, lexNow(), m).words.map(x => put(x.m.map(y => y[0]).join(''), sc, map, own));
     return (w.length ? capital(w[0], sc) + (w.length > 1 ? ' ' + w.slice(1).join(' ') : '') : '');
   }
   const written = m => (st.scr ? sentenceIn(scriptById[st.scr], curFit().map, st.wl, m) : '');
@@ -350,7 +422,7 @@
   const scriptFont = sc => { if (sc) loadFont(sc.font, sc.id === 'mong' || sc.id === 'hira' || sc.opt.sub ? [...new Set(window.SCRIPTS.filter(x => x.font === sc.font).map(x => x.map.map(m => m[1]).join('') + Object.values(x.opt).join('')).join('') + sc.opt.marks.join('') + sc.ex[1].replace(/[^ぁ-ゟ]/g, '') + ' ')].sort().join('') : ''); };
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   function drawSentence() {
-    const { words, used } = buildSentence(st.ch, st.lex, mode), box = $('sentence');
+    const { words, used } = buildSentence(st.ch, lexNow(), mode), box = $('sentence');
     const old = new Map([...box.querySelectorAll('.w')].map(e => [e.dataset.k, e.getBoundingClientRect()]));
     box.innerHTML = words.map(w => `<div class="w" data-k="${esc(w.key)}" data-r="${w.role}"><b lang="art">${w.m.map(([f, , root]) => root ? esc(f) : `<i>${esc(f)}</i>`).join('-')}</b><svg aria-hidden="true"></svg><small>${w.m.map(m => esc(m[1])).join('-')}</small></div>`).join('') + `<span class="end">${mode === 'q' ? '?' : '.'}</span>`;
     for (const e of box.querySelectorAll('.w')) {
@@ -412,7 +484,7 @@
     const chosen = st.ch[f.id] != null;
     const sway = !quiet(f.id) && f.inf >= 10 && f.to.length && tier(f) < 2 ? `<p class="sway">Меняет доли у ${plural(f.inf, 'признака', 'признаков', 'признаков')}. Сильнее всего в других разделах: ${f.to.map(id => `<a href="#${byId[id].sec}" data-go="${id}">${esc(byId[id].title.replace(/[?:].*$/, ''))}</a>`).join(', ')}.</p>` : '';
     return `<article class="f" id="f-${f.id}"><h3>${esc(f.title)}</h3>${f.about ? `<p class="about">${esc(f.about)}</p>` : ''}${sway}
-      <fieldset aria-label="${esc(f.title)}">${opts(shown)}${none.length ? `<details class="none"><summary>${plural(none.length, 'вариант не встретился', 'варианта не встретились', 'вариантов не встретились')} у языков этого типа</summary>${opts(none)}</details>` : ''}</fieldset>${hint}${cond}
+      <fieldset aria-label="${esc(f.title)}">${opts(shown)}${none.length ? `<details class="none"><summary>${plural(none.length, 'вариант не встретился', 'варианта не встретились', 'вариантов не встретились')} у языков этого типа</summary>${opts(none)}</details>` : ''}</fieldset>${hint}${cond}${f.id === '13A' ? tonePart() : ''}
       <div class="fx">${chosen ? `<label>Как это выглядит в вашем языке <input id="n-${f.id}" data-note="${f.id}" maxlength="400" value="${esc(st.notes[f.id] || '')}" autocomplete="off"></label>${lock ? '' : `<button class="link" data-reset="${f.id}">Снять выбор</button>`}` : ''}${st.op.includes(f.id) ? `<button class="link" data-shut="${f.id}">Снова определять автоматически</button>` : ''}
       <a href="${src}">${base}, ${plural(s.n, 'язык', 'языка', 'языков')}${s.group ? ' этого типа' : ''}</a></div></article>`;
   }
@@ -553,6 +625,7 @@
   function soundsHead() {
     const c = st.ph.filter(s => PH_LIST[PH_NUM[s]].k === 'C'), v = st.ph.filter(s => PH_LIST[PH_NUM[s]].k === 'V'), base = phBase(), lack = lacking(base);
     return `<p class="set">${st.ph.length ? `<span>Согласные (${c.length}): <b>${c.map(esc).join(' ') || '–'}</b></span><span>Гласные (${v.length}): <b>${v.map(esc).join(' ') || '–'}</b></span>` : 'Набор пуст. Отмечайте звуки в таблице или возьмите случайный набор.'}</p>
+      ${toned(st) ? `<p class="about">Тоны: ${tonesText()}. <a href="#fonol" data-go="13A">Изменить тоны</a></p>` : ''}
       ${st.ph.length > 5 ? (p => `<p class="about">Фонетическая сложность: <b>${dec(p.score)} из 10</b>, ${level(p.score)}. <a href="#itog">Из чего она складывается</a></p>`)(phonNow()) : ''}
       <p class="about">Можно начать и с письма: <a href="#pismo">выберите письменность</a>, и приложение возьмёт звуки из неё.</p>
       <div class="row"><button id="phrand">Случайный набор</button><button id="phwords"${c.length && v.length ? '' : ' disabled'}>Придумать слова из этих звуков</button><button id="phclear"${st.ph.length ? '' : ' disabled'}>Очистить набор</button></div>
@@ -682,15 +755,25 @@
     };
     const part = (k, t) => { const l = st.ph.filter(s => PH_LIST[PH_NUM[s]].k === k); return l.length ? `<h4>${t}</h4><div class="als">${l.map(cell).join('')}</div>` : ''; };
     const mute = sc?.kind === 'c' && st.ph.filter(s => isV(s) && map[s]?.q === 'skip');
-    const words = LEX.words.map(([k, t, d]) => [writeWord(st.lex[k] || d, sc, map, st.ph, st.wl), st.lex[k] || d, t]);
+    const words = LEX.words.map(([k, t, d]) => [put(form(k, d), sc, map), form(k, d), t]);
     const left = unused.filter(l => l.col == null).map(l => l.v.split(/[\/,]/)[0]);
     return `<h3 class="sub">Алфавит вашего языка</h3><p class="lead">${!sc ? 'Впишите свою букву для каждого звука. Можно взять знаки из любой письменности, сочетания и даже эмодзи.' : 'sh'.includes(sc.kind) ? 'Знаки этого письма обозначают слоги, поэтому они распределены автоматически.' : 'Серым показана буква, которую предлагает приложение. Впишите свою, если хотите заменить.'}</p>
       ${part('C', 'Согласные')}${part('V', 'Гласные')}
       ${mute?.length ? `<p class="about">Это письмо гласных не показывает. Можно оставить так, а можно их записывать.</p><div class="row"><button data-vow="mat">Писать буквами согласных, как в иврите</button><button data-vow="own">Дать каждому гласному свой знак</button>${mute.some(s => st.wl[s]) ? '<button data-vow="">Снова не писать</button>' : ''}</div>` : ''}
+      ${toneWriting(sc)}
       ${signTable(sc, map)}
       ${sc?.kind !== 'x' && left.length ? `<p class="about">Не понадобились: ${wr(left.map(esc).join(' '), sc)}</p>` : ''}
       <h4>Слова</h4><div class="als wd" id="alwords">${wordCells(words, sc)}</div>`;
   }
+  function toneWriting(sc) {
+    const set = tonesOf(st); if (!set.length) return '';
+    const signs = toneSigns(sc, set, st.tm, st.ts), auto = toneSigns(sc, set, st.tm), real = Object.values(toneSigns(sc, set)).some(Boolean);
+    const modes = [...(real ? [['', TONE_SIGNS[sc?.id] ? 'Знаками этого письма' : 'Значками над гласными']] : []), ['num', 'Цифрой после слога'], [real ? 'none' : '', 'Не писать']], cur = !real && st.tm === 'none' ? '' : st.tm;
+    return `<h4>Тоны на письме</h4><p class="about">${real ? '' : 'В этом письме своих знаков для тонов приложение не знает. '}Можно вписать для каждого тона свой знак. Значок встанет над гласным, а буква или цифра – после слога.</p>
+      <div class="row">${modes.map(([m, t]) => `<button data-tmode="${m}" aria-pressed="${m === cur}">${t}</button>`).join('')}</div>
+      <div class="als">${set.map(t => `<div class="al"><b>a${TONE[t].mark} ${pitchOf(t, set)}</b><input class="scr"${face(sc)} id="ts-${t}" data-ts="${t}" maxlength="8" aria-label="Знак для тона: ${TONE[t].title}" value="${esc(st.ts[t] || '')}" placeholder="${esc(/^\p{M}/u.test(auto[t]) ? '◌' + auto[t] : auto[t] || '–')}" autocomplete="off" autocapitalize="off" spellcheck="false"><small>${TONE[t].title}</small></div>`).join('')}</div>`;
+  }
+  const wordsNow = () => { const sc = scriptById[st.scr], { map } = curFit(); return wordCells(LEX.words.map(([k, t, d]) => [put(form(k, d), sc, map), form(k, d), t]), sc); };
   // Таблица знаков: нажать знак и отметить, какие звуки он передаёт. Знаку можно дать несколько звуков
   const signsOf = sc => (sc.signs || sc.map.filter(([k]) => k[0][0] !== '^').map(([k, v]) => [v.split('/')[0], k.join(', ')]));
   const signNow = (sc, map, s) => st.wl[s] || (map[s]?.l && !map[s].mark ? (map[s].l.v || '').split('/')[0] : '');
@@ -762,14 +845,14 @@
   function drawLex() {
     const T = { words: 'Корни', small: 'Служебные слова', affixes: 'Приставки и суффиксы' };
     $('view').innerHTML = `<h2>Слова и аффиксы</h2><p class="lead">Впишите формы своего языка: они сразу появятся в предложении наверху. Пока поле пустое, работает форма-образец, она видна серым.</p>` +
-      Object.entries(LEX).map(([g, l]) => `<h3 class="g">${T[g]}</h3><div class="lex">${l.map(([k, t, d]) => `<label>${t}<input id="x-${k}" data-lex="${k}" maxlength="40" placeholder="${d}" value="${esc(st.lex[k] || '')}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>`).join('')}</div>`).join('') +
-      '<p class="lead">Стоять аффикс будет там, где велит грамматика: перед корнем или после него.</p>';
+      Object.entries(LEX).map(([g, l]) => `<h3 class="g">${T[g]}</h3><div class="lex">${l.map(([k, t, d]) => `<label>${t}<input id="x-${k}" data-lex="${k}" maxlength="40" placeholder="${esc(form(k, d))}" value="${esc(st.lex[k] || '')}" autocomplete="off" autocapitalize="off" spellcheck="false"></label>`).join('')}</div>`).join('') +
+      '<p class="lead">Стоять аффикс будет там, где велит грамматика: перед корнем или после него.</p>' + toneBar();
   }
 
   // ---------- список Сводеша ----------
-  const swWrite = (w, sc, map) => (w && st.scr ? wr(esc(writeWord(w, sc, map, st.ph, st.wl)), sc) : '');
+  const swWrite = (w, sc, map) => (w && st.scr ? wr(esc(put(w, sc, map)), sc) : '');
   // Слово целиком раскладывается на звуки набора?
-  const swStray = () => { const re = new RegExp(`^(?:${[...st.ph].sort((a, b) => b.length - a.length).join('|')})*$`, 'u'); return swRows(st).filter(([k]) => st.lex[k] && !re.test(st.lex[k].normalize('NFD').replace(/c\u0327/g, 'ç').replace(/g/g, 'ɡ'))).length; };
+  const swStray = () => { const re = new RegExp(`^(?:${[...st.ph].sort((a, b) => b.length - a.length).join('|')})*$`, 'u'); return swRows(st).filter(([k]) => st.lex[k] && !re.test(dropTones(st.lex[k]).normalize('NFD').replace(/c\u0327/g, 'ç').replace(/g/g, 'ɡ'))).length; };
   function drawSwadesh() {
     const rows = swRows(st), done = rows.filter(([k]) => st.lex[k]).length, ok = st.ph.some(s => PH_LIST[PH_NUM[s]].k === 'C') && st.ph.some(s => PH_LIST[PH_NUM[s]].k === 'V');
     const sc = scriptById[st.scr], { map } = curFit(), stray = ok ? swStray() : 0, first = {};
@@ -779,18 +862,18 @@
       ${ok ? '' : '<p class="cond">Чтобы придумать слова, нужны согласные и гласные. <a href="#fonet">Выбрать звуки</a></p>'}
       <div class="row"><button id="swmake"${ok ? '' : ' disabled'}>${done > 20 ? 'Придумать заново' : 'Придумать 100 слов'}</button><button id="swcopy"${done ? '' : ' disabled'}>Скопировать список</button><button id="dxsw"${done ? '' : ' disabled'}>Список в Word</button></div>
       <p class="about" role="status">${done ? `Заполнено: ${done} из ${rows.length}. Любое слово можно исправить, при новой генерации ваши слова останутся.` : 'Список пока пуст.'}${stray ? ` <b>В ${plural(stray, 'слове', 'словах', 'словах')} есть звуки, которых нет в наборе.</b>` : ''}</p>
-      <ol class="sw">${rows.map(([k, t], i) => `<li><label for="x-${k}"><i>${i + 1}</i> ${t}</label><input id="x-${k}" data-lex="${k}" maxlength="40" value="${esc(st.lex[k] || '')}" placeholder="–" autocomplete="off" autocapitalize="off" spellcheck="false"><span data-sw="${k}">${swWrite(st.lex[k], sc, map)}</span><small>${twin(k)}</small></li>`).join('')}</ol>
+      <ol class="sw">${rows.map(([k, t], i) => `<li><label for="x-${k}"><i>${i + 1}</i> ${t}</label><input id="x-${k}" data-lex="${k}" maxlength="40" value="${esc(st.lex[k] || '')}" placeholder="–" autocomplete="off" autocapitalize="off" spellcheck="false"><span data-sw="${k}">${swWrite(st.lex[k], sc, map)}</span><small>${twin(k)}</small></li>`).join('')}</ol>${toneBar()}
       <p class="about">Одинаковые слова у пар вроде «кора» и «кожа» не ошибка: во многих языках это одно слово. Здесь показаны корни, а приставки и суффиксы добавит грамматика.</p>`;
   }
-  const swText = () => { const sc = scriptById[st.scr], { map } = curFit(); return swRows(st).map(([k, t], i) => [i + 1, t, st.lex[k] || '', ...(st.scr && st.lex[k] ? [writeWord(st.lex[k], sc, map, st.ph, st.wl)] : [])].join('\t')).join('\n'); };
+  const swText = () => { const sc = scriptById[st.scr], { map } = curFit(); return swRows(st).map(([k, t], i) => [i + 1, t, st.lex[k] || '', ...(st.scr && st.lex[k] ? [put(st.lex[k], sc, map)] : [])].join('\t')).join('\n'); };
 
-  const gloss = () => ['pos', 'neg', 'q'].map(m => { const w = buildSentence(st.ch, st.lex, m).words; return [w.map(x => x.m.map(y => y[0]).join('-')).join(' '), w.map(x => x.m.map(y => y[1]).join('-')).join(' ')]; });
+  const gloss = () => ['pos', 'neg', 'q'].map(m => { const w = buildSentence(st.ch, lexNow(), m).words; return [w.map(x => x.m.map(y => y[0]).join('-')).join(' '), w.map(x => x.m.map(y => y[1]).join('-')).join(' ')]; });
   function markdown() {
     const o = [`# ${st.name || 'Без названия'}: очерк грамматики`, ''];
     const tr = ['Большая собака старика увидела этих двух кошек в доме.', 'Большая собака старика не увидела этих двух кошек в доме.', 'Большая собака старика увидела этих двух кошек в доме?'];
     gloss().forEach(([a, b], i) => o.push(`> **${a}**  `, `> ${b}  `, `> ${tr[i]}`, ''));
     if (st.type) o.push(`**Тип:** ${typeById[st.type].title.toLowerCase()}`, '');
-    if (st.ph.length) o.push('## Звуки', '', ...['C', 'V'].map(k => `- ${k === 'C' ? 'Согласные' : 'Гласные'}: ${st.ph.filter(x => PH_LIST[PH_NUM[x]].k === k).join(' ') || '–'}`), '');
+    if (st.ph.length) o.push('## Звуки', '', ...['C', 'V'].map(k => `- ${k === 'C' ? 'Согласные' : 'Гласные'}: ${st.ph.filter(x => PH_LIST[PH_NUM[x]].k === k).join(' ') || '–'}`), ...(toned(st) ? [`- Тоны: ${tonesText()}`] : []), '');
     for (const s of S) {
       const l = F.filter(f => f.sec === s.id && st.ch[f.id] != null);
       const pr = s.id === 'fonol' ? PROCS.filter(p => st.proc.includes(p.id)) : [];
@@ -820,19 +903,20 @@
     const sc = scriptById[st.scr], { map } = curFit(), all = swRows(st), n = all.filter(([k]) => st.lex[k]).length;
     return [['p', `Самые устойчивые понятия языка, по списку Морриса Сводеша.${n < all.length ? ` Заполнено ${n} из ${all.length}.` : ''}`],
       ['table', st.scr ? [8, 36, 28, 28] : [8, 50, 42], ['№', 'Значение', 'Слово (МФА)', ...(st.scr ? ['Запись'] : [])],
-        all.map(([k, t], i) => [String(i + 1), t, ipa(st.lex[k] || '–'), ...(st.scr ? [st.lex[k] ? inWord(writeWord(st.lex[k], sc, map, st.ph, st.wl), sc) : '–'] : [])])]];
+        all.map(([k, t], i) => [String(i + 1), t, ipa(st.lex[k] || '–'), ...(st.scr ? [st.lex[k] ? inWord(put(st.lex[k], sc, map), sc) : '–'] : [])])]];
   }
   function docGrammar() {
     const o = [], sc = scriptById[st.scr], { map } = curFit(), row = f => { const v = valOf(f, st.ch[f.id]), x = stat(f), s = (t, more) => ({ t, soft: 1, br: 1, ...more }); return [f.title, [{ t: v.label, b: 1 }, ...(v.ex ? [s(`${v.ex[0]}: ${v.ex[1]}`)] : []), ...(st.notes[f.id] ? [s(`Заметка: ${st.notes[f.id]}`, { i: 1 })] : [])], `${pct(x.c[v.v], x.n)}${st.type && !x.group ? ' всех' : ''}`]; };
     if (st.type) o.push(['p', [{ t: 'Тип языка: ', b: 1 }, typeById[st.type].title.toLowerCase()]]);
     const tr = ['Большая собака старика увидела этих двух кошек в доме.', 'Большая собака старика не увидела этих двух кошек в доме.', 'Большая собака старика увидела этих двух кошек в доме?'];
-    const said = ['pos', 'neg', 'q'].map(m => buildSentence(st.ch, st.lex, m).words.map(x => x.m));
+    const said = ['pos', 'neg', 'q'].map(m => buildSentence(st.ch, lexNow(), m).words.map(x => x.m));
     o.push(['h1', 'Образец предложения']);
     said.forEach((w, i) => { o.push(['h2', ['Утверждение', 'Отрицание', 'Вопрос'][i]]); if (st.scr) o.push(['p', inWord(written(['pos', 'neg', 'q'][i]), sc)]); o.push(['gloss', w.map(m => [m.map(y => y[0]).join('-'), m.map(y => y[1]).join('-')])], ['p', `«${tr[i]}»`]); });
     // Только те служебные слова и аффиксы, которые нужны этой грамматике
-    const forms = new Set(said.flat().flatMap(m => m.map(y => y[0]))), need = [...LEX.small.map(x => [...x, 'слово']), ...LEX.affixes.map(x => [...x, 'аффикс'])].map(([k, t, d, kind]) => [st.lex[k] || d, t, kind]).filter(x => forms.has(x[0]));
+    const forms = new Set(said.flat().flatMap(m => m.map(y => y[0]))), need = [...LEX.small.map(x => [...x, 'слово']), ...LEX.affixes.map(x => [...x, 'аффикс'])].map(([k, t, d, kind]) => [form(k, d), t, kind]).filter(x => forms.has(x[0]));
     if (need.length) o.push(['h1', 'Служебные слова и аффиксы'], ['table', [25, 50, 25], ['Форма', 'Значение', 'Вид'], need.map(([w, t, kind]) => [ipa(w), t, kind])]);
     if (st.ph.length) o.push(['h1', 'Звуки'], ...['C', 'V'].map(k => ['p', [{ t: k === 'C' ? 'Согласные: ' : 'Гласные: ', b: 1 }, ipa(st.ph.filter(x => PH_LIST[PH_NUM[x]].k === k).join(', ') || '–')]]));
+    if (toned(st)) o.push(['p', [{ t: 'Тоны: ', b: 1 }, ipa(tonesText())]]);
     if (st.scr) o.push(['h1', 'Алфавит'], ['p', `Письмо: ${sc ? sc.title : 'своё'}${rareFont(sc)}`], ['table', [50, 50], ['Звук', 'Буква'], st.ph.map(x => [ipa(x), inWord(st.wl[x] || (sc && letterOf(sc, map, x)) || '–', sc)])]);
     for (const s of S) {
       // Звуки уже перечислены выше, поэтому из ответов о них берём только те, к которым есть заметка
@@ -880,7 +964,7 @@
       <p class="about">${swDone() ? 'Один список слов можно сохранить на странице <a href="#svodesh">«Список Сводеша»</a>.' : 'Чтобы добавить в файл слова, сначала придумайте их на странице <a href="#svodesh">«Список Сводеша»</a>.'}</p>
       <section><h3 class="g">Редкие сочетания</h3>${bad.length ? `<ul>${bad.slice(0, 8).map(b => `<li>${name(b.a)} и ${name(b.b)}<small>${b.obs ? 'Вместе только в ' + b.obs : 'Вместе ни разу'} из ${b.n}; при независимых признаках было бы около ${Math.round(b.exp)}. <a href="#${byId[b.b].sec}" data-go="${b.b}">Изменить</a></small></li>`).join('')}</ul>${bad.length > 8 ? `<p>И ещё ${bad.length - 8}.</p>` : ''}<p class="about">Это не запрет: редкое сочетание делает язык необычным. Но «ни разу» часто значит, что ответы противоречат друг другу.</p>` : '<p>Их нет: все выбранные пары обычны для языков мира.</p>'}</section>
       <p>Насколько язык сложен, своеобразен и на какие языки похож: <a href="#itog">итог</a>.</p>
-      <div class="sk"><h3>Основа</h3><dl><div><dt>Тип языка</dt><dd>${st.type ? `${typeById[st.type].title}; проценты ниже – внутри этого типа` : 'любой'}</dd></div>${st.ph.length ? ['C', 'V'].map(k => `<div><dt>${k === 'C' ? 'Согласные' : 'Гласные'}</dt><dd class="ipa">${st.ph.filter(x => PH_LIST[PH_NUM[x]].k === k).map(esc).join(' ') || '–'}</dd></div>`).join('') : ''}${st.proc.length ? `<div><dt>Звуковые процессы</dt><dd>${PROCS.filter(p => st.proc.includes(p.id)).map(p => p.title.toLowerCase()).join(', ')}</dd></div>` : ''}${st.scr ? `<div><dt>Письменность</dt><dd>${scriptById[st.scr]?.title || 'своя'}${wr(esc(written('pos')), scriptById[st.scr])}</dd></div>` : ''}</dl>${S.map(s => { const l = F.filter(f => f.sec === s.id && st.ch[f.id] != null); return l.length ? `<h3>${s.title}</h3><dl>${l.map(f => { const v = valOf(f, st.ch[f.id]), x = stat(f); return `<div><dt>${esc(f.title)}</dt><dd>${esc(v.label)}, ${pct(x.c[v.v], x.n)}${st.notes[f.id] ? `<q>${esc(st.notes[f.id])}</q>` : ''}</dd></div>`; }).join('')}</dl>` : ''; }).join('')}</div>
+      <div class="sk"><h3>Основа</h3><dl><div><dt>Тип языка</dt><dd>${st.type ? `${typeById[st.type].title}; проценты ниже – внутри этого типа` : 'любой'}</dd></div>${st.ph.length ? ['C', 'V'].map(k => `<div><dt>${k === 'C' ? 'Согласные' : 'Гласные'}</dt><dd class="ipa">${st.ph.filter(x => PH_LIST[PH_NUM[x]].k === k).map(esc).join(' ') || '–'}</dd></div>`).join('') : ''}${toned(st) ? `<div><dt>Тоны</dt><dd>${tonesText()}</dd></div>` : ''}${st.proc.length ? `<div><dt>Звуковые процессы</dt><dd>${PROCS.filter(p => st.proc.includes(p.id)).map(p => p.title.toLowerCase()).join(', ')}</dd></div>` : ''}${st.scr ? `<div><dt>Письменность</dt><dd>${scriptById[st.scr]?.title || 'своя'}${wr(esc(written('pos')), scriptById[st.scr])}</dd></div>` : ''}</dl>${S.map(s => { const l = F.filter(f => f.sec === s.id && st.ch[f.id] != null); return l.length ? `<h3>${s.title}</h3><dl>${l.map(f => { const v = valOf(f, st.ch[f.id]), x = stat(f); return `<div><dt>${esc(f.title)}</dt><dd>${esc(v.label)}, ${pct(x.c[v.v], x.n)}${st.notes[f.id] ? `<q>${esc(st.notes[f.id])}</q>` : ''}</dd></div>`; }).join('')}</dl>` : ''; }).join('')}</div>
       <h3 class="g">Открыть сохранённый код</h3><label>Вставьте код языка<textarea id="code" spellcheck="false"></textarea></label><p><button id="load">Открыть</button></p>`;
   }
   // ---------- итог ----------
@@ -1096,6 +1180,7 @@
       <p>Для хорошо описанных семей (тюркских, индоевропейских, эскимосско-алеутских, ирокезских и других) и нескольких отдельных языков тип задан вручную, по традиционному описанию. Тип известен у ${all} языков из ${NL}. Остальные видны только в режиме «Любой тип». Часть отличий между группами следует из самого правила.</p>
       <h3 class="g">Звуки</h3><p>Для каждого языка взято одно описание из PHOIBLE: если их несколько, то самое похожее на остальные. Мелкие различия транскрипции сглажены: например, зубное t̪ показано отдельно, только если язык отличает его от t. В таблицу вошли звуки, известные хотя бы в 10 языках. Австралийские и африканские языки в базе представлены подробнее прочих, и это влияет на проценты.</p>
       <p>Признаки, которые следуют из вашего набора, приложение определяет само. На реальных языках его ответ совпадает с WALS в 69–97% случаев, смотря по признаку: описания в двух базах иногда расходятся.</p>
+      <h3 class="g">Откуда тоны</h3><p>Какие тоны есть в языках, взято из PHOIBLE. Высоту там записывают по-разному, поэтому тоны сведены к ${TONES.length} видам по их месту среди остальных тонов языка. Например, верхний ровный тон считается высоким, если над ним нет другого. В словах тоны расставляются случайно, частые в мире попадаются чаще.</p>
       <h3 class="g">Коротко о языках</h3><p>Карточки на главной странице собраны из тех же баз: семья из Glottolog и WALS, страна из WALS, порядок слов, падежи, род и тоны из WALS, а где их там нет – из Grambank. «Необычное» – ответы, которые есть не больше чем у 8% языков мира. Чем больше признаков описано, тем полнее будет основа.</p>
       <h3 class="g">Письменность</h3><p>Какой язык чем пишется, взято из <a href="https://github.com/silnrsi/langtags">langtags</a>, открытой базы SIL International (лицензия MIT). Учтены только записи, которые подтвердили её редакторы: ${plural(both(scrAll, scrAll), 'язык', 'языка', 'языков')}. Указано основное современное письмо, поэтому древние и вторые письменности в доли не попали.</p>
       <p>Подбор сравнивает ваши звуки с ${window.SCRIPTS.length} образцами письма. Больше всего ценится своя буква для каждого звука. Дальше идут буква близкого звука, сочетание букв и буква с добавочным знаком. Близость звуков посчитана по признакам PHOIBLE. Лишние буквы немного снижают оценку, слоговое письмо проигрывает при сложных слогах, консонантное – там, где гласные важны. Это оценка удобства, а не единственно верный ответ.</p>
@@ -1131,11 +1216,13 @@
 
   // ---------- события ----------
   let goTo = null;
+  function setTones(l) { change(() => { st.tn = sortTones(l); st.ch['13A'] = st.tn.length > 2 ? 3 : 2; st.sample = false; }, '13A'); refresh('f-13A'); }
   function takeBase(i) {
     const ch = {};
     for (const f of F) { const c = COLS[f.id][i]; if (c && c !== '.') ch[f.id] = digit(c); }
+    if (!ch['13A'] && window.TONED[i]?.length > 1) ch['13A'] = window.TONED[i].length > 2 ? 3 : 2;
     const ph = (invOf[i] || []).map(n => PH_LIST[n].s);
-    change(() => { st = { ...st, ch, ph: [], scr: '', wl: {}, im: {}, op: [], keep: [], notes: {}, sample: false }; if (ph.length) { setSounds(ph); if (st.auto.length) newWords(st); }
+    change(() => { st = { ...st, ch, tn: sortTones([...(window.TONED[i] || '')]), tm: '', ts: {}, ph: [], scr: '', wl: {}, im: {}, op: [], keep: [], notes: {}, sample: false }; if (ph.length) { setSounds(ph); if (st.auto.length) newWords(st); }
       const code = window.SCR[i] !== '.' && window.SCODES[window.SCR.codePointAt(i) - 256], own = code && st.ph.length && rankScripts(st.ph, st.ch['12A'], st.type === 'r').find(x => x.sc.code === code);
       if (own) { st.scr = own.sc.id; Object.assign(st.ch, scriptFacts(st.scr)); } });
     draw(); toast(`${LANGS[i]}: взято ${plural(Object.keys(st.ch).length, 'признак', 'признака', 'признаков')}` + (ph.length ? ` и ${plural(ph.length, 'звук', 'звука', 'звуков')}` : ''));
@@ -1146,6 +1233,19 @@
     else if (b.dataset.reset) { const id = b.dataset.reset; change(() => { delete st.ch[id]; }); refresh('f-' + id, `${id}-${byId[id].vals[0].v}`); }
     else if (b.dataset.free) { const id = b.dataset.free; change(() => { st.op.push(id); }); refresh('f-' + id); $('f-' + id)?.scrollIntoView({ block: 'center' }); $('f-' + id)?.querySelector('input')?.focus({ preventScroll: true }); }
     else if (b.dataset.shut) { const id = b.dataset.shut; change(() => { st.op = st.op.filter(x => x !== id); delete st.ch[id]; }); refresh(); toast('Вопрос снова определяется вашими ответами'); }
+    else if (b.dataset.tone || b.dataset.tset) {
+      const t = b.dataset.tone, l = t ? (st.tn.includes(t) ? st.tn.filter(x => x !== t) : [...st.tn, t]) : [...b.dataset.tset];
+      if (!l.length) return toast('Хотя бы один тон должен остаться. Если тонов нет, выберите «тонов нет» выше.');
+      setTones(l); document.querySelector(t ? `[data-tone="${t}"]` : `[data-tset="${b.dataset.tset}"]`)?.focus({ preventScroll: true });
+    }
+    else if (b.dataset.tmode != null) { const m = b.dataset.tmode; change(() => { st.tm = m; st.ts = {}; }); redoAlphabet(x => x.dataset.tmode === m); }
+    else if (b.id === 'tagain') { change(() => { for (const k of st.auto) st.lex[k] = dropTones(st.lex[k]); }); refresh('f-13A', 'tagain'); toast('Тоны в придуманных словах расставлены заново. Ваши слова не изменены.'); }
+    else if (b.id === 'tmine') { const l = bare(), to = toner(st); change(() => l.forEach(k => { st.lex[k] = to(st.lex[k]); })); refresh('f-13A', 'tw'); toast(`Тоны добавлены: ${plural(l.length, 'слово', 'слова', 'слов')}. Вернуть можно кнопкой «Отменить».`); }
+    else if (b.dataset.put != null) {
+      const e = lastLex && $(lastLex); if (!e || !e.value) return toast('Сначала нажмите на слово, где нужно поставить тон. Пустое поле надо заполнить.');
+      const r = toneAt(e.value, e.selectionStart ?? e.value.length, st.ph, b.dataset.put); if (!r) return toast('В этом слове нет гласного для тона.');
+      e.focus({ preventScroll: true }); e.value = r[0]; e.setSelectionRange(r[1], r[1]); e.dispatchEvent(new Event('input', { bubbles: true }));
+    }
     else if (b.dataset.go) goTo = b.dataset.go;
     else if (b.dataset.ph) { const s = b.dataset.ph, on = !st.ph.includes(s); seen = s; change(() => setSounds(on ? [...st.ph, s] : st.ph.filter(x => x !== s))); drawNav(); drawSentence(); syncSounds(); }
     else if (b.dataset.sign != null) { const c = b.dataset.sign, old = sign; sign = c && c !== sign ? c : null; redoAlphabet(x => x.dataset.sign === (c || old)); }
@@ -1173,11 +1273,11 @@
     else if (b.id === 'undo') { st = clean(JSON.parse(hist.pop())); save(); draw(true); }
     else if (b.id === 'clear') { change(() => { st = clean({}); }); seen = null; draw(); toast('Всё очищено. Вернуть можно кнопкой «Отменить».'); }
     else if (b.id === 'fill') { const n = F.length - decided(); if (!n) return toast('Все признаки уже выбраны.'); change(() => { fill(st); st.sample = false; }); draw(); toast(`Дополнено: ${plural(n, 'признак', 'признака', 'признаков')}`); }
-    else if (b.id === 'random') { change(() => { st = { ...st, ch: {}, ph: [], scr: '', wl: {}, im: {}, op: [], keep: [], notes: {}, sample: false }; fill(st); newWords(st); }); draw(); toast(st.type ? `Готова случайная грамматика, тип: ${typeById[st.type].title.toLowerCase()}` : 'Готова случайная грамматика'); }
+    else if (b.id === 'random') { change(() => { st = { ...st, ch: {}, tn: [], tm: '', ts: {}, ph: [], scr: '', wl: {}, im: {}, op: [], keep: [], notes: {}, sample: false }; fill(st); newWords(st); }); draw(); toast(st.type ? `Готова случайная грамматика, тип: ${typeById[st.type].title.toLowerCase()}` : 'Готова случайная грамматика'); }
     else if (b.id === 'qnext') { nextBatch(); draw(true); document.querySelector('.tiers').scrollIntoView({ block: 'start', behavior: 'instant' }); const i = $('queue').querySelector('input'); if (i) i.focus({ preventScroll: true }); }
     else if (['dxsw', 'dxgr', 'dxall'].includes(b.id)) saveDoc(b.id.slice(2));
     else if (b.id === 'cpmd') copy(markdown(), 'Очерк скопирован');
-    else if (b.id === 'cpjs') copy(JSON.stringify({ name: st.name, ch: st.ch, notes: st.notes, lex: st.lex, type: st.type, ph: st.ph, proc: st.proc, auto: st.auto, scr: st.scr, wl: st.wl, im: st.im, op: st.op, keep: st.keep, nat: st.nat, voc: st.voc, lvl: st.lvl, size: st.size }), 'Код языка скопирован');
+    else if (b.id === 'cpjs') copy(JSON.stringify({ name: st.name, ch: st.ch, notes: st.notes, lex: st.lex, type: st.type, ph: st.ph, proc: st.proc, auto: st.auto, scr: st.scr, wl: st.wl, tn: st.tn, tw: st.tw, tm: st.tm, ts: st.ts, im: st.im, op: st.op, keep: st.keep, nat: st.nat, voc: st.voc, lvl: st.lvl, size: st.size }), 'Код языка скопирован');
     else if (b.id === 'load') {
       let o; try { o = clean(JSON.parse($('code').value)); } catch { o = null; }
       if (!o || !(Object.keys(o.ch).length || Object.keys(o.lex).length || o.ph.length)) return toast('Код не распознан. Вставьте его целиком, от { до }.');
@@ -1193,7 +1293,7 @@
     }
     else if (t.name === 'scr') {
       const id = t.id;
-      change(() => { for (const k in scriptFacts(st.scr)) delete st.ch[k]; if (t.value !== st.scr) { st.wl = {}; sign = null; } st.scr = t.value; Object.assign(st.ch, scriptFacts(st.scr)); st.sample = false; });
+      change(() => { for (const k in scriptFacts(st.scr)) delete st.ch[k]; if (t.value !== st.scr) { st.wl = {}; st.tm = ''; st.ts = {}; sign = null; } st.scr = t.value; Object.assign(st.ch, scriptFacts(st.scr)); st.sample = false; });
       const y = t.getBoundingClientRect().top;
       drawNav(); drawSentence(); drawWriting(); drawList();
       const n = $(id); if (n) { scrollBy({ top: n.getBoundingClientRect().top - y, behavior: 'instant' }); n.focus({ preventScroll: true }); }
@@ -1205,6 +1305,8 @@
     else if (['nat', 'voc', 'lvl', 'size'].includes(t.id)) { const id = t.id; change(() => { st[id] = id === 'size' ? +t.value : t.value; }); draw(true); $(id)?.focus({ preventScroll: true }); }
     else if (t.dataset.keep) { const id = t.dataset.keep; change(() => { st.keep = t.checked ? [...st.keep, id] : st.keep.filter(x => x !== id); }); draw(true); $('keep-' + id)?.focus({ preventScroll: true }); }
     else if (t.id === 'takelang' && t.value) takeSounds(invOf[+t.value].map(n => PH_LIST[n].s), LANGS[+t.value]);
+    else if (t.id === 'tlike' && t.value) { setTones([...t.value]); $('tlike')?.focus({ preventScroll: true }); }
+    else if (t.id === 'tw') { change(() => { st.tw = t.value; }); refresh('f-13A', 'tw'); }
     else if (t.id === 'filter') { filter = t.value; drawList(); }
     else if (t.id === 'base' && t.value) { takeBase(+t.value); t.value = ''; }
     else if (t.id === 'langf') { langF = t.value; langN = 20; drawLangs(); }
@@ -1217,14 +1319,18 @@
   document.addEventListener('change', e => { if (e.target.id === 'scrg') { scrG = e.target.value; sift(); } });
   document.addEventListener('toggle', e => { if (e.target.matches?.('details.shut')) shutOpen = e.target.open; if (e.target.dataset?.scr != null) moreScr = e.target.open; if (e.target.dataset?.sgn != null) moreSgn = e.target.open; if (e.target.matches?.('details.odds')) oddOpen = e.target.open; if (e.target.matches?.('details.take')) takeOpen = e.target.open; if (e.target.dataset?.more) more[e.target.dataset.more] = e.target.open; }, true);
   let ty = null;   // одна отмена на одно редактирование поля
-  document.addEventListener('focusin', e => { if (e.target.matches('[data-note],[data-lex],[data-wl],#langname')) ty = JSON.stringify(st); });
+  document.addEventListener('focusin', e => { if (e.target.matches('[data-note],[data-lex],[data-wl],[data-ts],#langname')) ty = JSON.stringify(st); if (e.target.dataset?.lex) lastLex = e.target.id; });
+  // Кнопка тона не должна отбирать курсор у слова
+  document.addEventListener('pointerdown', e => { if (e.target.closest?.('[data-put]')) e.preventDefault(); });
+  document.addEventListener('mousedown', e => { if (e.target.closest?.('[data-put]')) e.preventDefault(); });
   document.addEventListener('input', e => {
     const t = e.target;
     if (t.id === 'q') { query = t.value; drawList(); return; }
-    const own = t.id === 'langname' || t.dataset.note || t.dataset.lex || t.dataset.wl; if (!own) return;
+    const own = t.id === 'langname' || t.dataset.note || t.dataset.lex || t.dataset.wl || t.dataset.ts; if (!own) return;
     if (ty) { hist.push(ty); ty = null; $('undo').disabled = false; }
     if (t.id === 'langname') st.name = t.value;
-    else if (t.dataset.wl) { const k = t.dataset.wl, v = t.value.trim(); if (v) st.wl[k] = v; else delete st.wl[k]; drawSentence(); const sc = scriptById[st.scr], { map } = curFit(); $('alwords').innerHTML = wordCells(LEX.words.map(([k, n, d]) => [writeWord(st.lex[k] || d, sc, map, st.ph, st.wl), st.lex[k] || d, n]), sc); }
+    else if (t.dataset.wl) { const k = t.dataset.wl, v = t.value.trim(); if (v) st.wl[k] = v; else delete st.wl[k]; drawSentence(); const sc = scriptById[st.scr], { map } = curFit(); $('alwords').innerHTML = wordCells(LEX.words.map(([k, n, d]) => [put(form(k, d), sc, map), form(k, d), n]), sc); }
+    else if (t.dataset.ts) { const k = t.dataset.ts, v = t.value.trim().replace('◌', ''); if (v) st.ts[k] = v; else delete st.ts[k]; drawSentence(); $('alwords').innerHTML = wordsNow(); }
     else if (t.dataset.note) st.notes[t.dataset.note] = t.value;
     else { const k = t.dataset.lex; st.lex[k] = t.value.trim(); st.auto = st.auto.filter(x => x !== k); drawSentence(); const o = document.querySelector(`[data-sw="${k}"]`); if (o) o.innerHTML = swWrite(st.lex[k], scriptById[st.scr], curFit().map); }
     save();
