@@ -212,7 +212,7 @@
   function newWords(s, hundred = Object.keys(s.lex).some(k => /^sw\d/.test(k) && s.lex[k])) {
     const had = new Set(), all = [...Object.entries(LEX).flatMap(([g, l]) => l.map(x => [x[0], g])), ...(hundred ? swRows(s).map(x => [x[0], x[2]]) : [])].filter(([k]) => !had.has(k) && had.add(k));
     const keys = all.filter(([k]) => !s.lex[k] || s.auto.includes(k)), mine = Object.entries(s.lex).filter(([k, v]) => v && !s.auto.includes(k)).map(x => x[1]);
-    const w = makeWords(s.ph, s.ch['12A'] || 2, s.ch['9A'] === 2, keys, mine, Math.random, toner(s));
+    const w = makeWords(s.ph, s.ch['12A'] || 2, s.ch['9A'] === 2, keys, mine, Math.random, toner(s), s.sy);
     if (!w) return 0;
     if (hundred) {
       const one = s.ch['39A'] === 2 ? [['sw3', 'sw1', 1]] : [];
@@ -260,7 +260,7 @@
   }
   const form = (k, d) => lexNow()[k] || d;
   // Записать слово выбранным письмом вместе с тонами. Знаки, вписанные вручную, относятся только к своему письму
-  const put = (w, sc, map, own = st.wl) => writeWord(w, sc, map, st.ph, own, toned(st) ? toneSigns(sc, tonesOf(st), own === st.wl ? st.tm : '', own === st.wl ? st.ts : {}) : null);
+  const put = (w, sc, map, own = st.wl) => writeWord(w.replace(/∅/g, ''), sc, map, st.ph, own, toned(st) ? toneSigns(sc, tonesOf(st), own === st.wl ? st.tm : '', own === st.wl ? st.ts : {}) : null);
   const toneName = t => `${TONE[t].title} a${TONE[t].mark} ${pitchOf(t, st.tn)}`;
   const tonesText = () => tonesOf(st).map(toneName).join(', ') + (st.tn.length === 1 ? ', остальные слоги без тона' : oneTone(st) ? '; один тон на слово' : '; у каждого слога свой тон');
   const bare = () => Object.keys(st.lex).filter(k => st.lex[k] && !st.auto.includes(k) && (oneTone(st) ? !hasTone(st.lex[k]) && lacksTone(st.lex[k], st.ph) : lacksTone(st.lex[k], st.ph)));
@@ -334,7 +334,7 @@
   const SAMPLE = { ch: { '20A': 1, '26A': 2, '30A': 1, '33A': 2, '37A': 3, '49A': 6, '51A': 1, '66A': 1, '69A': 2, '81A': 1, '83A': 1, '85A': 1, '86A': 1, '87A': 1, '88A': 1, '89A': 1, '98A': 2, '102A': 2, '112A': 1, '143A': 4, '92A': 2, '116A': 1, '12A': 2, '13A': 1, '14A': 6 }, name: 'Тавори', notes: {}, lex: {}, sample: true, type: 'a', ph: 'p b t d k ɡ m n ŋ v s l r j w i u e o a'.split(' '), proc: ['nasal'], scr: 'geor' };
   const natives = nativeList(), VOC = { new: ['придуманы с нуля', 1], half: ['частью знакомы', 0.5], known: ['почти все знакомы', 0.1] };
   const clean = o => {
-    const s = { ch: {}, notes: {}, lex: {}, name: '', sample: false, type: '', tn: [], tw: 'syl', tm: '', ts: {}, ph: [], proc: [], auto: [], scr: '', wl: {}, im: {}, op: [], keep: [], nat: 'Русский', voc: 'new', lvl: 'C1', size: 0 };
+    const s = { ch: {}, notes: {}, lex: {}, name: '', sample: false, sy: null, sh: [], fm: { n: 1, v: 1, s: 0, a: {}, t: {}, w: {} }, wf: { c: {}, w: {} }, hi: '', hp: '', pn: '', par: '', type: '', tn: [], tw: 'syl', tm: '', ts: {}, ph: [], proc: [], auto: [], scr: '', wl: {}, im: {}, op: [], keep: [], nat: 'Русский', voc: 'new', lvl: 'C1', size: 0 };
     if (!o || typeof o !== 'object') return s;
     for (const [k, v] of Object.entries(o.ch || {})) if (byId[k] && valOf(byId[k], v)) s.ch[k] = v;
     for (const [k, v] of Object.entries(o.notes || {})) if (byId[k] && typeof v === 'string') s.notes[k] = v.slice(0, 400);
@@ -360,15 +360,33 @@
     if (Object.values(CEFR).some(l => l.words === o.size)) s.size = o.size;
     for (const [k, m] of Object.entries(o.im || {})) if (byId[k] && m && typeof m === 'object') s.im[k] = { v: Number.isInteger(m.v) ? m.v : null, old: valOf(byId[k], m.old) ? m.old : null };
     Object.assign(s.ch, derive(s));
+    cleanMore(o, s);
     settle(s);
     tune(s);
     return s;
   };
   let st = { ch: {}, im: {}, op: [], type: '' }, hist = [], mode = 'pos', query = '', filter = 'all', view = 'tip', seen = null, more = { C: false, V: false };
-  let kept = null;
-  try { kept = JSON.parse(localStorage.getItem(KEY)); } catch { /* хранилище недоступно */ }
+  // Открытый язык лежит под KEY, как и раньше, а список всех языков – под ALL: { cur, list: [{ id, at, st }] }
+  const ALL = 'conlang-projects-v1', store = { get: k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } } };
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  let kept = store.get(KEY), projects = { cur: '', list: [] }, full = false;
   st = clean(kept || SAMPLE);
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch { /* хранилище недоступно */ } };
+  function loadProjects(o) {
+    const l = Array.isArray(o?.list) ? o.list.filter(x => x && typeof x.id === 'string' && x.st).map(x => ({ id: x.id, at: +x.at || 0, st: clean(x.st) })) : [];
+    projects = { cur: l.some(x => x.id === o.cur) ? o.cur : '', list: l };
+    if (!projects.cur) { projects.cur = newId(); projects.list.unshift({ id: projects.cur, at: Date.now(), st }); }
+    else projects.list.find(x => x.id === projects.cur).st = st;
+  }
+  loadProjects(store.get(ALL));
+  const save = () => { const me = projects.list.find(x => x.id === projects.cur); me.st = st; me.at = Date.now(); const ok = store.set(KEY, st) & store.set(ALL, projects); if (!ok && !full) { full = true; if (projects.list.length > 1) toast('Память браузера заполнена или закрыта. Сохраните языки в файл на странице «Мои языки».'); } };
+  function openProject(id) { const x = projects.list.find(y => y.id === id); if (!x) return; projects.cur = id; st = x.st = clean(JSON.parse(JSON.stringify(x.st))); hist = []; seen = null; tuned = ''; const at = x.at; save(); x.at = at; store.set(ALL, projects); }
+  // Номера из файла могут совпасть с уже занятыми: тогда даём новые и поправляем ссылки на предка
+  function addProjects(l, go) {
+    const map = {}; for (const x of l) if (x.id) map[x.id] = projects.list.some(y => y.id === x.id) ? newId() : x.id;
+    const add = l.map(x => ({ id: x.id ? map[x.id] : newId(), at: Date.now(), st: { ...x.st, par: map[x.st.par] || x.st.par } }));
+    projects.list.push(...add); if (go) openProject(add[0].id); else save();
+  }
+  function dropProject(id) { const x = projects.list.find(y => y.id === id); if (projects.list.length < 2 || !x) return; projects.list = projects.list.filter(y => y !== x); if (projects.cur === id) openProject(projects.list.toSorted((a, b) => b.at - a.at)[0].id); else save(); }
   const change = (fn, lead) => { hist.push(JSON.stringify(st)); if (hist.length > 60) hist.shift(); fn(); const r = settle(st, lead); tune(st); save(); return r; };
   let tt;
   const toast = m => { $('toast').textContent = m; $('toast').classList.add('on'); clearTimeout(tt); tt = setTimeout(() => $('toast').classList.remove('on'), 3200); };
@@ -397,7 +415,7 @@
   const loadFont = (f, text) => { if (!f || loaded.has(f)) return; loaded.add(f); const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = window.OFFLINE || f.startsWith('Z ') ? `fonts/${f.replace(/ /g, '-')}.css` : `https://fonts.googleapis.com/css2?family=${f.replace(/ /g, '+')}&display=swap${text ? '&text=' + encodeURIComponent(text) : ''}`; document.head.append(l); };
   // Буква и знак над ней должны прийти в одном файле шрифта, иначе на телефоне вместо пары будут квадраты.
   // Google делит шрифт по алфавитам, поэтому просим один файл со всеми знаками МФА, латиницы, кириллицы и греческого.
-  const GENT = [...new Set(PH_LIST.map(p => p.s).join('') + window.SCRIPTS.filter(x => !x.font).map(x => { const t = x.map.map(m => m[1]).join('') + Object.values(x.opt).join(''); return t + t.toUpperCase(); }).join('') + MARKS.join('') + TONES.map(t => 'a' + t.mark + t.pitch).join('') + 'ʼʻˇˆ˜¹²³⁴⁵⁶⁷⁸⁹⁰ˊˋ◌ ')].sort().join('');
+  const GENT = [...new Set(PH_LIST.map(p => p.s).join('') + window.SCRIPTS.filter(x => !x.font).map(x => { const t = x.map.map(m => m[1]).join('') + Object.values(x.opt).join(''); return t + t.toUpperCase(); }).join('') + MARKS.join('') + TONES.map(t => 'a' + t.mark + t.pitch).join('') + 'ʼʻˇˆ˜¹²³⁴⁵⁶⁷⁸⁹⁰ˊˋ◌ˈ∅→ ')].sort().join('');
   loadFont('Gentium Plus', GENT);
   const curFit = () => (scriptById[st.scr] ? fitScript(st.ph, scriptById[st.scr], st.ch['12A'], st.type === 'r', st.wl) : { map: {}, unused: [] });
   // Перечисляем только нужные шрифты: длинный список на каждой строке подвешивает браузер.
@@ -435,6 +453,7 @@
     scriptFont(sc);
     $('inscript').hidden = !t || (st.scr === 'own' && !Object.keys(st.wl).length);
     $('inscript').innerHTML = t ? wr(esc(t), sc) : '';
+    const say = more2.said(); $('said').hidden = !say; $('said').textContent = say ? `Произносится: ${say}` : '';
     $('trans').textContent = { pos: '«Большая собака старика увидела этих двух кошек в доме»', neg: '«Большая собака старика не увидела этих двух кошек в доме»', q: '«Большая собака старика увидела этих двух кошек в доме?»' }[mode];
     $('why').textContent = used.length
       ? `Схему сейчас определяют ${plural(used.length, 'признак', 'признака', 'признаков')}. Где выбора ещё нет, взят порядок SVO и определения впереди. Подчёркивания – как в школьном разборе.`
@@ -451,7 +470,7 @@
     baseFor = st.type;
     $('base').innerHTML = '<option value="">выбрать…</option>' + rich.filter(([i]) => !st.type || window.TYPE[i] === st.type).map(([i, n]) => `<option value="${i}">${esc(LANGS[i])} (${n})</option>`).join('');
   }
-  const START = [['tip', 'Тип языка'], ['ochered', 'Очередь выбора']], EXTRA = [['slova', 'Слова и аффиксы'], ['ocherk', 'Очерк грамматики'], ['svodesh', 'Список Сводеша: 100 слов'], ['itog', 'Итог: сложность, изучение, уникальность, сходство'], ['dannye', 'Откуда данные']];
+  const START = [['start', 'Быстрый старт'], ['yazyki', 'Мои языки'], ['tip', 'Тип языка'], ['ochered', 'Очередь выбора']], EXTRA = [['slova', 'Слова и аффиксы'], ['formy', 'Таблицы форм'], ['slovotest', 'Тест словообразования'], ['istoria', 'История языка'], ['ocherk', 'Очерк грамматики'], ['svodesh', 'Список Сводеша: 100 слов'], ['itog', 'Итог: сложность, изучение, уникальность, сходство'], ['dannye', 'Откуда данные']];
   function drawNav() {
     const cnt = {}, all = {};
     for (const f of F) { all[f.sec] = (all[f.sec] || 0) + 1; if (st.ch[f.id] != null || shut(f.id)) cnt[f.sec] = (cnt[f.sec] || 0) + 1; }
@@ -591,7 +610,7 @@
   function drawType() {
     const all = TYPES.reduce((n, t) => n + t.n, 0), t = typeById[st.type], bad = alien();
     const row = (id, title, short, body, right) => `<label class="o ty${st.type === id ? ' on' : ''}"><input type="radio" name="type" id="type-${id || 'any'}" value="${id}"${st.type === id ? ' checked' : ''}><span class="l">${title}<small>${short}</small></span>${body}${right}</label>`;
-    $('view').innerHTML = `<h2>Тип языка</h2><p class="lead">Начните отсюда или <a href="#tip" data-to="langhead">возьмите за основу настоящий язык</a>. Когда тип выбран, проценты, списки языков, случайная грамматика и список основ берутся только из языков этого типа, а варианты, которые у него не встречаются, спрятаны. Пример фразы может быть из языка другого типа: он поясняет само явление.</p>
+    $('view').innerHTML = `<h2>Тип языка</h2><p class="lead">Нужен готовый язык за несколько минут? Есть <a href="#start">быстрый старт</a>. Чтобы решать всё по порядку, начните отсюда или <a href="#tip" data-to="langhead">возьмите за основу настоящий язык</a>. Когда тип выбран, проценты, списки языков, случайная грамматика и список основ берутся только из языков этого типа, а варианты, которые у него не встречаются, спрятаны. Пример фразы может быть из языка другого типа: он поясняет само явление.</p>
       <fieldset aria-label="Тип языка">${TYPES.map(t => row(t.id, t.title, t.short, `<span class="g">${esc(t.about)}</span><span class="e"><em>${esc(t.ex[0])}:</em> ${esc(t.ex[1])}</span><span class="g">Также: ${t.langs.filter(l => l !== t.ex[0]).slice(0, 8).map(esc).join(', ')}</span>`,
         `<span class="p"><strong>${pct(t.n, all)}</strong> ${plural(t.n, 'язык', 'языка', 'языков')}<span class="t"><u style="width:${t.n / all * 100}%"></u></span></span>`)).join('')}
       ${row('', 'Любой тип', 'без ограничений', '<span class="g">Доли считаются по всем языкам мира, доступны все варианты.</span>', '')}</fieldset>
@@ -830,13 +849,12 @@
     Object.assign(st.ch, deriveSounds(st.ph));
     if (st.ph.some(s => /^ŋ($|ʷ|ː)/.test(s)) && st.ch['9A'] === 3) delete st.ch['9A'];
   }
-  const procs = () => `<h3 class="sub">Звуковые процессы</h3><p class="lead">Что происходит со звуками внутри слова и на стыках. Процентов здесь нет: сопоставимых подсчётов по языкам мира для этих явлений не существует.</p><fieldset aria-label="Звуковые процессы">${PROCS.map(p => `<label class="o${st.proc.includes(p.id) ? ' on' : ''}"><input type="checkbox" data-proc="${p.id}"${st.proc.includes(p.id) ? ' checked' : ''}><span class="l">${p.title}</span><span class="g">${esc(p.about)}</span><span class="e"><em>${esc(p.ex[0])}:</em> ${esc(p.ex[1])}</span></label>`).join('')}</fieldset>`;
 
   function drawSection() {
     const s = S.find(x => x.id === view);
     $('view').innerHTML = `<h2>${s.title}</h2><p class="lead">${s.about}</p>
       <div class="filters"><input type="search" id="q" placeholder="Искать по всем разделам" aria-label="Поиск по признакам" value="${esc(query)}">
-      <select id="filter" aria-label="Какие признаки показать">${[['all', 'Все признаки'], ['key', 'Языкообразующие и важные'], ['open', 'Без выбора'], ['done', 'Уже выбранные']].map(([v, t]) => `<option value="${v}"${v === filter ? ' selected' : ''}>${t}</option>`).join('')}</select></div><div id="list"></div>${view === 'fonol' ? procs() : ''}`;
+      <select id="filter" aria-label="Какие признаки показать">${[['all', 'Все признаки'], ['key', 'Языкообразующие и важные'], ['open', 'Без выбора'], ['done', 'Уже выбранные']].map(([v, t]) => `<option value="${v}"${v === filter ? ' selected' : ''}>${t}</option>`).join('')}</select></div><div id="list"></div>${view === 'fonol' ? more2.phonology() : ''}`;
     if (view === 'fonet') { $('view').querySelector('.filters').insertAdjacentHTML('beforebegin', '<div id="sounds"></div>'); drawSounds(); }
     if (view === 'pismo') { $('view').querySelector('.filters').insertAdjacentHTML('beforebegin', '<div id="writing"></div>'); drawWriting(); }
     drawList();
@@ -887,6 +905,7 @@
       const sc = scriptById[st.scr], { map } = curFit();
       o.push('## Алфавит', '', `Письмо: ${sc ? sc.title : 'своё'}${rareFont(sc)}`, '', ...['pos', 'neg', 'q'].map(m => `> ${written(m)}  `), '', ...st.ph.map(x => `- ${x}: ${st.wl[x] || (sc ? letterOf(sc, map, x) : '?')}`), '');
     }
+    o.push(...more2.mdMore());
     const c = complexity(st.ch), near = similar()[0];
     if (c.n >= 5) o.push('## Итог', '', `- Сложность: ${dec(c.score)} из 10 (${level(c.score)})`, ...(near ? [`- Больше всего похож на: ${LANGS[near.i]} (${Math.round(near.p * 100)}%)`] : []), `- Уникальность: ${dec(unique().score)} из 10 (${oddLevel(unique().score)})`, '');
     if (st.ph.length > 5) { const p = phonNow(); o.push(`Фонетическая сложность: ${dec(p.score)} из 10 (${level(p.score)})`, ''); }
@@ -925,6 +944,7 @@
       if (l.length) o.push(['table', [42, 42, 16], ['Признак', 'Решение', st.type ? 'Доля языков этого типа' : 'Доля языков'], l.map(row)]);
       for (const p of pr) o.push(['p', [{ t: `${p.title}: `, b: 1 }, p.about]]);
     }
+    o.push(...more2.docMore());
     const c = complexity(st.ch), near = similar()[0], sum = [];
     if (c.n >= 5) { sum.push(['Общая сложность', `${dec(c.score)} из 10, ${level(c.score)}`]); const u = unique(); if (u.n >= 15) sum.push(['Уникальность', `${dec(u.score)} из 10, ${oddLevel(u.score)}`]); }
     if (st.ph.length > 5) { const p = phonNow(); sum.push(['Фонетическая сложность', `${dec(p.score)} из 10, ${level(p.score)}`]); }
@@ -935,10 +955,14 @@
   }
   const saver = () => (window.claude?.use ? window.claude.use('downloads') : null); saver();   // на странице Claude файл сохраняется только через него
   window.fileSaved = ok => toast(ok ? 'Файл сохранён' : 'Файл не сохранён');  // ответ приложения Android
+  const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
   async function saveDoc(what) {
     const name = st.name.trim() || 'Без названия', sub = { sw: 'список Сводеша', gr: 'основы грамматики', all: 'грамматика и словарь' }[what], title = `${name}: ${sub}`;
     const data = makeDocx(title, [['title', title], ...(what === 'sw' ? docWords() : docGrammar()), ...(what === 'all' ? [['h1', 'Список Сводеша'], ...docWords()] : [])]);
     const filename = `${name.replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/^[. ]+/, '').trim() || 'Конланг'} – ${sub}.docx`;
+    saveFile(filename, data, DOCX);
+  }
+  async function saveFile(filename, data, mime) {
     if (window.Phone?.save) { let s = ''; for (let i = 0; i < data.length; i += 8192) s += String.fromCharCode(...data.subarray(i, i + 8192)); window.Phone.save(filename, btoa(s)); return; }
     if (saver()) {
       toast('Готовлю файл…');
@@ -948,7 +972,7 @@
       catch (e) { toast(e?.code === 'declined' ? 'Сохранение отменено' : e?.code === 'rate_limited' ? 'Окно сохранения уже открыто или запросов было много. Попробуйте чуть позже.' : no); }
       return;
     }
-    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' })); a.download = filename;
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: mime })); a.download = filename;
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); toast('Файл сохраняется в загрузки');
   }
   function drawSketch() {
@@ -1180,6 +1204,8 @@
       <p>Для хорошо описанных семей (тюркских, индоевропейских, эскимосско-алеутских, ирокезских и других) и нескольких отдельных языков тип задан вручную, по традиционному описанию. Тип известен у ${all} языков из ${NL}. Остальные видны только в режиме «Любой тип». Часть отличий между группами следует из самого правила.</p>
       <h3 class="g">Звуки</h3><p>Для каждого языка взято одно описание из PHOIBLE: если их несколько, то самое похожее на остальные. Мелкие различия транскрипции сглажены: например, зубное t̪ показано отдельно, только если язык отличает его от t. В таблицу вошли звуки, известные хотя бы в 10 языках. Австралийские и африканские языки в базе представлены подробнее прочих, и это влияет на проценты.</p>
       <p>Признаки, которые следуют из вашего набора, приложение определяет само. На реальных языках его ответ совпадает с WALS в 69–97% случаев, смотря по признаку: описания в двух базах иногда расходятся.</p>
+      <h3 class="g">Таблицы форм и словообразование</h3><p>Таблицы строятся по вашим ответам о числе, падежах, времени, лице и роде. Падежи добавляются в том порядке, в каком они обычно появляются в языках: сначала роли в предложении, потом принадлежность, место и орудие; это приближение по иерархии Б. Блейка. Показатели, которых вы не вписали, придуманы из ваших звуков. Задания теста словообразования составлены для этого приложения, примеры взяты из настоящих языков, а оценка теста условная.</p>
+      <h3 class="g">Звуковые процессы и история</h3><p>Процессы работают по упрощённым правилам и только на вашем наборе звуков. Наборы исторических изменений составлены по обычным учебным описаниям (закон Гримма, закон Вернера, Великий сдвиг гласных и другие). Они неполные: в настоящей истории изменений было намного больше, а у слов встречались и свои особенности. Каждая пара настоящих слов в наборе проверена: программа действительно получает второе слово из первого этими правилами. Запись слов упрощена.</p>
       <h3 class="g">Откуда тоны</h3><p>Какие тоны есть в языках, взято из PHOIBLE. Высоту там записывают по-разному, поэтому тоны сведены к ${TONES.length} видам по их месту среди остальных тонов языка. Например, верхний ровный тон считается высоким, если над ним нет другого. В словах тоны расставляются случайно, частые в мире попадаются чаще.</p>
       <h3 class="g">Коротко о языках</h3><p>Карточки на главной странице собраны из тех же баз: семья из Glottolog и WALS, страна из WALS, порядок слов, падежи, род и тоны из WALS, а где их там нет – из Grambank. «Необычное» – ответы, которые есть не больше чем у 8% языков мира. Чем больше признаков описано, тем полнее будет основа.</p>
       <h3 class="g">Письменность</h3><p>Какой язык чем пишется, взято из <a href="https://github.com/silnrsi/langtags">langtags</a>, открытой базы SIL International (лицензия MIT). Учтены только записи, которые подтвердили её редакторы: ${plural(both(scrAll, scrAll), 'язык', 'языка', 'языков')}. Указано основное современное письмо, поэтому древние и вторые письменности в доли не попали.</p>
@@ -1190,12 +1216,12 @@
       <h3 class="g">Что значит красная метка</h3><p>Приложение находит среди ваших выборов тот, который сильнее всего меняет картину, и показывает долю только среди языков с таким же значением. Это совпадение в данных, а не закон. Фонетика, фонология и письменность в расчёт не берутся: их выбор не меняет доли ни у грамматики, ни друг у друга.</p>
       <h3 class="g">Насколько список полон</h3><p>Из Grambank вошли все 195 признаков. Из WALS вошли главы о звуках (1–19) и грамматике: морфология, имя, глагол, порядок слов, простое и сложное предложение. Не вошли цвета и другая лексика, жестовые языки, а также подробные разбивки тех же признаков (главы 90B–90G, 95–97, 143B–143G, 144A и 144C–144Y). Полного перечня всех мыслимых признаков в лингвистике не существует: это самый широкий набор, для которого есть сопоставимые подсчёты.</p>
       <h3 class="g">Примеры</h3><p>Язык каждого примера сверен с базой: он действительно отнесён к этому значению или имеет этот звук. Сами фразы подобраны вручную и частью взяты из примеров WALS; транскрипция упрощена. Для редких языков иногда дано описание вместо фразы. Примеры к типам и звуковым процессам с базами не сверялись: таких данных там нет. Перед научным использованием сверяйтесь с грамматиками.</p>
-      <h3 class="g">Где хранится работа</h3><p>Только в этом ${window.OFFLINE ? "приложении. Если удалить его, она пропадёт" : "браузере"}. Чтобы перенести её или не потерять, скопируйте код языка в разделе «Очерк грамматики».</p></div>`;
+      <h3 class="g">Где хранится работа</h3><p>Только в этом ${window.OFFLINE ? "приложении. Если удалить его, она пропадёт" : "браузере"}. Чтобы перенести её или не потерять, сохраните языки в файл на странице <a href="#yazyki">«Мои языки»</a>.</p></div>`;
   }
   function draw(keep) {
     if (!keep) { batch = []; passed.clear(); }
     drawNav(); drawSentence();
-    if (view === 'tip') drawType(); else if (view === 'ochered') drawQueue(); else if (view === 'slova') drawLex(); else if (view === 'svodesh') drawSwadesh(); else if (view === 'ocherk') drawSketch(); else if (view === 'itog') drawResult(); else if (view === 'dannye') drawAbout(); else drawSection();
+    if (more2.views[view]) more2.views[view](); else if (view === 'tip') drawType(); else if (view === 'ochered') drawQueue(); else if (view === 'slova') drawLex(); else if (view === 'svodesh') drawSwadesh(); else if (view === 'ocherk') drawSketch(); else if (view === 'itog') drawResult(); else if (view === 'dannye') drawAbout(); else drawSection();
   }
   // Перерисовать, не сдвигая карточку, на которой стоит пользователь
   function refresh(anchor, focus) {
@@ -1207,7 +1233,7 @@
   }
   function route(jump) {
     const h = location.hash.slice(1);
-    view = S.some(s => s.id === h) || h === 'ochered' || EXTRA.some(e => e[0] === h) ? h : 'tip';
+    view = S.some(s => s.id === h) || START.some(e => e[0] === h) || EXTRA.some(e => e[0] === h) ? h : 'tip';
     query = ''; draw();
     const cur = $('nav').querySelector('[aria-current]');
     if (innerWidth <= 900 && cur) $('nav').scrollTo({ left: cur.offsetLeft - 16 });
@@ -1216,7 +1242,13 @@
 
   // ---------- события ----------
   let goTo = null;
+  function setScript(v) { change(() => { for (const k in scriptFacts(st.scr)) delete st.ch[k]; if (v !== st.scr) { st.wl = {}; st.tm = ''; st.ts = {}; sign = null; } st.scr = v; Object.assign(st.ch, scriptFacts(st.scr)); st.sample = false; }); }
   function setTones(l) { change(() => { st.tn = sortTones(l); st.ch['13A'] = st.tn.length > 2 ? 3 : 2; st.sample = false; }, '13A'); refresh('f-13A'); }
+  const more2 = morePages({
+    $, esc, plural, toast, byId, LANGS, change, pct, stat, wr, form, lexNow, toner, toned, tonesOf, swRows, swDone, invOf, newWords, fill, clean, save, draw, drawNav, drawSentence, setSounds, setScript, sortSounds, scriptFont, saveFile, openProject, addProjects, dropProject, shut,
+    get st() { return st; }, mode: () => mode, projects: () => projects, locked: () => derive(st), allows: id => logic.allows(id), go: id => { if (location.hash === '#' + id) route(true); else location.hash = id; },
+    write: (w, sc) => put(w, sc, curFit().map), script: () => scriptById[st.scr], putIn: (w, sc, map) => put(w, sc, map, {})
+  });
   function takeBase(i) {
     const ch = {};
     for (const f of F) { const c = COLS[f.id][i]; if (c && c !== '.') ch[f.id] = digit(c); }
@@ -1228,7 +1260,7 @@
     draw(); toast(`${LANGS[i]}: взято ${plural(Object.keys(st.ch).length, 'признак', 'признака', 'признаков')}` + (ph.length ? ` и ${plural(ph.length, 'звук', 'звука', 'звуков')}` : ''));
   }
   document.addEventListener('click', e => {
-    const b = e.target.closest('button,a'); if (!b) return;
+    const b = e.target.closest('button,a'); if (!b || more2.click(b)) return;
     if (b.dataset.mode) { mode = b.dataset.mode; drawSentence(); }
     else if (b.dataset.reset) { const id = b.dataset.reset; change(() => { delete st.ch[id]; }); refresh('f-' + id, `${id}-${byId[id].vals[0].v}`); }
     else if (b.dataset.free) { const id = b.dataset.free; change(() => { st.op.push(id); }); refresh('f-' + id); $('f-' + id)?.scrollIntoView({ block: 'center' }); $('f-' + id)?.querySelector('input')?.focus({ preventScroll: true }); }
@@ -1277,7 +1309,7 @@
     else if (b.id === 'qnext') { nextBatch(); draw(true); document.querySelector('.tiers').scrollIntoView({ block: 'start', behavior: 'instant' }); const i = $('queue').querySelector('input'); if (i) i.focus({ preventScroll: true }); }
     else if (['dxsw', 'dxgr', 'dxall'].includes(b.id)) saveDoc(b.id.slice(2));
     else if (b.id === 'cpmd') copy(markdown(), 'Очерк скопирован');
-    else if (b.id === 'cpjs') copy(JSON.stringify({ name: st.name, ch: st.ch, notes: st.notes, lex: st.lex, type: st.type, ph: st.ph, proc: st.proc, auto: st.auto, scr: st.scr, wl: st.wl, tn: st.tn, tw: st.tw, tm: st.tm, ts: st.ts, im: st.im, op: st.op, keep: st.keep, nat: st.nat, voc: st.voc, lvl: st.lvl, size: st.size }), 'Код языка скопирован');
+    else if (b.id === 'cpjs') copy(JSON.stringify({ sy: st.sy, sh: st.sh, fm: st.fm, wf: st.wf, hi: st.hi, hp: st.hp, pn: st.pn, name: st.name, ch: st.ch, notes: st.notes, lex: st.lex, type: st.type, ph: st.ph, proc: st.proc, auto: st.auto, scr: st.scr, wl: st.wl, tn: st.tn, tw: st.tw, tm: st.tm, ts: st.ts, im: st.im, op: st.op, keep: st.keep, nat: st.nat, voc: st.voc, lvl: st.lvl, size: st.size }), 'Код языка скопирован');
     else if (b.id === 'load') {
       let o; try { o = clean(JSON.parse($('code').value)); } catch { o = null; }
       if (!o || !(Object.keys(o.ch).length || Object.keys(o.lex).length || o.ph.length)) return toast('Код не распознан. Вставьте его целиком, от { до }.');
@@ -1286,6 +1318,7 @@
   });
   document.addEventListener('change', e => {
     const t = e.target;
+    if (more2.change(t)) return;
     if (t.name === 'type' || t.id === 'type') {
       const v = t.value, id = t.id; change(() => { st.type = v; st.sample = false; }); draw(); $(id)?.focus({ preventScroll: true });
       const n = alien().length;
@@ -1293,14 +1326,13 @@
     }
     else if (t.name === 'scr') {
       const id = t.id;
-      change(() => { for (const k in scriptFacts(st.scr)) delete st.ch[k]; if (t.value !== st.scr) { st.wl = {}; st.tm = ''; st.ts = {}; sign = null; } st.scr = t.value; Object.assign(st.ch, scriptFacts(st.scr)); st.sample = false; });
+      setScript(t.value);
       const y = t.getBoundingClientRect().top;
       drawNav(); drawSentence(); drawWriting(); drawList();
       const n = $(id); if (n) { scrollBy({ top: n.getBoundingClientRect().top - y, behavior: 'instant' }); n.focus({ preventScroll: true }); }
       toast(scriptById[t.value] && st.ph.length < 3 ? 'Письменность выбрана. Теперь возьмите из неё звуки: варианты под ней.' : t.value ? 'Письменность выбрана. Алфавит ниже, запись фразы наверху.' : 'Письменность снята');
     }
-    else if (t.dataset.proc) { const id = t.dataset.proc; change(() => { st.proc = t.checked ? [...st.proc, id] : st.proc.filter(x => x !== id); }); t.closest('.o').classList.toggle('on', t.checked); $('undo').disabled = false; }
-    else if (t.type === 'radio') { const r = change(() => { st.ch[t.name] = +t.value; st.sample = false; }, t.name); refresh('f-' + t.name, t.id);
+    else if (t.type === 'radio') { const r = change(() => { st.ch[t.name] = +t.value; if (t.name === '12A') st.sy = null; st.sample = false; }, t.name); refresh('f-' + t.name, t.id);
       const m = [r.more && `Закрыто автоматически: ${plural(r.more, 'вопрос', 'вопроса', 'вопросов')}.`, r.lost.length && `Снято, потому что противоречит: ${r.lost.slice(0, 3).map(id => byId[id].title).join('; ')}.`].filter(Boolean).join(' '); if (m) toast(m); }
     else if (['nat', 'voc', 'lvl', 'size'].includes(t.id)) { const id = t.id; change(() => { st[id] = id === 'size' ? +t.value : t.value; }); draw(true); $(id)?.focus({ preventScroll: true }); }
     else if (t.dataset.keep) { const id = t.dataset.keep; change(() => { st.keep = t.checked ? [...st.keep, id] : st.keep.filter(x => x !== id); }); draw(true); $('keep-' + id)?.focus({ preventScroll: true }); }
@@ -1325,6 +1357,7 @@
   document.addEventListener('mousedown', e => { if (e.target.closest?.('[data-put]')) e.preventDefault(); });
   document.addEventListener('input', e => {
     const t = e.target;
+    if (more2.input(t)) return;
     if (t.id === 'q') { query = t.value; drawList(); return; }
     const own = t.id === 'langname' || t.dataset.note || t.dataset.lex || t.dataset.wl || t.dataset.ts; if (!own) return;
     if (ty) { hist.push(ty); ty = null; $('undo').disabled = false; }
@@ -1347,7 +1380,7 @@
   $('type').innerHTML = `<option value="">любой</option>` + TYPES.map(t => `<option value="${t.id}">${t.title.toLowerCase()}</option>`).join('');
 
   const hot = window.claude?.hot;
-  hot?.snapshot(() => ({ st, mode, filter }));
-  const start = d => { if (d?.st) st = clean(d.st); mode = d?.mode || mode; filter = d?.filter || filter; route(false); };
+  hot?.snapshot(() => ({ st, mode, filter, projects }));
+  const start = d => { if (d?.st) { st = clean(d.st); loadProjects(d.projects || projects); } mode = d?.mode || mode; filter = d?.filter || filter; route(false); };
   hot?.ready ? hot.ready(start) : start(hot?.data ?? {});
 }

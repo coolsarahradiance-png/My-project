@@ -41,7 +41,7 @@ function deriveSounds(list) {
 
 // Слова из набора. syl – сложность слога (12A): 1 только CV, 2 ещё CVC, 3 группы согласных.
 // tone – как расставить в слове тоны. taken – занятые слова, чтобы не было омонимов. noNg – ŋ не может начинать слово (9A = 2). Частые в мире звуки попадаются чаще.
-function makeWords(list, syl, noNg, keys, taken = [], rnd = Math.random, tone = w => w) {
+function makeWords(list, syl, noNg, keys, taken = [], rnd = Math.random, tone = w => w, shape = null) {
   const ps = list.filter(s => PH_NUM[s] != null).map(s => PH_LIST[PH_NUM[s]]);
   const C = ps.filter(p => p.k === 'C'), V = ps.filter(p => p.k === 'V');
   if (!C.length || !V.length) return null;
@@ -49,7 +49,23 @@ function makeWords(list, syl, noNg, keys, taken = [], rnd = Math.random, tone = 
   const only = re => C.filter(p => re.test(p.s));
   const liquid = only(/^[lrɾɹjw]$/), stop = only(/^[ptkbdɡfs]$/), coda = only(/^[mnŋlrɾɹsptkʃxf]$/);
   const first = noNg && C.some(p => !/^ŋ/.test(p.s)) ? C.filter(p => !/^ŋ/.test(p.s)) : C;
+  // shape – строение слога, заданное человеком: s – не в начале, e – что может стоять в конце, cl – группы, need – согласный в начале обязателен
+  const begin = shape ? C.filter(p => !shape.s.includes(p.s)) : [], finish = shape ? C.filter(p => shape.e.includes(p.s)) : [];
+  const has = id => shape.cl.includes(id) && rnd() < 0.22, inBegin = l => l.filter(p => !shape.s.includes(p.s));
+  const shaped = (start, end) => {
+    const on = start && first.length < C.length ? begin.filter(p => first.includes(p)) : begin, S1 = C.filter(p => p.s === 's'), P1 = only(/^[ptkbdɡ]$/), N1 = only(/^[mnŋlrɾ]$/);
+    let s = '';
+    if (inBegin(stop).length && liquid.length && has('pr')) s = pick(inBegin(stop)) + pick(liquid);
+    else if (inBegin(S1).length && P1.length && has('st')) s = 's' + pick(P1);
+    else if (on.length && (shape.need || !start || rnd() > 0.15)) s = pick(on);
+    s += pick(V);
+    if (end && N1.length && P1.length && has('nt')) { const n = pick(N1), l = P1.filter(p => n === 'm' ? /[pb]/.test(p.s) : n === 'n' ? /[td]/.test(p.s) : n === 'ŋ' ? /[kɡ]/.test(p.s) : true); if (l.length) return s + n + pick(l); }
+    if (end && S1.length && P1.length && has('ks')) return s + pick(P1) + 's';
+    if (finish.length && rnd() < (end ? 0.4 : 0.25)) s += pick(finish);
+    return s;
+  };
   const one = (start, end) => {
+    if (shape) return shaped(start, end);
     let s = '';
     if (syl === 3 && stop.length && liquid.length && rnd() < 0.3) s = pick(stop) + pick(liquid);
     else if (!start || rnd() > 0.15) s = pick(start ? first : C);
@@ -63,6 +79,7 @@ function makeWords(list, syl, noNg, keys, taken = [], rnd = Math.random, tone = 
     for (let t = 0; t < 40; t++) {
       if (kind === 'words') w = rnd() < 0.25 ? one(true, true) : one(true, false) + one(false, true);
       else if (kind === 'small') w = one(true, true);
+      else if (shape) w = rnd() < 0.35 && !shape.need ? pick(V) : finish.length && rnd() < 0.4 ? pick(V) + pick(finish) : pick(C) + pick(V);
       else w = rnd() < 0.35 ? pick(V) : syl !== 1 && coda.length && rnd() < 0.4 ? pick(V) + pick(coda) : pick(C) + pick(V);
       w = tone(w);
       if (!seen.has(w)) break;

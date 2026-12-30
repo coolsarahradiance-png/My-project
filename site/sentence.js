@@ -131,6 +131,10 @@ function buildSentence(ch, lex, mode) {
   if (!none) for (const t of tam) (tpre ? pre : suf)(v, ...t);
   const who = get('102A'), apre = get('26A') >= 5;
   const marks = who === 2 ? [['s3', 'он']] : who === 3 || who === 4 ? [['o3', 'их']] : who === 5 ? [['s3', 'он'], ['o3', 'их']] : [];
+  // третье лицо бывает нулевым
+  const zero = ch['103A'], drop = k => { const i = marks.findIndex(m => m[0] === k); if (i >= 0) { get('103A'); marks.splice(i, 1); } };
+  if (zero === 4 || zero === 5) drop('s3');
+  if (zero === 5 || zero === 6) drop('o3');
   if (get('104A') === 3) marks.reverse();
   if (apre) for (const m of marks.slice().reverse()) pre(v, ...m); else for (const m of marks) suf(v, ...m);
   const ev = get('77A'), ec = get('78A');

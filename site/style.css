@@ -317,3 +317,96 @@ ul.hard{list-style:none;margin:0;padding:0}
 .tex{list-style:none;display:flex;flex-wrap:wrap;gap:8px 22px;margin:16px 0;padding:0}.tex b{display:block;font-weight:400}.tex small{color:var(--soft)}
 .tbar{position:sticky;bottom:0;z-index:2;margin:12px 0 16px;padding:10px 12px;background:var(--pick);border:1px solid var(--pen);border-radius:4px}
 .tbar p{margin:0 0 6px;font-size:14px}.tbar div{display:flex;flex-wrap:wrap;gap:6px}.tbar button{min-width:46px;padding:2px 10px}
+
+/* произношение, таблицы форм, словообразование, история, языки, быстрый старт */
+#said{margin:4px 0 0;font:19px/1.4 var(--text);color:var(--pen);overflow-wrap:anywhere}
+.scrollx{overflow-x:auto;max-width:100%;margin:8px 0 14px}
+.forms{border-collapse:collapse;font-size:15px}
+.forms th,.forms td{border-top:1px solid var(--grid);padding:3px 14px 3px 0;text-align:left;vertical-align:middle}
+.forms thead th{font-weight:500;color:var(--soft);border-top:0;vertical-align:bottom;min-width:76px}
+.forms tbody th{position:sticky;left:0;background:var(--bg);font-weight:500;min-width:104px;max-width:150px}
+.forms tbody th small{display:block;font-weight:400;font-size:13px;color:var(--soft)}
+.forms td.ipa{font-size:18px;padding-block:7px}
+.forms button{border:0;border-radius:3px;padding:6px 8px;margin-left:-8px;font:19px/1.2 var(--text);white-space:nowrap;text-decoration:underline;text-decoration-color:var(--grid);text-underline-offset:5px}
+.forms button[aria-expanded]{background:var(--pick);text-decoration-color:var(--red)}
+.forms button.odd,.dt input.odd{color:var(--red)}
+.cellbox{border-left:4px solid var(--red);background:var(--pick);padding:12px 16px;margin:0 0 18px;max-width:640px}
+.cellbox p{margin:0 0 8px}
+.cellbox .row{margin-top:10px}
+.tests{display:flex;flex-wrap:wrap;gap:10px 44px;margin:14px 0}
+.tests b{display:block;font:700 27px/1.2 var(--text);color:var(--pen)}
+.tests span{font-size:14px;color:var(--soft)}
+.notes,.dt,.real,.single,.rules,.hw,.pjs{list-style:none;margin:0 0 16px;padding:0}
+.notes li{padding:8px 0;border-top:1px solid var(--grid)}
+.notes b{font-weight:500;overflow-wrap:anywhere}
+.notes small,.real small,.single small,.rules small{display:block;font-size:14px;color:var(--soft);max-width:78ch}
+.dt li{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,4fr) minmax(0,3fr) minmax(0,6fr);gap:4px 16px;align-items:center;padding:8px 0;border-top:1px solid var(--grid)}
+.dt b{font-weight:500}
+.dt small{display:block;font-size:14px;color:var(--soft);overflow-wrap:anywhere}
+.dt .ipa{font-size:16px;font-style:normal}
+.dt input{font:20px/1.2 var(--text);color:var(--pen)}
+.fxs{grid-column:2;font-size:15px;margin-top:3px}
+.fxs .ipa{font-size:18px;word-spacing:0}
+.fxs.no{color:var(--soft)}
+.sub2{margin-left:34px;border-left:3px solid var(--grid);padding-left:6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 14px}
+.chips button{min-width:44px;font:19px/1 var(--text);border-color:var(--grid);color:var(--soft)}
+.chips.wide button{font:15px/1.3 var(--ui)}
+.chips [aria-pressed=true]{background:var(--field);border-color:var(--field);color:#fff}
+.chg{border-top:1px solid var(--grid)}
+.chg summary{cursor:pointer;padding:12px 0;min-height:44px}
+.chg summary b{font-size:18px;font-weight:600}
+.chg summary small{display:block;color:var(--soft);font-size:14px;margin-left:18px}
+.chg>p,.chg>ul,.chg>.row{margin-left:18px;max-width:78ch}
+.chg>.row{margin-bottom:18px}
+.real li{padding:6px 0}
+.real .ipa,.rules .ipa{word-spacing:0}
+.rules .ipa{font-size:17px}
+code{font:17px/1.5 var(--text);overflow-wrap:anywhere}
+.rl code{display:block}
+#rules{font:19px/1.5 var(--text);min-height:200px}
+.single li{display:flex;gap:16px;justify-content:space-between;align-items:center;padding:10px 0;border-top:1px solid var(--grid)}
+.single b{font-weight:500}
+.single button{flex:none}
+.rules li{padding:8px 0;border-top:1px solid var(--grid)}
+.rules .err code,.rules .err small{color:var(--red)}
+.rules .note{font-weight:600;padding-top:16px}
+.hw{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:0 24px}
+.hw li{padding:7px 0;border-top:1px solid var(--grid);overflow-wrap:anywhere}
+.hw small{display:block;font-size:14px;color:var(--soft)}
+.hw .ipa{font-size:19px;font-weight:400;color:var(--soft);word-spacing:0}
+.hw .new{color:var(--pen);font-weight:700}
+.pj{display:flex;flex-wrap:wrap;gap:8px 20px;justify-content:space-between;align-items:center;padding:12px 0 12px calc(var(--d)*22px);border-top:1px solid var(--grid)}
+.pj b{font:700 20px/1.3 var(--text)}
+.pj.on b{color:var(--red)}
+.pj small{display:block;font-size:14px;color:var(--soft)}
+.acts2{display:flex;flex-wrap:wrap;gap:8px}
+.sure{border-color:var(--red);color:var(--red)}
+.btn{display:inline-flex;align-items:center;min-height:44px;padding:8px 14px;border:1px solid var(--pen);border-radius:4px;color:var(--pen);text-decoration:none;cursor:pointer}
+.btn:hover{background:var(--pick)}
+.file input{position:absolute;opacity:0;width:1px;height:1px}
+.file:focus-within{outline:3px solid var(--red);outline-offset:2px}
+.qbar{height:9px;background:var(--grid);max-width:640px}
+.qbar u{display:block;height:100%;background:var(--pen)}
+.qt{font:700 26px/1.2 var(--text);margin:14px 0 4px;outline:0}
+.qos{display:grid;gap:8px;margin:14px 0 18px;max-width:640px}
+.qo{display:flex;gap:16px;justify-content:space-between;align-items:center;text-align:left;width:100%;padding:10px 14px;border-color:var(--grid);color:var(--ink)}
+.qo b{font-weight:500;font-size:17px}
+.qo small{display:block;color:var(--soft);font-size:15px;line-height:1.4;overflow-wrap:anywhere}
+.qo small .ipa{font-size:18px;word-spacing:0}
+.qo i{font-style:normal;font-weight:600;flex:none}
+@media(hover:none){.qo:hover:not([aria-pressed=true]){background:var(--bg)}}
+.pjs{margin-top:16px}
+.qo[aria-pressed=true]{border-color:var(--field);background:var(--field);color:#fff}
+.qo[aria-pressed=true] :is(small,.ipa,.scr){color:#fff}
+.main1{background:var(--field);border-color:var(--field);color:#fff}
+.main1:hover:not(:disabled){background:var(--pen);color:var(--bg)}
+@media(max-width:600px){
+  .dt li{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .dt .ex{grid-column:1/-1}
+  .sub2{margin-left:12px}
+  .single li{align-items:flex-start;flex-direction:column;gap:8px}
+}
+.row input:not([type]){width:auto;max-width:100%}
+.dg .row input{width:130px}
+.forms thead td{border-top:0}
