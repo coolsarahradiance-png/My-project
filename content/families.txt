@@ -1,0 +1,151 @@
+# Семья или ветвь в базах|По-русски
+Indo-European|индоевропейская
+Austronesian|австронезийская
+Atlantic-Congo|нигеро-конголезская
+Niger-Congo|нигеро-конголезская
+Sino-Tibetan|сино-тибетская
+Uralic|уральская
+Nakh-Daghestanian|нахско-дагестанская
+Afro-Asiatic|афразийская
+Turkic|тюркская
+Altaic|тюркская
+Dravidian|дравидийская
+Austroasiatic|австроазиатская
+Nilotic|нилотская
+Eastern Sudanic|нилотская
+Uto-Aztecan|юто-ацтекская
+Tungusic|тунгусо-маньчжурская
+Algic|алгская
+Pama-Nyungan|пама-ньюнганская
+Nuclear Trans New Guinea|трансновогвинейская
+Trans-New Guinea|трансновогвинейская
+Tai-Kadai|тай-кадайская
+Mande|манде
+Mayan|майяская
+Arawakan|аравакская
+Iroquoian|ирокезская
+Tupian|тупи
+Mongolic-Khitan|монгольская
+Eskimo-Aleut|эскимосско-алеутская
+Athabaskan-Eyak-Tlingit|атабаско-эякско-тлингитская
+Na-Dene|атабаско-эякско-тлингитская
+Quechuan|кечуанская
+Cariban|карибская
+Muskogean|маскогская
+Otomanguean|ото-мангская
+Oto-Manguean|ото-мангская
+Japonic|японо-рюкюская
+Abkhaz-Adyge|абхазо-адыгская
+Northwest Caucasian|абхазо-адыгская
+Tucanoan|туканоанская
+Salishan|салишская
+Chibchan|чибчанская
+Kartvelian|картвельская
+Aymaran|аймарская
+Central Sudanic|центральносуданская
+Songhay|сонгайская
+Ta-Ne-Omotic|омотская
+Siouan|сиуанская
+Sahaptian|сахаптинская
+Wakashan|вакашская
+Pano-Tacanan|пано-таканская
+Chicham|хивароанская
+Nuclear-Macro-Je|макро-же
+Macro-Ge|макро-же
+Guaicuruan|гуайкуруанская
+Chonan|чонская
+Koreanic|корейская
+Ainu|айнская
+Nivkh|нивхская
+Chukotko-Kamchatkan|чукотско-камчатская
+Yeniseian|енисейская
+Araucanian|арауканская
+Tangkic|тангкская
+Keresan|кересская
+Chapacuran|чапакуранская
+Bunaban|бунубанская
+Lower Sepik-Ramu|нижнесепикско-рамуанская
+Kwomtari-Nai|квомтарийская
+Cochimi-Yuman|кочими-юманская
+Naduhup|надахупская
+Worrorran|вороранская
+Peba-Yagua|пеба-ягуанская
+Yukaghir|юкагирская
+Hmong-Mien|мяо-яо
+Saharan|сахарская
+Furan|фурская
+Nubian|нубийская
+Kuliak|кульякская
+Khoe-Kwadi|кхой-квади
+Tuu|туу
+Kxa|къха
+South Omotic|южноомотская
+Surmic|сурмийская
+Kiowa-Tanoan|кайова-таноанская
+Chimakuan|чимакумская
+Haida|хайда
+Tsimshian|цимшианская
+Chinookan|чинукская
+Tarascan|тараскская
+Totonacan|тотонакская
+Misumalpan|мисумальпанская
+Ticuna-Yuri|тикуна-юри
+Boran|бора
+Huitotoan|уитотская
+Uru-Chipaya|уру-чипайя
+Chiquitano|чикитано
+Yanomamic|яномамская
+Bororoan|бороро
+Matacoan|матакоанская
+Kawesqar|алакалуфская
+Iwaidjan Proper|иваиджийская
+Southern Daly|южнодейлийская
+Gunwinyguan|гунвиньгуанская
+Yangmanic|янгманская
+Jarrakan|джарраканская
+Eastern Trans-Fly|восточная транс-флай
+Anim|аним
+Ndu|нду
+Timor-Alor-Pantar|тиморо-алоро-пантарская
+North Halmahera|севернохальмахерская
+Sentanic|сентанийская
+Bosavi|босави
+South Bougainville|южнобугенвильская
+North Bougainville|севернобугенвильская
+Hurro-Urartian|хуррито-урартская
+Mura|мура
+-|изолят, родственных языков нет
+Semitic|семитская
+Bantu|банту
+Slavic|славянская
+Germanic|германская
+Romance|романская
+Celtic|кельтская
+Baltic|балтийская
+Indic|индоарийская
+Iranian|иранская
+Oceanic|океанийская
+Creoles and Pidgins|креольские и пиджины
+Finnic|прибалтийско-финская
+Ugric|угорская
+Permic|пермская
+Samoyedic|самодийская
+Mordvin|мордовская
+Nakh|нахская
+Lezgic|лезгинская
+Avar-Andic-Tsezic|аваро-андо-цезская
+Chinese|китайская
+Burmese-Lolo|лоло-бирманская
+Karen|каренская
+Berber|берберская
+Munda|мунда
+Khmer|кхмерская
+Algonquian|алгонкинская
+Athapaskan|атабаскская
+Eskimo|эскимосская
+Panoan|паноанская
+Lowland East Cushitic|кушитская
+Southern Cushitic|кушитская
+Beja|кушитская
+West Chadic|чадская
+Biu-Mandara|чадская

@@ -9,7 +9,7 @@ const COST = { exact: 1, same: 0.95, rule: 0.9, seq: 0.6, mark: 0.25, skip: 0.35
 // Знаки по умолчанию – для латиницы, кириллицы и греческого. У остальных писем свои (marks в content/scripts.txt):
 // буква и знак должны быть в одном шрифте, иначе телефон рисует вместо них квадраты.
 const MARKS = ['\u0323', '\u0307', '\u0331', '\u0302', '\u0308'];
-const scriptById = Object.fromEntries(window.SCRIPTS.map(s => [s.id, s]));
+const scriptById = Object.fromEntries([...window.SCRIPTS, ...(window.SIGNS || [])].map(s => [s.id, s]));
 const isV = s => { const n = PH_NUM[s]; return n != null ? PH_LIST[n].k === 'V' : /^[aeiouyɑɒæɐəɛɔɪʊɨʉɯɤøœʌɜɘɵʏ]/.test(s); };
 
 // Насколько непохожи два звука: число различающихся признаков PHOIBLE
@@ -37,7 +37,7 @@ function splitSound(s) {
 // Расстояния от буквы до звуков считаем один раз
 const near = new WeakMap();
 // Раздать звукам буквы. Возвращает { map: {звук: {q, l | seq, mark}}, score, unused, total }
-function fitScript(list, sc, syl, root) {
+function fitScript(list, sc, syl, root, own = {}) {
   const opt = sc.opt, map = {};
   const cols = (opt.v || opt.orders || '').split(',').filter(Boolean);
   const L = sc.map.filter(([k]) => k[0][0] !== '^' && k[0] !== '0').map(([k, v]) => ({ k, v, used: false }));
@@ -47,6 +47,7 @@ function fitScript(list, sc, syl, root) {
   for (const s of list) { const l = L.find(l => !l.used && l.k[0] === s); if (l) give(s, l, 'exact'); }
   for (const s of [...todo]) { const l = L.find(l => !l.used && l.k.includes(s)); if (l) give(s, l, 'exact'); }
   for (const s of [...todo]) { const c = SAME.find(c => c.includes(s)); const l = c && L.find(l => !l.used && l.k.some(k => c.includes(k))); if (l) give(s, l, 'same'); }
+  if (sc.signs) { freeSigns([...todo], sc, own, give, new Set(L.filter(l => l.used).map(l => l.v))); return { map, score: 0, unused: [], total: sc.signs.length }; }
   for (const s of [...todo]) for (const m in opt) if (m[0] === '~' && s.endsWith(m.slice(1))) {
     const b = map[s.slice(0, -(m.length - 1))]; if (b?.l) { map[s] = { q: 'rule', l: b.l, mark: opt[m] }; todo.delete(s); break; }
   }
@@ -91,6 +92,32 @@ function fitScript(list, sc, syl, root) {
   }
   if (sc.kind === 'h' && syl === 3) score *= 0.85;
   return { map, score: Math.min(1, score), unused, total };
+}
+
+// Письмо без известного чтения: каждому звуку – свободный знак, сначала тот, чьё название начинается на этот звук
+const LATIN = { ʃ: 's', ʂ: 's', ɕ: 's', ʒ: 'z', ʐ: 'z', ɡ: 'g', ɣ: 'g', ŋ: 'n', ɲ: 'n', ɳ: 'n', ɓ: 'b', ɗ: 'd', ɖ: 'd', ʈ: 't', θ: 't', ð: 'd', ɾ: 'r', ɹ: 'r', ʁ: 'r', ɭ: 'l', ɬ: 'l', ʎ: 'l', ʋ: 'v', β: 'b', ɸ: 'f', ɑ: 'a', ɐ: 'a', æ: 'a', ə: 'e', ɛ: 'e', ɪ: 'i', ɨ: 'i', ɔ: 'o', ɒ: 'o', ʊ: 'u', ɯ: 'u', ʌ: 'u' };
+// Знаки, которые стоят рядом с буквой: надстрочный из чужого шрифта превратил бы её в квадрат
+const APART = ['ʼ', 'ˇ', 'ˆ', '˜', 'ʻ'];
+function freeSigns(list, sc, own, give, used) {
+  // Знаки с известным чтением, которое языку не понадобилось, берём последними
+  const busy = new Set([...used, ...Object.values(own)]), known = new Set(sc.map.map(m => m[1])), pool = sc.signs.filter(([c]) => !busy.has(c));
+  const free = [...pool.filter(x => !known.has(x[0])), ...pool.filter(x => known.has(x[0]))].map(([v, h]) => ({ k: [''], v, h, used: false }));
+  const rest = list.filter(s => { const a = LATIN[s[0]] || s[0], l = free.find(l => !l.used && l.h?.[0] === a); if (l) give(s, l, 'free'); return !l; });
+  let n = 0;
+  for (const s of rest) { const l = free.find(l => !l.used); if (l) give(s, l, 'free'); else { const all = sc.signs; give(s, { k: [''], v: all[n % all.length][0] }, 'mark', APART[Math.floor(n / all.length) % APART.length]); n++; } }
+}
+// Письмо без гласных: дать им знаки. mat – буквы согласных, как в иврите (י = j, i, e), own – незанятые буквы, а если их не хватает, буквы согласных со значком
+function vowelSigns(list, sc, map, how) {
+  const out = {}, find = (...k) => sc.map.find(([x]) => x.some(y => k.includes(y)))?.[1];
+  const mater = s => (/^[iɪyʏeɛøœɨ]/.test(s) ? find('j', 'ʔ') : /^[uʊoɔʉɯɤ]/.test(s) ? find('w', 'v', 'ʕ') : find('ʔ', 'h')) || sc.map[0][1];
+  const busy = new Set(Object.values(map).map(m => m.l?.v).filter(Boolean)), free = sc.map.filter(([k, v]) => k[0][0] !== '^' && !busy.has(v)).map(m => m[1]), marked = {};
+  for (const s of list.filter(isV)) {
+    const m = mater(s);
+    if (how === 'mat') out[s] = m;
+    else if (free.length) { const i = Math.max(0, free.indexOf(m)); out[s] = free.splice(i, 1)[0]; }
+    else { const marks = sc.opt.marks || MARKS, n = marked[m] = (marked[m] ?? -1) + 1; out[s] = m + marks[n % marks.length]; }
+  }
+  return out;
 }
 
 // Знак не должен превращать букву в другую букву того же письма (か + ゙ = が)
@@ -140,7 +167,10 @@ const HANG_J = { ㅏ: 'ㅑ', ㅐ: 'ㅒ', ㅓ: 'ㅕ', ㅔ: 'ㅖ', ㅗ: 'ㅛ', ㅜ
 function writeWord(text, sc, map, list, own = {}) {
   const ph = [];
   for (const s of toSounds(text, list)) {
-    if (own[s]) ph.push({ s, raw: own[s], v: isV(s) });
+    // Буква этого же письма, отданная другому звуку, ведёт себя как обычно: гласный после согласного пишется значком
+    const lit = own[s] && sc && 'bc'.includes(sc.kind) && sc.map.find(([, v]) => v.split('/')[0] === own[s] && v.includes('/') === isV(s));
+    if (lit) ph.push({ s, m: { q: 'exact', l: { k: lit[0], v: lit[1] } }, v: isV(s) });
+    else if (own[s]) ph.push({ s, raw: own[s], v: isV(s) });
     else if (!sc) ph.push({ s, raw: s, v: isV(s) });
     else {
       let m = map[s];
@@ -153,7 +183,7 @@ function writeWord(text, sc, map, list, own = {}) {
   // Знак внутри слога допустим только там, где так устроено письмо. Иначе он идёт после гласного, чтобы не появлялся пустой кружок.
   const late = p => spacing(mk(p)) || (sc.kind === 'b' && !sc.opt.orders && sc.id !== 'thai' && !'\u093c\u09bc\u0f39'.includes(mk(p)));
   const inner = p => (late(p) ? '' : mk(p)), after = p => (late(p) ? mk(p) : '');
-  if (!sc || sc.kind === 'a') {
+  if (!sc || 'ax'.includes(sc.kind)) {
     let out = ph.map((p, i) => (p.v && sc?.opt.carrier && !ph[i - 1]?.m ? sc.opt.carrier : '') + (p.raw ?? p.m.l.v + mk(p))).join('');
     return finals(out, sc);
   }
@@ -238,4 +268,4 @@ function finals(w, sc) {
 const lettersFor = (sc, s, list) => fitScript([...list.filter(x => x !== s), s], sc).map[s];
 const capital = (w, sc) => { if (!sc?.cased) return w; const [a, ...r] = [...w]; return (sc.id === 'latn-tr' ? a.toLocaleUpperCase('tr') : a.toUpperCase()) + r.join(''); };
 
-if (typeof module !== 'undefined') module.exports = { scriptSounds, fitScript, rankScripts, writeWord, toSounds, capital, scriptById, soundDist, MARKS };
+if (typeof module !== 'undefined') module.exports = { vowelSigns, scriptSounds, fitScript, rankScripts, writeWord, toSounds, capital, scriptById, soundDist, MARKS };

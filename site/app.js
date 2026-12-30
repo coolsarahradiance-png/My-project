@@ -72,9 +72,9 @@
   // Письменности: сколько языков пишет каждым письмом
   const scrMask = {}, scrAll = new Uint32Array(NW);
   for (let i = 0; i < NL; i++) if (window.SCR[i] !== '.') { const c = window.SCODES[window.SCR.codePointAt(i) - 256]; setBit(scrMask[c] ||= new Uint32Array(NW), i); setBit(scrAll, i); }
-  const VID = { a: 'алфавит', h: 'алфавит, буквы собраны в слоги', c: 'консонантное письмо', b: 'слогоалфавит', s: 'слоговое письмо' };
+  const VID = { a: 'алфавит', h: 'алфавит, буквы собраны в слоги', c: 'консонантное письмо', b: 'слогоалфавит', s: 'слоговое письмо', x: 'звуки назначаете вы' };
   const DIR = { ltr: 'слева направо', rtl: 'справа налево', ttb: 'сверху вниз' };
-  const scriptFacts = id => { const c = scriptById[id]; return c ? { S1: +c.opt.s1 || { a: 1, h: 1, c: 2, b: 3, s: 4 }[c.kind], S2: { ltr: 1, rtl: 2, ttb: 3 }[c.dir], S3: c.cased ? 1 : 2 } : {}; };
+  const scriptFacts = id => { const c = scriptById[id]; return c ? { S1: +c.opt.s1 || { a: 1, h: 1, c: 2, b: 3, s: 4, x: 1 }[c.kind], S2: { ltr: 1, rtl: 2, ttb: 3 }[c.dir], S3: c.cased ? 1 : 2 } : {}; };
   // Всё, что следует из набора звуков и выбранного письма
   const derive = s => ({ ...deriveSounds(s.ph), ...scriptFacts(s.scr) });
 
@@ -173,7 +173,8 @@
   const sortSounds = l => [...new Set(l)].sort((a, b) => PH_NUM[a] - PH_NUM[b]);
   function fill(s) {
     const part = split(s), ch = part.base;           // ch – ответы вместе с теми, что из них следуют
-    if (!s.ph.length) s.ph = scriptById[s.scr] ? sortSounds(scriptSounds(scriptById[s.scr]).list) : pickSounds(ch);
+    const from = scriptById[s.scr] ? scriptSounds(scriptById[s.scr]).list : [];
+    if (!s.ph.length) s.ph = from.length > 9 ? sortSounds(from) : pickSounds(ch);
     if (!s.scr && s.ph.length) {
       const fit = rankScripts(s.ph, ch['12A'], s.type === 'r').filter(x => Object.entries(scriptFacts(x.sc.id)).every(([k, v]) => ch[k] == null || ch[k] === v)).slice(0, 5);
       if (fit.length) s.scr = fit[Math.floor(Math.random() * fit.length)].sc.id;
@@ -321,18 +322,20 @@
   }
   // Буквы шрифтов Noto грузим, только когда они нужны. В приложении для Android шрифты лежат рядом (android/fonts.js)
   const loaded = new Set();
-  const loadFont = (f, text) => { if (!f || loaded.has(f)) return; loaded.add(f); const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = window.OFFLINE ? `fonts/${f.replace(/ /g, '-')}.css` : `https://fonts.googleapis.com/css2?family=${f.replace(/ /g, '+')}&display=swap${text ? '&text=' + encodeURIComponent(text) : ''}`; document.head.append(l); };
+  const loadFont = (f, text) => { if (!f || loaded.has(f)) return; loaded.add(f); const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = window.OFFLINE || f.startsWith('Z ') ? `fonts/${f.replace(/ /g, '-')}.css` : `https://fonts.googleapis.com/css2?family=${f.replace(/ /g, '+')}&display=swap${text ? '&text=' + encodeURIComponent(text) : ''}`; document.head.append(l); };
   // Буква и знак над ней должны прийти в одном файле шрифта, иначе на телефоне вместо пары будут квадраты.
   // Google делит шрифт по алфавитам, поэтому просим один файл со всеми знаками МФА, латиницы, кириллицы и греческого.
   const GENT = [...new Set(PH_LIST.map(p => p.s).join('') + window.SCRIPTS.filter(x => !x.font).map(x => { const t = x.map.map(m => m[1]).join('') + Object.values(x.opt).join(''); return t + t.toUpperCase(); }).join('') + MARKS.join('') + 'ʼʻˇˆ˜²³⁴⁵⁶◌ ')].sort().join('');
   loadFont('Gentium Plus', GENT);
-  const curFit = () => (scriptById[st.scr] ? fitScript(st.ph, scriptById[st.scr], st.ch['12A'], st.type === 'r') : { map: {}, unused: [] });
+  const curFit = () => (scriptById[st.scr] ? fitScript(st.ph, scriptById[st.scr], st.ch['12A'], st.type === 'r', st.wl) : { map: {}, unused: [] });
   // Перечисляем только нужные шрифты: длинный список на каждой строке подвешивает браузер.
   // Для букв, вписанных вручную, шрифт находим по самим буквам.
   const fontOf = {};
   for (const x of window.SCRIPTS) if (x.font) for (const m of x.map) for (const c of m[1]) if (c > '\u036f' && c !== '◌') fontOf[c] ??= x;
+  for (const x of window.SIGNS) for (const [t] of x.signs) for (const c of t) fontOf[c] ??= x;
+  const charsOf = sc => sc.chars ??= new Set([...sc.map.map(m => m[1]), ...(sc.signs || []).map(x => x[0])].join(''));
   const face = sc => {
-    const own = [...new Set([...Object.values(st.wl || {}).join('')].map(c => fontOf[c]).filter(Boolean))].slice(0, 6);
+    const own = [...new Set([...Object.values(st.wl || {}).join('')].filter(c => !sc?.signs || !charsOf(sc).has(c)).map(c => fontOf[c]).filter(Boolean))].slice(0, 6);
     own.forEach(scriptFont);
     const f = [...new Set([sc?.font, ...own.map(x => x.font)].filter(Boolean))];
     return f.length ? ` style="font-family:'Gentium Plus',${f.map(x => `'${x}'`).join(',')},serif"` : '';
@@ -368,7 +371,7 @@
   }
 
   // ---------- разделы ----------
-  const rich = window.KNOWN.map(i => [i, F.reduce((n, f) => n + (COLS[f.id][i] && COLS[f.id][i] !== '.' ? 1 : 0), 0)]).filter(x => x[1] >= 100)
+  const rich = window.KNOWN.map(i => [i, F.reduce((n, f) => n + (COLS[f.id][i] && COLS[f.id][i] !== '.' ? 1 : 0), 0)]).filter(x => x[1] >= 40)
     .sort((a, b) => LANGS[a[0]].localeCompare(LANGS[b[0]], 'ru'));
   let baseFor = null;
   function drawBase() {
@@ -476,17 +479,55 @@
     }
     return out.sort((x, y) => y.d - x.d).slice(0, 10);
   }
+  // ---------- коротко о языках ----------
+  const lands = new Intl.DisplayNames(['ru'], { type: 'region' }), at = (id, i) => { const c = COLS[id]?.[i]; return c && c !== '.' ? digit(c) : null; };
+  const world = {}, scrName = c => ({ Latn: 'латиница', Cyrl: 'кириллица', Hans: 'китайское', Hant: 'китайское', Jpan: 'японское', Kana: 'катакана', Arab: 'арабское' }[c] || (t => t && t[0].toLowerCase() + t.slice(1))(window.SCRIPTS.find(x => x.code === c)?.title));
+  // Редкие ответы языка: не больше чем у 8% языков мира
+  function oddities(i) {
+    const l = [];
+    for (const f of F) {
+      const v = at(f.id, i); if (v == null || quiet(f.id)) continue;
+      const w = world[f.id] ??= (() => { const n = f.vals.reduce((a, x) => a + both(bits[f.id][x.v], bits[f.id][x.v]), 0); return Object.fromEntries(f.vals.map(x => [x.v, [both(bits[f.id][x.v], bits[f.id][x.v]) / n, n]])); })();
+      if (w[v][1] >= 150 && w[v][0] <= 0.08) l.push([w[v][0], f, v]);
+    }
+    return l.sort((a, b) => a[0] - b[0]).slice(0, 2);
+  }
+  function langCard([i, n]) {
+    const [fam, genus, cc] = window.INFO[i], w = at('81A', i), c = at('49A', i), g = at('30A', i), t = at('13A', i), lab = (id, v) => valOf(byId[id], v).label;
+    const code = window.SCR[i] !== '.' && window.SCODES[window.SCR.codePointAt(i) - 256], ty = typeById[window.TYPE[i]], snd = invOf[i]?.length;
+    // Чего нет в WALS, узнаём из Grambank: там только «да» и «нет»
+    const verb = [['GB131', 'в начале'], ['GB132', 'в середине'], ['GB133', 'в конце']].filter(([id]) => at(id, i) === 1).map(x => x[1]), any = (ids, yes, no) => { const v = ids.map(id => at(id, i)); return v.includes(1) ? yes : v.every(x => x === 0) ? no : ''; };
+    const facts = [w ? (w === 7 ? 'основного порядка слов нет' : `порядок слов ${lab('81A', w)}`) : verb.length === 1 && `глагол ${verb[0]}`, c && c < 9 ? (c === 1 ? 'падежей нет' : `падежей: ${lab('49A', c)}`) : any(['GB070', 'GB071', 'GB072'], 'есть падежи', 'падежей нет'), g ? (g === 1 ? 'рода нет' : `родов: ${lab('30A', g)}`) : any(['GB051', 'GB052', 'GB053', 'GB054', 'GB192'], 'есть род или именные классы', 'рода нет'), t && ['', 'тонов нет', 'есть тоны', 'много тонов'][t], snd && `звуков: ${snd}`, code && scrName(code) && `письмо: ${scrName(code)}`].filter(Boolean).join(', ');
+    const odd = oddities(i);
+    return `<li><div><b>${esc(LANGS[i])}</b><small>${fam.startsWith('изолят') ? 'Изолят: родственных языков нет' : `Семья: ${fam}${genus ? `, ветвь: ${genus}` : ''}`}${cc ? `. ${cc.split(' ').map(x => lands.of(x)).join(', ')}` : ''}</small><p>${ty ? `${ty.title}: ` : ''}${facts || 'основных сведений в базах нет'}.</p>${odd.length ? `<small>Необычное: ${odd.map(([p, f, v]) => `${esc(f.title)} – ${esc(valOf(f, v).label)} (${pct(p, 1)} языков)`).join('; ')}</small>` : ''}</div><button data-base="${i}" aria-label="Взять за основу: ${esc(LANGS[i])}">Взять за основу<small>${plural(n, 'признак', 'признака', 'признаков')}</small></button></li>`;
+  }
+  let langQ = '', langF = '', langN = 20;
+  const low = s => s.trim().toLowerCase().replace(/ё/g, 'е');
+  function drawLangs() {
+    const q = low(langQ), l = rich.filter(([i]) => (!st.type || window.TYPE[i] === st.type) && (!langF || window.INFO[i][0] === langF) && (!q || low([LANGS[i], ...window.INFO[i].slice(0, 2), ...window.INFO[i][2].split(' ').filter(Boolean).map(x => lands.of(x))].join(' ')).includes(q)));
+    $('langn').textContent = l.length ? `Языков: ${l.length}${st.type ? ', только выбранного типа' : ''}` : `Ничего не нашлось${st.type ? ' среди языков выбранного типа' : ''}. Измените запрос.`;
+    $('langs').innerHTML = l.slice(0, langN).map(langCard).join('');
+    $('langmore').hidden = l.length <= langN;
+  }
+  const langBlock = () => {
+    const n = {}; for (const [i] of rich) if (!st.type || window.TYPE[i] === st.type) n[window.INFO[i][0]] = (n[window.INFO[i][0]] || 0) + 1;
+    if (!n[langF]) langF = '';
+    return `<h3 class="sub" id="langhead">Сделать похожим на настоящий язык</h3><p class="lead">Коротко о каждом языке, который можно взять за основу. Его грамматика, звуки и письмо заменят нынешние ответы, а дальше меняйте что угодно. Шаг можно отменить.</p>
+      <div class="filters"><input type="search" id="langq" placeholder="Язык, семья, страна" aria-label="Поиск языка" value="${esc(langQ)}"><select id="langf" aria-label="Семья языков"><option value="">Любая семья</option>${Object.keys(n).sort((a, b) => n[b] - n[a] || a.localeCompare(b, 'ru')).map(f => `<option value="${esc(f)}"${f === langF ? ' selected' : ''}>${esc(f.startsWith('изолят') ? 'изоляты' : f)} (${n[f]})</option>`).join('')}</select></div>
+      <p class="about" id="langn" role="status"></p><ul class="lgs" id="langs"></ul><button id="langmore" hidden>Показать ещё</button>`;
+  };
   function drawType() {
     const all = TYPES.reduce((n, t) => n + t.n, 0), t = typeById[st.type], bad = alien();
     const row = (id, title, short, body, right) => `<label class="o ty${st.type === id ? ' on' : ''}"><input type="radio" name="type" id="type-${id || 'any'}" value="${id}"${st.type === id ? ' checked' : ''}><span class="l">${title}<small>${short}</small></span>${body}${right}</label>`;
-    $('view').innerHTML = `<h2>Тип языка</h2><p class="lead">Начните отсюда. Когда тип выбран, проценты, списки языков, случайная грамматика и список основ берутся только из языков этого типа, а варианты, которые у него не встречаются, спрятаны. Пример фразы может быть из языка другого типа: он поясняет само явление.</p>
+    $('view').innerHTML = `<h2>Тип языка</h2><p class="lead">Начните отсюда или <a href="#tip" data-to="langhead">возьмите за основу настоящий язык</a>. Когда тип выбран, проценты, списки языков, случайная грамматика и список основ берутся только из языков этого типа, а варианты, которые у него не встречаются, спрятаны. Пример фразы может быть из языка другого типа: он поясняет само явление.</p>
       <fieldset aria-label="Тип языка">${TYPES.map(t => row(t.id, t.title, t.short, `<span class="g">${esc(t.about)}</span><span class="e"><em>${esc(t.ex[0])}:</em> ${esc(t.ex[1])}</span><span class="g">Также: ${t.langs.filter(l => l !== t.ex[0]).slice(0, 8).map(esc).join(', ')}</span>`,
         `<span class="p"><strong>${pct(t.n, all)}</strong> ${plural(t.n, 'язык', 'языка', 'языков')}<span class="t"><u style="width:${t.n / all * 100}%"></u></span></span>`)).join('')}
       ${row('', 'Любой тип', 'без ограничений', '<span class="g">Доли считаются по всем языкам мира, доступны все варианты.</span>', '')}</fieldset>
       ${bad.length ? `<section class="bad"><h3 class="g">Не подходит к этому типу</h3><p>Эти ваши решения не встретились ни в одном языке группы. Их можно оставить: язык станет необычным.</p><ul>${bad.map(id => `<li>${named(id)} <a href="#${byId[id].sec}" data-go="${id}">Изменить</a></li>`).join('')}</ul><button id="dropbad">Снять эти решения</button></section>` : ''}
       ${t ? `<h3 class="g">Чем этот тип отличается</h3><p class="lead">Признаки, которые у языков этой группы встречаются намного чаще, чем в мире в целом.</p><ul class="traits">${traits().map(x => `<li><span>${esc(x.f.title)}${/\?$/.test(x.f.title) ? '' : ':'} <b>${esc(x.v.label)}</b><small>${pct(x.a, 1)} в группе, ${pct(x.b, 1)} во всех языках</small></span>${st.ch[x.f.id] === x.v.v ? '<em>выбрано</em>' : `<button data-take="${x.f.id}-${x.v.v}" aria-label="Выбрать: ${esc(x.f.title)} ${esc(x.v.label)}">Выбрать</button>`}</li>`).join('')}</ul>` : ''}
       <p class="lead">Дальше: <a href="#fonet">звуки</a> или <a href="#ochered">очередь выбора</a>, где решения идут от главных к частным.</p>
-      <p class="lead">Чистых типов почти не бывает. Как языки распределены по группам, написано в разделе <a href="#dannye">«Откуда данные»</a>.</p>`;
+      <p class="lead">Чистых типов почти не бывает. Как языки распределены по группам, написано в разделе <a href="#dannye">«Откуда данные»</a>.</p>${langBlock()}`;
+    drawLangs();
   }
 
   // ---------- звуки ----------
@@ -537,7 +578,7 @@
     drawList();
   }
   // ---------- письменность ----------
-  let moreScr = false;
+  let moreScr = false, moreSgn = false;
   const listOf = (l, n = 8) => l.slice(0, n).map(esc).join(', ') + (l.length > n ? ` и ещё ${l.length - n}` : '');
   function fitText(x) {
     const by = q => st.ph.filter(s => q.includes(x.map[s]?.q)), own = by(['exact', 'same', 'rule']), o = [];
@@ -558,9 +599,11 @@
     return `<label class="o${on ? ' on' : ''}" data-sc="${sc.id}"><input type="radio" name="scr" id="scr-${sc.id}" value="${sc.id}"${on ? ' checked' : ''}>
       <span class="l">${esc(sc.title)}<small>${vid(sc)}, ${DIR[sc.dir]}</small></span>
       <span class="smp">${wr(esc(x.map ? sentenceIn(sc, x.map, {}, 'pos') : letters(sc)), sc)}</span>
-      <span class="g">${x.map ? fitText(x) : `Звуки письма: ${count(scriptSounds(sc).list)}.`}</span><span class="g">${esc(sc.about)}</span><span class="e">${sc.ex[0] ? `<em>${esc(sc.ex[0])}:</em> ` : ''}<bdi class="scr"${face(sc)} dir="ltr">${esc(sc.ex[1])}</bdi></span>
-      <span class="p">${x.map ? `<strong>${Math.round(x.score * 100)}%</strong> подходит<span class="t"><u style="width:${x.score * 100}%"></u></span>` : ''}<span class="w0">${k ? `Этим письмом пользуются ${pct(k, tot)} языков${st.type && !few ? ' этого типа' : ''}` : 'В выборке нет языков с этим основным письмом'}</span></span></label>${on ? takeRow(sc) : ''}`;
+      <span class="g">${sc.kind === 'x' ? signText(sc) : x.map ? fitText(x) : `Звуки письма: ${count(scriptSounds(sc).list)}.`}</span><span class="g">${esc(sc.about)}</span><span class="e"${sc.ex[1] ? '' : ' hidden'}>${sc.ex[0] ? `<em>${esc(sc.ex[0])}:</em> ` : ''}<bdi class="scr"${face(sc)} dir="ltr">${esc(sc.ex[1])}</bdi></span>
+      <span class="p">${x.map && sc.kind !== 'x' ? `<strong>${Math.round(x.score * 100)}%</strong> подходит<span class="t"><u style="width:${x.score * 100}%"></u></span>` : ''}<span class="w0">${sc.kind === 'x' ? ERA[sc.g] : k ? `Этим письмом пользуются ${pct(k, tot)} языков${st.type && !few ? ' этого типа' : ''}` : 'В выборке нет языков с этим основным письмом'}</span></span></label>${on ? takeRow(sc) : ''}`;
   }
+  const ERA = { o: 'Древнее письмо', n: 'Живое или недавнее письмо', f: 'Вымышленное или искусственное письмо' };
+  const signText = sc => `${sc.map.length > 7 ? `Известно чтение ${plural(sc.map.length, 'знака', 'знаков', 'знаков')}, остальные звуки вы раздаёте сами.` : 'Звуки знакам назначаете вы: приложение предложит раскладку, её можно изменить.'} Знаков на выбор: ${sc.signs.length}.`;
   // ---------- звуки из письменности ----------
   const codesOf = sc => [sc.code, ...(sc.code === 'Hans' ? ['Hant', 'Hani'] : [])];
   const count = l => { const v = l.filter(s => PH_LIST[PH_NUM[s]].k === 'V').length; return `${plural(l.length - v, 'согласный', 'согласных', 'согласных')}, ${plural(v, 'гласный', 'гласных', 'гласных')}`; };
@@ -572,6 +615,7 @@
     return sortSounds(['C', 'V'].flatMap(k => list.filter(s => PH_LIST[PH_NUM[s]].k === k).sort((a, b) => share(b) - share(a)).filter((s, i) => i < (k === 'C' ? 10 : 3) || share(s) >= 0.2)));
   }
   function takeRow(sc) {
+    if (sc.kind === 'x' && sc.map.length < 8) return `<p class="about take">${st.ph.length < 3 ? 'Своих звуков у этого письма здесь нет. <a href="#fonet">Выберите звуки</a>, и под списком письменностей появится таблица, где их можно раздать знакам.' : 'Какой знак какой звук обозначает, решаете вы: таблица ниже, <a href="#pismo" data-to="alphabet">перейти к ней</a>.'}</p>`;
     const { list, bare } = scriptSounds(sc), all = sortSounds(list), some = commonSounds(all), now = sortSounds(st.ph).join(' ');
     const opt = (id, l, t, d) => `<div class="tk"><button data-snd="${id}"${l.join(' ') === now ? ' disabled' : ''}>${t}</button><p><b>${count(l)}</b>${l.join(' ') === now ? ', уже взяты' : ''}. ${d}</p><p class="ipa">${l.map(esc).join(' ')}</p></div>`;
     const codes = codesOf(sc), who = [];
@@ -593,39 +637,41 @@
     toast(`${from}: ${count(st.ph)}. Изменить набор можно в разделе «Фонетика».${n ? ' Слова придуманы из этих звуков.' : ''}`);
   }
   // Пока звуков нет, вместо фразы показываем буквы
-  const letters = sc => sc.map.filter(([k]) => k[0][0] !== '^').map(([, v]) => v.split(/[\/,]/).find(Boolean)?.replace('+', '')).filter(Boolean).slice(0, 14).join(' ');
+  const letters = sc => (sc.signs ? sc.signs.map(x => [[''], x[0]]) : sc.map).filter(([k]) => k[0][0] !== '^').map(([, v]) => v.split(/[\/,]/).find(Boolean)?.replace('+', '')).filter(Boolean).slice(0, 14).join(' ');
   // Без звуков оценивать нечего: сначала по одному образцу каждой письменности, от частых к редким, потом варианты
   function plainRank() {
     const seen = {}, use = c => scrMask[c] ? both(scrMask[c], scrAll) : 0;
     return window.SCRIPTS.map(sc => ({ sc, turn: seen[sc.code] = (seen[sc.code] || 0) + 1, use: use(sc.code) })).sort((a, b) => Math.min(a.turn, 2) - Math.min(b.turn, 2) || b.use - a.use);
   }
-  const allRanked = () => st.ph.length < 3 ? plainRank() : rankScripts(st.ph, st.ch['12A'], st.type === 'r');
-  const vid = sc => ({ 5: 'иероглифы, взяты по звучанию', 6: 'смешанное, показаны звуковые знаки' }[sc.opt.s1] || VID[sc.kind]);
-  const GROUP = [['', 'Любой вид'], ['a', 'Алфавиты'], ['c', 'Консонантные'], ['b', 'Слогоалфавиты'], ['s', 'Слоговые'], ['i', 'Иероглифические'], ['rtl', 'Справа налево'], ['ttb', 'Сверху вниз'], ['live', 'Есть в выборке языков']];
-  const inGroup = (sc, g) => !g || sc.dir === g || (g === 'live' ? !!scrMask[sc.code] : g === 'i' ? !!sc.opt.s1 : g === 'a' ? 'ah'.includes(sc.kind) : sc.kind === g);
+  const allRanked = () => [...(st.ph.length < 3 ? plainRank() : rankScripts(st.ph, st.ch['12A'], st.type === 'r')), ...window.SIGNS.map(sc => (st.ph.length < 3 ? { sc } : { sc, ...fitScript(st.ph, sc) }))];
+  const vid = sc => sc.kind === 'x' ? VID.x : ({ 5: 'иероглифы, взяты по звучанию', 6: 'смешанное, показаны звуковые знаки' }[sc.opt.s1] || VID[sc.kind]);
+  const GROUP = [['', 'Любой вид'], ['a', 'Алфавиты'], ['c', 'Консонантные'], ['b', 'Слогоалфавиты'], ['s', 'Слоговые'], ['i', 'Иероглифические'], ['rtl', 'Справа налево'], ['ttb', 'Сверху вниз'], ['live', 'Есть в выборке языков'], ['x', 'Без чтения: звуки назначаете вы'], ['go', 'Древние без чтения'], ['gf', 'Вымышленные и искусственные']];
+  const inGroup = (sc, g) => !g || sc.dir === g || (g[0] === 'g' ? sc.g === g[1] : g === 'live' ? !!scrMask[sc.code] : g === 'i' ? !!sc.opt.s1 : g === 'a' ? 'ah'.includes(sc.kind) : sc.kind === g);
   let scrQ = '', scrG = '';
   // Без отбора – пять лучших и свёрнутые остальные, с отбором – всё, что ему отвечает, одним списком
   function sift() {
     const box = $('scrlist'); if (!box) return;
     const q = scrQ.trim().toLowerCase().replace(/ё/g, 'е'), rank = allRanked(), none = st.ph.length < 3, cur = rank.find(x => x.sc.id === st.scr);
     const mine = list => cur && !list.includes(cur) ? `<p class="sub">Ваш выбор</p>${scriptRow(cur)}` : '';
+    const own = `<details class="mph" data-sgn${moreSgn ? ' open' : ''}><summary>Письма, которым звуки назначаете вы: ${window.SIGNS.length}, древние и вымышленные</summary><div>${rank.filter(x => x.sc.signs && x !== cur).map(scriptRow).join('')}</div></details>`;
     if (q || scrG) {
       const l = rank.filter(({ sc }) => inGroup(sc, scrG) && (!q || [sc.title, ...sc.ex, sc.about].join(' ').toLowerCase().replace(/ё/g, 'е').includes(q)));
       $('scrn').textContent = l.length ? `Найдено: ${l.length} из ${rank.length}, ${none ? 'сначала распространённые' : 'от подходящих к неудобным'}` : 'Ничего не нашлось. Измените запрос или вид письма.';
       box.innerHTML = l.map(scriptRow).join('') + mine(l);
     } else if (none) {
-      $('scrn').textContent = `Письменностей: ${rank.length}, сначала распространённые`;
-      box.innerHTML = rank.map(scriptRow).join('');
+      const l = rank.filter(x => !x.sc.signs);
+      $('scrn').textContent = `Письменностей с чтением: ${l.length}, сначала распространённые`;
+      box.innerHTML = l.map(scriptRow).join('') + (cur?.sc.signs ? mine(l) : '') + own;
     } else {
-      const top = rank.slice(0, 5), rest = rank.slice(5).filter(x => x !== cur);
+      const top = rank.slice(0, 5), rest = rank.slice(5).filter(x => x !== cur && !x.sc.signs);
       $('scrn').textContent = '';
-      box.innerHTML = `${top.map(scriptRow).join('')}${mine(top)}<details class="mph" data-scr${moreScr ? ' open' : ''}><summary>Остальные письменности: ${rest.length}, от подходящих к неудобным</summary><div>${rest.map(scriptRow).join('')}</div></details>`;
+      box.innerHTML = `${top.map(scriptRow).join('')}${mine(top)}<details class="mph" data-scr${moreScr ? ' open' : ''}><summary>Остальные письменности: ${rest.length}, от подходящих к неудобным</summary><div>${rest.map(scriptRow).join('')}</div></details>${own}`;
     }
     box.querySelectorAll('[data-sc]').forEach(e => onView.observe(e));
   }
   // Шрифт письменности просим, когда её строка появляется на экране: сразу грузить полторы сотни шрифтов слишком долго
   const onView = new IntersectionObserver(l => l.forEach(e => { if (e.isIntersecting) { onView.unobserve(e.target); const d = e.target.dataset; if (d.sc) scriptFont(scriptById[d.sc]); else loadFont(d.font, d.text); } }), { rootMargin: '600px' });
-  const HOW = { exact: '', skip: 'не пишется', same: '', rule: 'по правилу этого письма', near: 'буква близкого звука', seq: 'сочетание', mark: 'с добавочным знаком' };
+  const HOW = { exact: '', free: 'звук назначен', skip: 'не пишется', same: '', rule: 'по правилу этого письма', near: 'буква близкого звука', seq: 'сочетание', mark: 'с добавочным знаком' };
   function drawAlphabet() {
     const sc = scriptById[st.scr], { map, unused } = curFit();
     if (!st.scr || !st.ph.length) return '';
@@ -635,12 +681,37 @@
       return `<div class="al"><b>${esc(s)}</b>${fixed ? wr(esc(sample), sc) : `<input class="scr"${face(sc)} id="wl-${PH_NUM[s]}" data-wl="${esc(s)}" maxlength="12" dir="${sc?.dir === 'rtl' ? 'rtl' : 'ltr'}" aria-label="Буква для звука ${esc(s)}" value="${esc(st.wl[s] || '')}" placeholder="${esc(sample || '?')}" autocomplete="off" autocapitalize="off" spellcheck="false">`}<small>${how}</small></div>`;
     };
     const part = (k, t) => { const l = st.ph.filter(s => PH_LIST[PH_NUM[s]].k === k); return l.length ? `<h4>${t}</h4><div class="als">${l.map(cell).join('')}</div>` : ''; };
+    const mute = sc?.kind === 'c' && st.ph.filter(s => isV(s) && map[s]?.q === 'skip');
     const words = LEX.words.map(([k, t, d]) => [writeWord(st.lex[k] || d, sc, map, st.ph, st.wl), st.lex[k] || d, t]);
     const left = unused.filter(l => l.col == null).map(l => l.v.split(/[\/,]/)[0]);
     return `<h3 class="sub">Алфавит вашего языка</h3><p class="lead">${!sc ? 'Впишите свою букву для каждого звука. Можно взять знаки из любой письменности, сочетания и даже эмодзи.' : 'sh'.includes(sc.kind) ? 'Знаки этого письма обозначают слоги, поэтому они распределены автоматически.' : 'Серым показана буква, которую предлагает приложение. Впишите свою, если хотите заменить.'}</p>
       ${part('C', 'Согласные')}${part('V', 'Гласные')}
-      ${left.length ? `<p class="about">Не понадобились: ${wr(left.map(esc).join(' '), sc)}</p>` : ''}
+      ${mute?.length ? `<p class="about">Это письмо гласных не показывает. Можно оставить так, а можно их записывать.</p><div class="row"><button data-vow="mat">Писать буквами согласных, как в иврите</button><button data-vow="own">Дать каждому гласному свой знак</button>${mute.some(s => st.wl[s]) ? '<button data-vow="">Снова не писать</button>' : ''}</div>` : ''}
+      ${signTable(sc, map)}
+      ${sc?.kind !== 'x' && left.length ? `<p class="about">Не понадобились: ${wr(left.map(esc).join(' '), sc)}</p>` : ''}
       <h4>Слова</h4><div class="als wd" id="alwords">${wordCells(words, sc)}</div>`;
+  }
+  // Таблица знаков: нажать знак и отметить, какие звуки он передаёт. Знаку можно дать несколько звуков
+  const signsOf = sc => (sc.signs || sc.map.filter(([k]) => k[0][0] !== '^').map(([k, v]) => [v.split('/')[0], k.join(', ')]));
+  const signNow = (sc, map, s) => st.wl[s] || (map[s]?.l && !map[s].mark ? (map[s].l.v || '').split('/')[0] : '');
+  let sign = null;
+  function signPanel(sc, map) {
+    const x = signsOf(sc).find(x => x[0] === sign); if (!x) return '';
+    return `<div class="sgp" role="group" aria-label="Звуки знака"><div>${wr(esc(sign), sc)}<p>${x[1] ? `${sc.signs && !sc.map.some(m => m[1] === sign) ? 'Название' : 'Обычное чтение'}: ${esc(x[1])}. ` : ''}Какие звуки передаёт этот знак?</p><button class="link" data-sign="">Закрыть</button></div><div class="sgs">${st.ph.map(s => `<button data-give="${esc(s)}" aria-pressed="${signNow(sc, map, s) === sign}">${esc(s)}</button>`).join('')}</div></div>`;
+  }
+  function signTable(sc, map) {
+    if (!sc || !'acbx'.includes(sc.kind)) return '';
+    const by = {}; for (const s of st.ph) (by[signNow(sc, map, s)] ||= []).push(s);
+    const l = signsOf(sc), far = sc.signs ? l.filter(x => by[x[0]]).concat(l.filter(x => !by[x[0]])) : l;
+    return `<h4>Звучание знаков</h4><p class="about">Нажмите знак и отметьте звуки, которые он передаёт. Один знак может читаться по-разному: дайте ему несколько звуков.${Object.keys(st.wl).length ? ' <button class="link" id="wlback">Вернуть предложенную раскладку</button>' : ''}</p>
+      <div class="sg">${far.map(([c, h]) => `<button data-sign="${esc(c)}" aria-pressed="${c === sign}"${by[c] ? ' class="on"' : ''}><bdi class="scr"${face(sc)}>${esc(c)}</bdi><small>${by[c] ? by[c].map(esc).join(' ') : sc.signs ? esc(h) : '–'}</small></button>`).join('')}</div>${signPanel(sc, map)}`;
+  }
+  // Перерисовать только таблицы букв, не сдвигая страницу
+  function redoAlphabet(focus) {
+    const e = document.querySelector('.sg'), y = e?.getBoundingClientRect().top;
+    drawNav(); drawSentence(); $('alphabet').innerHTML = drawAlphabet();
+    const n = document.querySelector('.sg'); if (n && y != null) scrollBy({ top: n.getBoundingClientRect().top - y, behavior: 'instant' });
+    if (focus) [...document.querySelectorAll('#alphabet button')].find(focus)?.focus({ preventScroll: true });
   }
   const wordCells = (l, sc) => l.map(([w, ipa, t]) => `<div class="al">${wr(esc(w), sc)}<b>${esc(ipa)}</b><small>${esc(t)}</small></div>`).join('');
   // Как показать одну букву в таблице: у слогового письма – весь ряд, у значков гласных – с кружком вместо согласного
@@ -655,15 +726,17 @@
     if (b == null) return a + mk;
     return !b ? a + mk : (b.includes('◌') ? b : (sc.code === 'Arab' ? 'ـ' : '◌') + b) + mk;
   }
+  const PICG = [['o', 'Древние'], ['n', 'Живые и недавние'], ['f', 'Искусственные']];
+  const picCard = x => `<figure><a href="pics/${x.pic}.webp" target="_blank" rel="noopener"><img src="pics/${x.pic}.webp" width="${x.w}" height="${x.h}" loading="lazy" alt="${esc(x.title)}: образец письма"></a><figcaption><b>${esc(x.title)}</b><span>${esc(x.about)}</span><small>${esc(x.by || 'Автор не указан')}, <a href="${esc(x.page)}" target="_blank" rel="noopener">${esc(x.lic)}, Викисклад</a></small></figcaption></figure>`;
   function drawWriting() {
     if (!$('writing')) return;
     const plain = (id, t, d) => `<label class="o${st.scr === id ? ' on' : ''}"><input type="radio" name="scr" id="scr-${id || 'none'}" value="${id}"${st.scr === id ? ' checked' : ''}><span class="l">${t}</span><span class="g">${d}</span></label>`;
     const tail = plain('own', 'Своя письменность', 'Придумайте буквы сами: ниже появится таблица звуков, куда их можно вписать.') + plain('', 'Без письменности', 'Язык остаётся устным или вы решите позже.');
-    $('writing').innerHTML = st.ph.length < 3 ? `<h3 class="g">Начните с письменности</h3><p class="lead">Выберите письмо, которое вам нравится, и под ним появятся наборы звуков, которые можно из него взять. Можно и наоборот: сначала <a href="#fonet">выбрать звуки</a>, тогда приложение посоветует письменности под них.</p>` : `<h3 class="g">Что подходит вашим звукам</h3><p class="lead">Лучшие из ${window.SCRIPTS.length} образцов существующих письменностей. Фраза записана на вашем языке каждой из них. Процент показывает, насколько легко записать ваши ${plural(st.ph.length, 'звук', 'звука', 'звуков')}. Если важнее письмо, выберите его: под ним можно взять подходящий набор звуков.</p>`;
+    $('writing').innerHTML = st.ph.length < 3 ? `<h3 class="g">Начните с письменности</h3><p class="lead">Выберите письмо, которое вам нравится, и под ним появятся наборы звуков, которые можно из него взять. Можно и наоборот: сначала <a href="#fonet">выбрать звуки</a>, тогда приложение посоветует письменности под них.</p>` : `<h3 class="g">Что подходит вашим звукам</h3><p class="lead">Лучшие из ${window.SCRIPTS.length} образцов существующих письменностей. Фраза записана на вашем языке каждой из них. Ещё ${window.SIGNS.length} писем без чтения и вымышленных лежат ниже: их знакам звуки назначаете вы. Процент показывает, насколько легко записать ваши ${plural(st.ph.length, 'звук', 'звука', 'звуков')}. Если важнее письмо, выберите его: под ним можно взять подходящий набор звуков.</p>`;
     $('writing').innerHTML += `
       <div class="filters"><input type="search" id="scrq" placeholder="Название, язык, страна" aria-label="Поиск письменности" value="${esc(scrQ)}"><select id="scrg" aria-label="Вид письма">${GROUP.map(([v, t]) => `<option value="${v}"${v === scrG ? ' selected' : ''}>${t}</option>`).join('')}</select></div><p class="about" id="scrn" role="status"></p>
       <fieldset aria-label="Письменность"><div id="scrlist"></div>
-      <details class="mph" data-ref><summary>Письменности, которые нельзя подобрать по звукам</summary><p class="about">Если такое письмо вам нравится, выберите «Своя письменность» и впишите его знаки сами.</p><ul class="near">${window.SCRIPTS_MORE.map(x => `<li${x.font ? ` data-font="${x.font}" data-text="${x.sample}"` : ''}><b>${esc(x.title)}</b>${x.sample ? ` <bdi class="scr" style="font-size:26px;font-family:'${x.font}'">${x.sample}</bdi>` : ''}<br><small>${esc(x.about)}</small></li>`).join('')}</ul></details>${tail}</fieldset>
+      <details class="mph" data-ref><summary>Письменности картинками: ${window.SCRIPTS_MORE.length}, шрифтов для них нет</summary><p class="about">Набрать текст таким письмом нельзя. Если оно вам нравится, выберите «Своя письменность» и подберите похожие знаки из других писем.</p>${PICG.map(([g, t]) => `<h4>${t}</h4><div class="pics">${window.SCRIPTS_MORE.filter(x => x.g === g).map(picCard).join('')}</div>`).join('')}</details>${tail}</fieldset>
       <div id="alphabet">${drawAlphabet()}</div><h3 class="sub">Признаки письма</h3>`;
     document.querySelectorAll('#writing [data-font]').forEach(e => onView.observe(e));
     sift();
@@ -728,7 +801,7 @@
     }
     if (st.scr) {
       const sc = scriptById[st.scr], { map } = curFit();
-      o.push('## Алфавит', '', `Письмо: ${sc ? sc.title : 'своё'}`, '', ...['pos', 'neg', 'q'].map(m => `> ${written(m)}  `), '', ...st.ph.map(x => `- ${x}: ${st.wl[x] || (sc ? letterOf(sc, map, x) : '?')}`), '');
+      o.push('## Алфавит', '', `Письмо: ${sc ? sc.title : 'своё'}${rareFont(sc)}`, '', ...['pos', 'neg', 'q'].map(m => `> ${written(m)}  `), '', ...st.ph.map(x => `- ${x}: ${st.wl[x] || (sc ? letterOf(sc, map, x) : '?')}`), '');
     }
     const c = complexity(st.ch), near = similar()[0];
     if (c.n >= 5) o.push('## Итог', '', `- Сложность: ${dec(c.score)} из 10 (${level(c.score)})`, ...(near ? [`- Больше всего похож на: ${LANGS[near.i]} (${Math.round(near.p * 100)}%)`] : []), `- Уникальность: ${dec(unique().score)} из 10 (${oddLevel(unique().score)})`, '');
@@ -738,6 +811,7 @@
     o.push('Доли языков: WALS Online, Grambank и PHOIBLE (CC BY 4.0); письменности: langtags (SIL, MIT).');
     return o.join('\n');
   }
+  const rareFont = sc => (sc?.font?.startsWith('Z ') ? '. Обычные шрифты этих знаков не содержат, поэтому вне приложения вместо них могут быть пустые места' : '');
   // ---------- файлы Word ----------
   const swDone = () => swRows(st).some(([k]) => st.lex[k]);
   const ipa = t => ({ t, ipa: 1 }), inWord = (t, sc) => ({ t, font: sc?.font || 'Times New Roman', rtl: sc?.dir === 'rtl' });
@@ -758,7 +832,7 @@
     const forms = new Set(said.flat().flatMap(m => m.map(y => y[0]))), need = [...LEX.small.map(x => [...x, 'слово']), ...LEX.affixes.map(x => [...x, 'аффикс'])].map(([k, t, d, kind]) => [st.lex[k] || d, t, kind]).filter(x => forms.has(x[0]));
     if (need.length) o.push(['h1', 'Служебные слова и аффиксы'], ['table', [25, 50, 25], ['Форма', 'Значение', 'Вид'], need.map(([w, t, kind]) => [ipa(w), t, kind])]);
     if (st.ph.length) o.push(['h1', 'Звуки'], ...['C', 'V'].map(k => ['p', [{ t: k === 'C' ? 'Согласные: ' : 'Гласные: ', b: 1 }, ipa(st.ph.filter(x => PH_LIST[PH_NUM[x]].k === k).join(', ') || '–')]]));
-    if (st.scr) o.push(['h1', 'Алфавит'], ['p', `Письмо: ${sc ? sc.title : 'своё'}`], ['table', [50, 50], ['Звук', 'Буква'], st.ph.map(x => [ipa(x), inWord(st.wl[x] || (sc && letterOf(sc, map, x)) || '–', sc)])]);
+    if (st.scr) o.push(['h1', 'Алфавит'], ['p', `Письмо: ${sc ? sc.title : 'своё'}${rareFont(sc)}`], ['table', [50, 50], ['Звук', 'Буква'], st.ph.map(x => [ipa(x), inWord(st.wl[x] || (sc && letterOf(sc, map, x)) || '–', sc)])]);
     for (const s of S) {
       // Звуки уже перечислены выше, поэтому из ответов о них берём только те, к которым есть заметка
       const l = F.filter(f => f.sec === s.id && st.ch[f.id] != null && (s.id !== 'fonet' || st.notes[f.id])), pr = s.id === 'fonol' ? PROCS.filter(p => st.proc.includes(p.id)) : [];
@@ -1021,8 +1095,11 @@
       <p>Для хорошо описанных семей (тюркских, индоевропейских, эскимосско-алеутских, ирокезских и других) и нескольких отдельных языков тип задан вручную, по традиционному описанию. Тип известен у ${all} языков из ${NL}. Остальные видны только в режиме «Любой тип». Часть отличий между группами следует из самого правила.</p>
       <h3 class="g">Звуки</h3><p>Для каждого языка взято одно описание из PHOIBLE: если их несколько, то самое похожее на остальные. Мелкие различия транскрипции сглажены: например, зубное t̪ показано отдельно, только если язык отличает его от t. В таблицу вошли звуки, известные хотя бы в 10 языках. Австралийские и африканские языки в базе представлены подробнее прочих, и это влияет на проценты.</p>
       <p>Признаки, которые следуют из вашего набора, приложение определяет само. На реальных языках его ответ совпадает с WALS в 69–97% случаев, смотря по признаку: описания в двух базах иногда расходятся.</p>
+      <h3 class="g">Коротко о языках</h3><p>Карточки на главной странице собраны из тех же баз: семья из Glottolog и WALS, страна из WALS, порядок слов, падежи, род и тоны из WALS, а где их там нет – из Grambank. «Необычное» – ответы, которые есть не больше чем у 8% языков мира. Чем больше признаков описано, тем полнее будет основа.</p>
       <h3 class="g">Письменность</h3><p>Какой язык чем пишется, взято из <a href="https://github.com/silnrsi/langtags">langtags</a>, открытой базы SIL International (лицензия MIT). Учтены только записи, которые подтвердили её редакторы: ${plural(both(scrAll, scrAll), 'язык', 'языка', 'языков')}. Указано основное современное письмо, поэтому древние и вторые письменности в доли не попали.</p>
-      <p>Подбор сравнивает ваши звуки с ${window.SCRIPTS.length} образцами письма. Больше всего ценится своя буква для каждого звука. Дальше идут буква близкого звука, сочетание букв и буква с добавочным знаком. Близость звуков посчитана по признакам PHOIBLE. Лишние буквы немного снижают оценку, слоговое письмо проигрывает при сложных слогах, консонантное – там, где гласные важны. Это оценка удобства, а не единственно верный ответ. Иероглифы в подборе не участвуют: они обозначают смысл, а не звук.</p>
+      <p>Подбор сравнивает ваши звуки с ${window.SCRIPTS.length} образцами письма. Больше всего ценится своя буква для каждого звука. Дальше идут буква близкого звука, сочетание букв и буква с добавочным знаком. Близость звуков посчитана по признакам PHOIBLE. Лишние буквы немного снижают оценку, слоговое письмо проигрывает при сложных слогах, консонантное – там, где гласные важны. Это оценка удобства, а не единственно верный ответ.</p>
+      <p>Ещё ${window.SIGNS.length} писем в подборе не участвуют: их чтение неизвестно, знак значит слово или письмо вымышлено. Звуки их знакам раздаёте вы, а приложение предлагает начальную раскладку. Она не историческая. Буквы вымышленных писем взяты из реестра UCSUR. Шрифты этих писем – вырезки из свободных шрифтов: Noto, GNU Unifont, Fairfax HD, Alcarin Tengwar, Byblos Syllabary, CW Jiaguwen, шрифты Джорджа Дуроса и другие. <a href="fonts/LICENSES.txt">Авторы и лицензии</a>.</p>
+      <p>Письменности, для которых шрифта нет, показаны ${window.SCRIPTS_MORE.length} картинками с Викисклада. Автор и лицензия подписаны под каждой, картинки уменьшены.</p>
       <p>Значения букв упрощены до основного чтения, а запись слов идёт по прямым правилам, без исторической орфографии.</p>
       <h3 class="g">Что значит красная метка</h3><p>Приложение находит среди ваших выборов тот, который сильнее всего меняет картину, и показывает долю только среди языков с таким же значением. Это совпадение в данных, а не закон. Фонетика, фонология и письменность в расчёт не берутся: их выбор не меняет доли ни у грамматики, ни друг у друга.</p>
       <h3 class="g">Насколько список полон</h3><p>Из Grambank вошли все 195 признаков. Из WALS вошли главы о звуках (1–19) и грамматике: морфология, имя, глагол, порядок слов, простое и сложное предложение. Не вошли цвета и другая лексика, жестовые языки, а также подробные разбивки тех же признаков (главы 90B–90G, 95–97, 143B–143G, 144A и 144C–144Y). Полного перечня всех мыслимых признаков в лингвистике не существует: это самый широкий набор, для которого есть сопоставимые подсчёты.</p>
@@ -1053,6 +1130,15 @@
 
   // ---------- события ----------
   let goTo = null;
+  function takeBase(i) {
+    const ch = {};
+    for (const f of F) { const c = COLS[f.id][i]; if (c && c !== '.') ch[f.id] = digit(c); }
+    const ph = (invOf[i] || []).map(n => PH_LIST[n].s);
+    change(() => { st = { ...st, ch, ph: [], scr: '', wl: {}, im: {}, op: [], keep: [], notes: {}, sample: false }; if (ph.length) { setSounds(ph); if (st.auto.length) newWords(st); }
+      const code = window.SCR[i] !== '.' && window.SCODES[window.SCR.codePointAt(i) - 256], own = code && st.ph.length && rankScripts(st.ph, st.ch['12A'], st.type === 'r').find(x => x.sc.code === code);
+      if (own) { st.scr = own.sc.id; Object.assign(st.ch, scriptFacts(st.scr)); } });
+    draw(); toast(`${LANGS[i]}: взято ${plural(Object.keys(st.ch).length, 'признак', 'признака', 'признаков')}` + (ph.length ? ` и ${plural(ph.length, 'звук', 'звука', 'звуков')}` : ''));
+  }
   document.addEventListener('click', e => {
     const b = e.target.closest('button,a'); if (!b) return;
     if (b.dataset.mode) { mode = b.dataset.mode; drawSentence(); }
@@ -1061,6 +1147,17 @@
     else if (b.dataset.shut) { const id = b.dataset.shut; change(() => { st.op = st.op.filter(x => x !== id); delete st.ch[id]; }); refresh(); toast('Вопрос снова определяется вашими ответами'); }
     else if (b.dataset.go) goTo = b.dataset.go;
     else if (b.dataset.ph) { const s = b.dataset.ph, on = !st.ph.includes(s); seen = s; change(() => setSounds(on ? [...st.ph, s] : st.ph.filter(x => x !== s))); drawNav(); drawSentence(); syncSounds(); }
+    else if (b.dataset.sign != null) { const c = b.dataset.sign, old = sign; sign = c && c !== sign ? c : null; redoAlphabet(x => x.dataset.sign === (c || old)); }
+    else if (b.dataset.give) {
+      const s = b.dataset.give, sc = scriptById[st.scr], { map } = curFit();
+      if (signNow(sc, map, s) === sign && !st.wl[s]) return toast(`Этот знак предложен для звука ${s}. Чтобы сменить его, отдайте звук другому знаку.`);
+      change(() => { if (st.wl[s] === sign) delete st.wl[s]; else st.wl[s] = sign; }); redoAlphabet(x => x.dataset.give === s);
+    }
+    else if (b.dataset.vow != null) { const h = b.dataset.vow, sc = scriptById[st.scr]; change(() => { for (const s of st.ph) if (isV(s)) delete st.wl[s]; if (h) Object.assign(st.wl, vowelSigns(st.ph, sc, curFit().map, h)); }); redoAlphabet(x => x.dataset.vow === (h || 'mat')); toast(h ? 'Гласные теперь пишутся. Заменить знак можно в таблице.' : 'Гласные снова не пишутся.'); }
+    else if (b.id === 'wlback') { change(() => { st.wl = {}; }); redoAlphabet(x => x.dataset.sign); toast('Вернулась предложенная раскладка.'); }
+    else if (b.dataset.to) { e.preventDefault(); $(b.dataset.to).scrollIntoView({ block: 'start' }); }
+    else if (b.dataset.base) takeBase(+b.dataset.base);
+    else if (b.id === 'langmore') { const n = langN; langN += 60; drawLangs(); $('langs').querySelectorAll('button')[n]?.focus({ preventScroll: true }); }
     else if (b.dataset.take) { const [id, v] = b.dataset.take.split('-'); change(() => { st.ch[id] = +v; st.sample = false; }, id); drawNav(); drawSentence(); drawType(); }
     else if (b.id === 'dropbad') { const l = alien().filter(id => derive(st)[id] == null); if (!l.length) return toast('Эти решения следуют из набора звуков или письма. Измените их в разделах «Фонетика» и «Письменность».'); change(() => l.forEach(id => delete st.ch[id])); draw(); toast(`Снято: ${plural(l.length, 'решение', 'решения', 'решений')}`); }
     else if (b.dataset.snd) { const sc = scriptById[st.scr], l = scriptSounds(sc).list; takeSounds(b.dataset.snd === 'all' ? l : commonSounds(l), sc.title); }
@@ -1095,7 +1192,7 @@
     }
     else if (t.name === 'scr') {
       const id = t.id;
-      change(() => { for (const k in scriptFacts(st.scr)) delete st.ch[k]; if (t.value !== st.scr) st.wl = {}; st.scr = t.value; Object.assign(st.ch, scriptFacts(st.scr)); st.sample = false; });
+      change(() => { for (const k in scriptFacts(st.scr)) delete st.ch[k]; if (t.value !== st.scr) { st.wl = {}; sign = null; } st.scr = t.value; Object.assign(st.ch, scriptFacts(st.scr)); st.sample = false; });
       const y = t.getBoundingClientRect().top;
       drawNav(); drawSentence(); drawWriting(); drawList();
       const n = $(id); if (n) { scrollBy({ top: n.getBoundingClientRect().top - y, behavior: 'instant' }); n.focus({ preventScroll: true }); }
@@ -1108,23 +1205,16 @@
     else if (t.dataset.keep) { const id = t.dataset.keep; change(() => { st.keep = t.checked ? [...st.keep, id] : st.keep.filter(x => x !== id); }); draw(true); $('keep-' + id)?.focus({ preventScroll: true }); }
     else if (t.id === 'takelang' && t.value) takeSounds(invOf[+t.value].map(n => PH_LIST[n].s), LANGS[+t.value]);
     else if (t.id === 'filter') { filter = t.value; drawList(); }
-    else if (t.id === 'base' && t.value) {
-      const i = +t.value, ch = {};
-      for (const f of F) { const c = COLS[f.id][i]; if (c && c !== '.') ch[f.id] = digit(c); }
-      const ph = (invOf[i] || []).map(n => PH_LIST[n].s);
-      change(() => { st = { ...st, ch, ph: [], scr: '', wl: {}, im: {}, op: [], keep: [], notes: {}, sample: false }; if (ph.length) { setSounds(ph); if (st.auto.length) newWords(st); }
-        const code = window.SCR[i] !== '.' && window.SCODES[window.SCR.codePointAt(i) - 256], own = code && st.ph.length && rankScripts(st.ph, st.ch['12A'], st.type === 'r').find(x => x.sc.code === code);
-        if (own) { st.scr = own.sc.id; Object.assign(st.ch, scriptFacts(st.scr)); } });
-      draw(); toast(`${LANGS[i]}: взято ${plural(Object.keys(st.ch).length, 'признак', 'признака', 'признаков')}` + (ph.length ? ` и ${plural(ph.length, 'звук', 'звука', 'звуков')}` : '')); t.value = '';
-    }
+    else if (t.id === 'base' && t.value) { takeBase(+t.value); t.value = ''; }
+    else if (t.id === 'langf') { langF = t.value; langN = 20; drawLangs(); }
   });
   for (const ev of ['mouseover', 'focusin']) document.addEventListener(ev, e => {
     const b = e.target.closest?.('[data-ph]');
     if (b && seen !== b.dataset.ph && $('phinfo')) { seen = b.dataset.ph; $('phinfo').innerHTML = soundInfo(); }
   });
-  document.addEventListener('input', e => { if (e.target.id === 'scrq') { scrQ = e.target.value; sift(); } });
+  document.addEventListener('input', e => { if (e.target.id === 'scrq') { scrQ = e.target.value; sift(); } else if (e.target.id === 'langq') { langQ = e.target.value; langN = 20; drawLangs(); } });
   document.addEventListener('change', e => { if (e.target.id === 'scrg') { scrG = e.target.value; sift(); } });
-  document.addEventListener('toggle', e => { if (e.target.matches?.('details.shut')) shutOpen = e.target.open; if (e.target.dataset?.scr != null) moreScr = e.target.open; if (e.target.matches?.('details.odds')) oddOpen = e.target.open; if (e.target.matches?.('details.take')) takeOpen = e.target.open; if (e.target.dataset?.more) more[e.target.dataset.more] = e.target.open; }, true);
+  document.addEventListener('toggle', e => { if (e.target.matches?.('details.shut')) shutOpen = e.target.open; if (e.target.dataset?.scr != null) moreScr = e.target.open; if (e.target.dataset?.sgn != null) moreSgn = e.target.open; if (e.target.matches?.('details.odds')) oddOpen = e.target.open; if (e.target.matches?.('details.take')) takeOpen = e.target.open; if (e.target.dataset?.more) more[e.target.dataset.more] = e.target.open; }, true);
   let ty = null;   // одна отмена на одно редактирование поля
   document.addEventListener('focusin', e => { if (e.target.matches('[data-note],[data-lex],[data-wl],#langname')) ty = JSON.stringify(st); });
   document.addEventListener('input', e => {

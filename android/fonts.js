@@ -29,7 +29,7 @@ function get(list) {
   });
   await p.goto('file://' + path.join(site, 'index.html') + '#pismo');
   await p.waitForSelector('#writing'); await p.waitForTimeout(2500);
-  const need = await p.evaluate(() => [...new Set([...SCRIPTS, ...SCRIPTS_MORE].map(x => x.font).filter(Boolean))]);
+  const need = await p.evaluate(() => [...new Set([...SCRIPTS, ...SCRIPTS_MORE].map(x => x.font).filter(f => f && !f.startsWith('Z ')))]);
   await b.close();
   const miss = need.filter(f => !want[f]); if (miss.length || !base) throw new Error('не запрошены: ' + miss);
   const slug = f => f.replace(/ /g, '-');

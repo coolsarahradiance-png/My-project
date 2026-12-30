@@ -1,0 +1,22 @@
+Шрифты Z-*.css – вырезки из свободных шрифтов: оставлены только нужные знаки, формат woff2, новые имена («Z …»).
+Собирает их scripts/build_signs.py. Fonts below are modified (subset, renamed) versions; each keeps its original licence.
+
+SIL Open Font License 1.1 (полный текст: https://openfontlicense.org)
+  tang, kits, cpmn, nshu, mroo, sgnw, hent, onao, gukh – Noto fonts, Copyright The Noto Project Authors, https://github.com/notofonts
+  krai – Kanchenjunga, Copyright The Kanchenjunga Project Authors
+  berf – Kedebideri, Copyright SIL Global
+  teng – Alcarin Tengwar, Copyright The Alcarin Tengwar Project Authors
+  indu – Copyright (c) 2026 SANYALnet Labs
+  voyn – Voynich Unicode, Copyright (c) 2019 Rebecca Bettencourt, 2005 Glenn Claston, 1997 Gabriel Landini
+  cirt, klin, aure, dnii, sgal и остальные вымышленные – Fairfax HD, Copyright (c) Kreative Software 2017-2026
+  jurc, seal, sidt, gara, tutg, tols, tayo – GNU Unifont, Copyright 1998-2026 Roman Czyborra, Paul Hardy et al.
+    (двойная лицензия: OFL 1.1 или GNU GPL 2+ с исключением для шрифтов), через набор CW Universal
+
+CC BY-SA 3.0 (https://creativecommons.org/licenses/by-sa/3.0/)
+  bybl – Byblos Syllabary, шрифт Justin Meader по таблице знаков Hans van Deukeren (по M. Dunand, Byblia Grammata, 1945)
+
+CC BY 4.0 и CC0
+  jiagu – CW Jiaguwen: hanzi-glyphs-svg (CC0) и набор JGW (CC BY 4.0), Copyright (c) 2024-2026 CodexWiki/HXS
+
+Свободны для любого использования: «Fonts are free for any use; they may be opened, edited, modified, regenerated, packaged and redistributed»
+  cret, phai, maya – Cretan, Aegean, Maya, Copyright (C) 2007-2015 George Douros

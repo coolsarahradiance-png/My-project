@@ -1,10 +1,10 @@
 // node scripts/test_writing.js – подбор письменности и запись слов
 const assert = require('assert'), D = '../site/';
 global.window = globalThis;
-for (const f of ['features', 'languages', 'phonemes', 'scripts']) require(D + 'data/' + f + '.js');
+for (const f of ['features', 'languages', 'phonemes', 'scripts', 'signs']) require(D + 'data/' + f + '.js');
 Object.assign(globalThis, require(D + 'sounds.js'));
 globalThis.PH_NUM = Object.fromEntries(PH_LIST.map((p, i) => [p.s, i]));
-const { scriptSounds, fitScript, rankScripts, writeWord, scriptById, toSounds } = require(D + 'writing.js');
+const { scriptSounds, fitScript, rankScripts, writeWord, scriptById, toSounds, vowelSigns } = require(D + 'writing.js');
 
 // Запись известных слов
 const S = s => s.split(' ');
@@ -54,4 +54,27 @@ for (const [name, id] of pairs) {
 }
 console.log(top.map(t => t.join(' ')).join(', '));
 assert(top.filter(t => t[1] <= window.SCRIPTS.length * 0.075).length / top.length >= 0.7);
+
+// Письма без чтения: у каждого звука свой знак этого письма, пока знаков хватает, и знаки из шрифта, который лежит рядом
+const fs = require('fs'), many = S('p b t d k ɡ m n ŋ f v s ʃ h l r j w a e i o u ə aː iː');
+for (const sc of window.SIGNS) {
+  assert(sc.signs.length >= 7 && new Set(sc.signs.map(x => x[0])).size === sc.signs.length, sc.id);
+  assert(fs.existsSync(`${__dirname}/../site/fonts/${sc.font.replace(/ /g, '-')}.css`), sc.font);
+  const { map } = fitScript(many, sc), all = new Set([...sc.signs, ...sc.map.map(m => [m[1]])].map(x => x[0]));
+  for (const s of many) assert(all.has(map[s].l.v), sc.id + ' ' + s);
+  const got = many.map(s => map[s].l.v + (map[s].mark || ''));
+  assert(new Set(got).size === many.length, sc.id);
+  if (sc.signs.length > many.length) assert(many.every(s => !map[s].mark), sc.id);
+  tries++;
+}
+for (const sc of window.SCRIPTS) if (/^Z /.test(sc.font)) assert(fs.existsSync(`${__dirname}/../site/fonts/${sc.font.replace(/ /g, '-')}.css`), sc.font);
+// Свои гласные у письма без огласовок и один знак на два звука
+{
+  const l = S('m l k b t w j a i u'), sc = scriptById.phnx, { map } = fitScript(l, sc), wr = o => writeWord('maliku', sc, map, l, o);
+  assert.equal([...wr({})].length, 3);
+  for (const h of ['mat', 'own']) { const v = vowelSigns(l, sc, map, h); assert.deepEqual(Object.keys(v), ['a', 'i', 'u']); assert.equal([...wr(v)].length, 6, h); if (h === 'own') assert(new Set(Object.values(v)).size === 3); }
+  const dv = scriptById.deva, m2 = fitScript(l, dv).map;
+  assert.equal(writeWord('ba', dv, m2, l, { b: 'म' }), writeWord('ma', dv, m2, l));
+  assert.equal(writeWord('mi', dv, m2, l, { i: 'उ' }), writeWord('mu', dv, m2, l));
+}
 console.log('ok, записей проверено', tries);

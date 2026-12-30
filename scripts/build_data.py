@@ -219,7 +219,16 @@ def parse_scripts():
 
 
 def parse_more():
-    return [dict(zip(('title', 'font', 'sample', 'about'), line.split('|'))) for line in lines('scripts_more')]
+    # картинки с Викисклада: site/pics и content/pictures.json готовит scripts/fetch_pictures.py
+    info, out = json.loads((ROOT / 'content/pictures.json').read_text(encoding='utf-8')), []
+    for line in lines('pictures'):
+        g, title, name, about = line.split('|')
+        x = info.get(name, {})
+        if x.get('w'):
+            out.append(dict(g=g, title=title, about=about, pic=x['file'], w=x['w'], h=x['h'], by=x['by'], lic=x['lic'], page=x['page']))
+        else:
+            print('нет картинки:', title)
+    return out
 
 
 def own_script(path):
@@ -411,11 +420,13 @@ def main():
     best = {}
     for l in sorted(wn, key=lambda l: -wn[l]):
         best.setdefault(wl[l]['Glottocode'], l)
-    ru = {}
+    ru, where = {}, {}
     for line in (ROOT / 'content/languages.txt').read_text(encoding='utf-8').splitlines():
         if line and line[0] != '#':
             p = line.split('|')
-            ru[p[0]] = (p[1] if p[1] != '-' else None, p[2] if len(p) > 2 else None)
+            ru[p[0]] = (p[1] if p[1] != '-' else None, p[2] if len(p) > 2 and p[2] else None)
+            if len(p) > 3:
+                where[p[0]] = p[3]
             if ru[p[0]][0] and ru[p[0]][0] not in wl:
                 sys.exit(f'Нет такого кода WALS: {line}')
     force = {g: w for w, g in ru.values() if w and g}   # явные пары
@@ -455,6 +466,21 @@ def main():
         names[i] = name
         seen.add(i)
     rank = list(dict.fromkeys(index.values()))
+
+    # коротко о языке: семья, ветвь, страны
+    rus = dict(l.split('|') for l in lines('families'))
+    info = {}
+    for name, i in index.items():
+        w, g = table[i]
+        fam_en = (gl[g]['Family_name'] or '-') if g else wl[w]['Family']
+        fam_ru = rus.get(fam_en) or (w and wl[w]['Genus'] == fam_en and rus['-'])
+        if not fam_ru:
+            sys.exit(f'families.txt: нет перевода {fam_en} ({name})')
+        genus = rus.get(wl[w]['Genus'], '') if w else ''
+        land = where.get(name) or (wl[w]['Country_ID'].replace('VR', 'VE') if w else '')
+        info[i] = [fam_ru, '' if genus == fam_ru else genus, land]
+        if not land:
+            print('нет страны:', name)
 
     # тип языка: ручная метка, семья, затем правило по признакам
     types, fam, notfam, soft, bylang = parse_types()
@@ -597,7 +623,7 @@ def main():
         f'];\n// языкообразующие признаки по типам языка, в порядке выбора\nwindow.FIRST={dump(first)};\n// [условия, следствие, строгое ли]\nwindow.RULES=[\n' + ',\n'.join(map(dump, rules)) + f'];\n// вес признака и сложность каждого значения\nwindow.HARD={dump(parse_complexity(feats))};\n', encoding='utf-8')
     (out / 'languages.js').write_text(
         '// Собрано scripts/build_data.py, не править вручную\n'
-        f'window.LANGS={dump(names)};\nwindow.FAMILIES={dump(fams)};\nwindow.KNOWN={dump(rank)};\n'
+        f'window.LANGS={dump(names)};\nwindow.FAMILIES={dump(fams)};\nwindow.KNOWN={dump(rank)};\n// язык: семья, ветвь, страны\nwindow.INFO={dump(info)};\n'
         f'window.TYPE="{"".join(t or "." for t in typ)}";\n'
         'window.COLS={\n' + ',\n'.join(f'"{k}":"{v}"' for k, v in cols.items()) + '};\n', encoding='utf-8')
     (out / 'phonemes.js').write_text(
@@ -607,7 +633,7 @@ def main():
         ',\n'.join(f'{i}:"' + ''.join(chr(0x100 + n) for n in sorted(h)) + '"' for i, h in sorted(have.items())) + '};\n', encoding='utf-8')
     (out / 'scripts.js').write_text(
         '// Собрано scripts/build_data.py, не править вручную\nwindow.SCRIPTS=[\n' + ',\n'.join(map(dump, scripts)) +
-        f'];\n// письменности без подбора по звукам\nwindow.SCRIPTS_MORE={dump(parse_more())};\n// письменность языка: символ = 0x100 + номер в SCODES\nwindow.SCODES={dump(codes_used)};\nwindow.SCR="' +
+        f'];\n// письменности, которые показаны картинками\nwindow.SCRIPTS_MORE={dump(parse_more())};\n// письменность языка: символ = 0x100 + номер в SCODES\nwindow.SCODES={dump(codes_used)};\nwindow.SCR="' +
         ''.join(chr(0x100 + codes_used.index(wrote[i])) if i in wrote else '.' for i in range(len(table))) + '";\n', encoding='utf-8')
     print('Типы:', {t['id']: t['n'] for t in types}, 'без типа', typ.count(None), '| звуков', len(flat), 'инвентарей', len(have))
     nv = sum(len(f['vals']) for f in feats)
