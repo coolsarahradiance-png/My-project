@@ -13,7 +13,13 @@ const WHOLE: Record<string, string> = {
 const deriv = (s: string): ItemId => `d:${s === 'em' ? 'm' : s}`
 
 /** Из каких «вещей» состоит одно слово, записанное частями. Бросает ошибку на неизвестной части. */
-export function itemsOfWord(parts: string): ItemId[] {
+export function itemsOfWord(parts: string): readonly ItemId[] {
+  let items = wordCache.get(parts)
+  if (!items) wordCache.set(parts, items = analyzeWord(parts))
+  return items
+}
+const wordCache = new Map<string, readonly ItemId[]>()
+function analyzeWord(parts: string): ItemId[] {
   if (WHOLE[parts]) return [`w:${WHOLE[parts]}`]
   const items: ItemId[] = []
   let m = parts.split('-')
@@ -72,9 +78,12 @@ const chunkKey = (w: string) => {
 export const chunkId = (parts: string): ItemId => `c:${wordsOf(parts).map(chunkKey).join(' ')}`
 
 /** Все вещи фразы, если разбирать её полностью. */
-export function itemsOf(p: Phrase): ItemId[] {
-  return [...new Set([...wordsOf(p.parts).flatMap(itemsOfWord), ...idioms(p)])]
+export function itemsOf(p: Phrase): readonly ItemId[] {
+  let items = phraseCache.get(p)
+  if (!items) phraseCache.set(p, items = [...new Set([...wordsOf(p.parts).flatMap(w => itemsOfWord(w)), ...idioms(p)])])
+  return items
 }
+const phraseCache = new WeakMap<Phrase, readonly ItemId[]>()
 
 export type Knows = (id: ItemId) => boolean
 
@@ -83,6 +92,8 @@ export type Knows = (id: ItemId) => boolean
  * даже если их части ещё не объяснены. Ищем разбиение с наименьшим числом нового.
  */
 export function novelty(p: Phrase, knows: Knows): ItemId[] {
+  // Частый случай: всё уже знакомо по отдельности.
+  if (itemsOf(p).every(knows)) return []
   const words = wordsOf(p.parts)
   const keys = words.map(chunkKey)
   const whole = knows(chunkId(p.parts))
