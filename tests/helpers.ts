@@ -72,7 +72,7 @@ export function live(seed: number, errors: number, minutes: 5 | 10 | 15 = 10) {
   let s: State = { ...newState(), minutes }
   const log: { day: number; tasks: number; fresh: number; kinds: string[]; rest: boolean }[] = []
   let day = 100
-  for (; s.talks.length < written.length && day < 260; day++) {
+  for (; s.talks.length < written.length && day < 560; day++) {
     s = start(s, day, rng)
     const kinds: string[] = []
     while (s.session!.current) {
@@ -91,11 +91,20 @@ export function live(seed: number, errors: number, minutes: 5 | 10 | 15 = 10) {
 
 /** Курс проходится целиком: все разговоры, все правила, всё выучено. */
 export function passes(name: string, seed: number, errors: number, minutes: 5 | 10 | 15) {
-  const { s, log } = live(seed, errors, minutes)
+  const { s, log, day } = live(seed, errors, minutes)
   if (process.env.SHOW) writeFileSync(`${process.env.SHOW}/run-${minutes}-${seed}.txt`, `${name}: ${log.length} занятий\n`
     + log.map(l => `${l.day}${l.rest ? 'R' : ''} ${l.tasks}/${l.fresh} ${[...new Set(l.kinds)].map(k => `${k}${l.kinds.filter(x => x === k).length}`).join(' ')}`).join('\n'))
   expect(s.talks).toEqual(written.map(t => t.id))
   expect([...s.rules].sort()).toEqual(rules.map(r => r.id).sort())
-  for (const t of written) for (const i of t.content!.order) expect(s.items[i]!.rung).toBeGreaterThanOrEqual(3)
+  for (const t of written) for (const i of t.content!.order) expect(s.items[i]!.rung, i).toBeGreaterThanOrEqual(3)
   expect(canSay(s).length).toBeGreaterThan(300)
+  // Дальше слова идут из словаря, и правила «новое только одно» держатся.
+  const rng = seeded(seed + 50)
+  let next = s
+  for (let d = day; d < day + 6; d++) {
+    next = start(next, d, rng)
+    while (next.session!.current) { inspect(next); next = answer(next, true, 12000, d, rng) }
+    next = finish(next)
+  }
+  expect(Object.keys(next.items).length).toBeGreaterThan(Object.keys(s.items).length)
 }

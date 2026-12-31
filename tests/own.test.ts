@@ -33,7 +33,6 @@ describe('слова, добавленные вручную', () => {
     const all = phrasesFor(words.map((w): ItemId => `w:${w}`))
     const bare = all.filter(p => p.source === 'слово')
     const same = bare.filter(p => accepted(p, bare).length > 1).map(p => `${p.parts} ${p.ru}`)
-    if (same.length) console.log(same.length, same.slice(0, 20))
     expect(same.length).toBeLessThan(60)
-  })
+  }, 30000) // перебирает весь словарь
 })

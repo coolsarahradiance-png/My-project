@@ -11,6 +11,7 @@ import type { Reply, State, Task } from '../engine/lesson'
 import { assembled, type Tile } from '../engine/tiles'
 import { Equation, Focus, Parts, Reasons, Target } from './Phrase'
 import { RuleCard } from './RuleCard'
+import { Voice } from './Voice'
 
 interface Props { state: State; onClose: () => void; onAnswer: (reply: Reply, ms: number) => void; done: ReactNode }
 type Held = { task: Task; verdict: Verdict; n: number }
@@ -70,6 +71,7 @@ function See({ task, onNext }: { task: Extract<Task, { kind: 'see' }>; onNext: (
         <h1>{SEE[task.step]}</h1>
         <Target parts={task.phrase.parts} big />
         <p className="meaning">{task.phrase.ru}</p>
+        <Voice parts={task.phrase.parts} />
         <Focus parts={task.phrase.parts} item={task.item} />
         <Reasons parts={task.phrase.parts} shown={task.item} />
         {task.step === 'phrase' && <p className="note">Части заучивать не нужно: запомни фразу целиком, а к каждой части мы ещё вернёмся.</p>}
@@ -276,6 +278,7 @@ function Feedback({ task, verdict, state, onNext }: { task: Task; verdict: Verdi
         <p className="meaning">{p.ru}</p>
         {!verdict.ok && <p className="hint">{verdict.hint}</p>}
         {task.kind === 'guess' && <Equation word={task.item.slice(2)} />}
+        <Voice parts={p.parts} />
         <Parts parts={p.parts} />
         <details className="why"><summary>Почему так: каждая часть</summary><Reasons parts={p.parts} /></details>
         {rule && <RuleCard rule={rule} short />}

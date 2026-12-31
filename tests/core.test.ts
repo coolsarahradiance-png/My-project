@@ -1,3 +1,4 @@
+import { ADDED } from '../src/core/added'
 import { describe, expect, it } from 'vitest'
 import { core, data, derive, EXTRA_ROOTS, ipa, meta, stripPunct, structureOf } from '../src/core/lang'
 import { library } from '../src/course/library'
@@ -12,9 +13,13 @@ describe('данные языка', () => {
     expect(ready).toHaveLength(577)
     for (const p of ready) expect(stripPunct(ipa(p.parts)), p.ru).toBe(stripPunct(p.form))
   })
-  it('в словаре 2507 слов, из них 870 основных', () => {
-    expect(Object.keys(meta)).toHaveLength(2507)
-    expect(Object.values(meta).filter(m => m.level === 1)).toHaveLength(870)
+  it('в словаре 2507 слов, из них 870 основных, и отдельно добавленные', () => {
+    const own = new Set<string>(ADDED.map(a => a.word))
+    const words = Object.entries(meta).filter(([w]) => !own.has(w))
+    expect(words).toHaveLength(2507)
+    expect(words.filter(([, m]) => m.level === 1)).toHaveLength(870)
+    // добавленные слова сложены только из того, что уже есть в словаре
+    for (const a of ADDED) { expect(words.some(([w]) => w === a.root), a.word).toBe(true); expect(derive(a.root, [a.suffix])).toBe(a.word) }
   })
   it('каждое производное слово получается из корня и суффикса', () => {
     for (const w in meta) { const s = structureOf(w); if (s) expect(derive(s.root, s.suffixes)).toBe(w) }

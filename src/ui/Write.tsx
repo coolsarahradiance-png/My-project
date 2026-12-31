@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import { core, wordsOf } from '../core/lang'
+import { core, mongolian, wordsOf } from '../core/lang'
 import type { ItemId } from '../core/types'
 import { allPhrases } from '../course/course'
 import { topics } from '../course/topics'
@@ -7,6 +7,7 @@ import { chunkId, itemsOfWord } from '../engine/analyze'
 import type { State } from '../engine/lesson'
 import { askLabel, asksFor, blank, compose, familiar, placesFor, tidy, type Kind, type Message } from '../message/compose'
 import { ABOUT, FEEL, PRON, THINGS, THIS, VERBS, WHEN, WHO, WITH } from '../message/tables'
+import { Voice } from './Voice'
 import { AddWord } from './AddWord'
 import { Parts, Reasons, Target } from './Phrase'
 
@@ -60,20 +61,24 @@ export function Write({ state, draft, onDraft, onLearn }: { state: State; draft:
   const [open, setOpen] = useState<string | null>(null)
   const [more, setMore] = useState(false)
   const [copied, setCopied] = useState<'yes' | 'no' | null>(null)
+  const [shown, setShown] = useState<string | null>(null)
   const area = useRef<HTMLTextAreaElement>(null)
   const m = useMemo(() => tidy(draft.now), [draft.now])
   const now = compose(m)
   const knows = (i: ItemId) => i in state.items
   const lines = [...draft.lines, now]
   const text = lines.map(l => core.cy(l.parts)).join(' ')
-  const change = (d: Draft) => { setCopied(null); onDraft(d) }
+  const mongol = lines.map(l => mongolian(l.parts)).join(' ')
+  const change = (d: Draft) => { setCopied(null); setShown(null); onDraft(d) }
   const show = (id: string | null) => { setOpen(id); setMore(false) }
   const strange = [...new Set(wordsOf(now.parts).flatMap(w => itemsOfWord(w)))].filter(i => !knows(i) && i !== 'g:pred')
 
-  const copy = async () => {
+  const copy = async (text: string) => {
+    setShown(text)
     try { await navigator.clipboard.writeText(text); setCopied('yes') }
     catch {
       // Браузер не дал доступ: выделяем текст и пробуем по-старому.
+      await new Promise(r => requestAnimationFrame(r))
       area.current?.focus(); area.current?.select()
       setCopied(document.execCommand('copy') ? 'yes' : 'no')
     }
@@ -112,9 +117,10 @@ export function Write({ state, draft, onDraft, onLearn }: { state: State; draft:
         <Target parts={now.parts} big />
         <p className="meaning">{now.ru}</p>
       </section>
-      <button className="primary" onClick={() => void copy()}>{copied === 'yes' ? 'Скопировано' : 'Скопировать'}</button>
+      <button className="primary" onClick={() => void copy(text)}>{copied === 'yes' ? 'Скопировано' : 'Скопировать'}</button>
       {copied === 'yes' && <p className="note" role="status">Теперь вставь сообщение в переписку с подругой.</p>}
-      <textarea ref={area} readOnly value={text} rows={3} aria-label="Текст сообщения" className={copied === 'no' ? 'plain' : 'away'} tabIndex={copied === 'no' ? 0 : -1} />
+      {state.view?.script && <button onClick={() => void copy(mongol)}>Скопировать монгольским письмом</button>}
+      <textarea ref={area} readOnly value={shown ?? text} rows={3} aria-label="Текст сообщения" className={copied === 'no' ? 'plain' : 'away'} tabIndex={copied === 'no' ? 0 : -1} />
       {copied === 'no' && <p className="note" role="status">Браузер не разрешил скопировать. Нажми на текст и скопируй его сама.</p>}
 
       <div className="rows">
@@ -141,6 +147,7 @@ export function Write({ state, draft, onDraft, onLearn }: { state: State; draft:
       <button onClick={() => { change({ lines: [...draft.lines, now], now: blank() }); show(null) }}>Добавить ещё фразу</button>
       {(draft.lines.length > 0 || !sameJson(draft.now, emptyDraft.now)) && <button className="quiet" onClick={() => { change(emptyDraft); show(null) }}>Начать заново</button>}
 
+      <Voice parts={now.parts} />
       <Parts parts={now.parts} />
       <details className="why"><summary>Почему так: каждая часть</summary><Reasons parts={now.parts} /></details>
       {strange.length > 0 && (

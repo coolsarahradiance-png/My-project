@@ -63,9 +63,9 @@ function idioms(p: Phrase): ItemId[] {
   const all = p.parts
   if (/-θe-[^ ]*-pʼat|-θe-[^ ]*-θap/.test(all)) out.push('g:would')
   if (/pat-tip/.test(all)) out.push('g:superlative')
-  else if (/старше|дешевле|важнее|интереснее|не такой|такая же/.test(p.ru)) out.push('g:compare')
-  if (/, котор|, в котор|, с котор|когда ты родилась/.test(p.ru)) out.push('g:relative')
-  if (/\d|\bчас|часов|минут/i.test(p.ru)) out.push('g:count')
+  else if (/старше|дешевле|важнее|интереснее|не такой|такая же|, чем /.test(p.ru)) out.push('g:compare')
+  if (/, котор|, в котор|, с котор|, о котор|когда ты родилась/.test(p.ru)) out.push('g:relative')
+  if (/\d|часов|минут(?![уа])/i.test(p.ru)) out.push('g:count')
   return out
 }
 

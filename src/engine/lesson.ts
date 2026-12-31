@@ -4,7 +4,7 @@ import { topics } from '../course/topics'
 import { chunkId, itemsOf, novelty, withinOf } from './analyze'
 import { gap, guessOptions, pairKey, similarPairs } from './extra'
 import { grade, isDue, type Memo } from './memory'
-import { phrasesFor } from './own'
+import { nextWords, phrasesFor } from './own'
 import { choose, shuffle } from './options'
 import { BARE, countsAsNew, nextStep, practicePhrases, type StepKind } from './select'
 import { tilesOf, type Tile } from './tiles'
@@ -56,6 +56,12 @@ export interface State {
   talks: number[]
   /** Слова, которые я добавила сама: идут первыми в очереди нового. */
   own: ItemId[]
+  /** Вид записи: транскрипция видна, если не выключена; монгольское письмо – если включено. */
+  view?: { ipa?: boolean; script?: boolean }
+  /** Буквы монгольского письма: звук → карточка повторения. */
+  letters?: Record<string, Memo>
+  /** День, когда были последние новые буквы: больше одной группы в день не даём. */
+  lettersDay?: number
   /** Похожие слова, которые я уже различала: пара → карточка. */
   pairs: Record<string, Memo>
   /** День, когда повторений больше, чем на занятие: нового не даём. */
@@ -162,7 +168,7 @@ export function preview(s: State, day: number): Preview {
   const where = topic ? `Тема ${topic.id}: ${topic.title}.` : 'Слова, которые ты добавила.'
   let line: string
   if (s.lastDay !== null && day - s.lastDay >= 7) line = 'Давно не виделись! Сегодня только знакомое, без нового.'
-  else if (!topic && !leftToSee(s).length) line = `Темы 1–${ready.at(-1)!.id} пройдены. Повторим то, что ты уже умеешь.`
+  else if (!topic && !leftToSee(s).length && load <= size && s.restDay !== day) line = 'Все темы пройдены! Повторим знакомое и добавим слов из словаря.'
   else if (load > size || s.restDay === day) line = 'Сегодня только повторение: накопилось знакомое, нового не будет.'
   else if (canTalk(s)) line = `Маленький разговор: ${topic!.title.toLowerCase()}.`
   else if (leftToSee(s).length && quota > 0) line = `${!s.count ? 'Первые фразы' : load ? 'Повторим знакомое и добавим немного нового' : 'Немного нового и закрепление'}. ${where}`
@@ -173,6 +179,8 @@ const sizeFor = (s: State) => Math.max(8, Math.round(s.minutes * 60000 / s.pace)
 
 export function start(s: State, day: number, rng: Rng): State {
   if (s.session) return s
+  // Все темы пройдены: дальше слова идут из словаря, по нескольку в день.
+  if (!currentTopic(s) && !leftToSee(s).length) s = { ...s, own: [...s.own, ...nextWords(knowsIn(s), s.perDay)] }
   const session: Session = {
     id: s.sessions + 1, minutes: s.minutes, size: sizeFor(s), done: 0, current: null, queue: [], retry: [],
     lastNew: -9, learned: [], talked: [], easy: s.lastDay !== null && day - s.lastDay >= 7,

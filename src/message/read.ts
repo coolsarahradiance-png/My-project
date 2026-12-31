@@ -1,5 +1,5 @@
 import { glossOf, surface } from '../core/gloss'
-import { core, meta, stripPunct, wordsOf } from '../core/lang'
+import { core, data, meta, stripPunct, wordsOf } from '../core/lang'
 import type { ItemId, Phrase } from '../core/types'
 import { allPhrases } from '../course/course'
 import { itemsOfWord, type Knows } from '../engine/analyze'
@@ -106,8 +106,14 @@ function translate(words: ReadWord[]): { ru: string; sexless: boolean } | null {
   return only && !only.includes('-') ? { ru: glossOf(`w:${only}`), sexless: false } : null
 }
 
+const SOUND = new Map(Object.entries(data.script.letters).map(([sound, letter]) => [letter, sound]))
+/** Монгольские буквы – в транскрипцию: один знак – один звук. Остальное не трогаем. */
+export const fromMongolian = (t: string) =>
+  [...t].map(c => SOUND.get(c) ?? c).join('').replace(/᠂/g, ',').replace(/᠃/g, '.').replace(/[\u180b-\u180e\u200c\u200d]/g, '')
+
 /** Разбирает сообщение: фразы, слова, части. */
-export function understand(text: string, knows: Knows): Sentence[] {
+export function understand(raw: string, knows: Knows): Sentence[] {
+  const text = fromMongolian(raw)
   return (text.match(/[^.!?…\n]+[.!?…]*/g) ?? []).map(s => s.trim()).filter(s => bareWords(s).length).map(s => {
     const end = s.match(/[.!?…]+$/)?.[0] ?? ''
     const clauses = s.split(/[,;:]/).map(c => bareWords(c).map(w => readWord(w, knows))).filter(c => c.length)

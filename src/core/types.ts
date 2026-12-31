@@ -9,6 +9,7 @@ export interface WordMeta {
 }
 export interface RawPhrase { parts: string; form: string; ru: string }
 export interface LanguageData {
+  script: { letters: Record<string, string> }
   words_by_topic: Record<string, Record<string, string>>
   words_meta: Record<string, WordMeta>
   phrases: Record<string, RawPhrase[]>

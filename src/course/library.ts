@@ -5,8 +5,8 @@ import type { Phrase } from '../core/types'
 export const FIXES: Record<string, string | null> = {
   // после k и ŋ «этот» стоит впереди отдельным словом
   'ŋine-ni-ap-βe-kʷa epiŋ-na': 'ŋine-ni-ap-βe-kʷa na epiŋ',
-  // tetʼak в словаре «гроза», а здесь переведено «погода» – не берём, пока не уточним
-  'βekʷe-ni-at tetʼak-tip': null,
+  // tetʼak в словаре «гроза»; для «погоды» теперь есть своё слово, см. core/added.ts
+  'βekʷe-ni-at tetʼak-tip': 'βekʷe-ni-at θeteθa-tip',
 }
 const seen = new Set<string>()
 /** Готовые фразы и конструкции из ngimannit.json, без повторов. */

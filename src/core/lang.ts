@@ -1,8 +1,10 @@
 import raw from '../../data/ngimannit.json'
+import { withAdded } from './added'
 import { createCore } from './core.js'
 import type { LanguageData, WordMeta } from './types'
 
-export const data = raw as unknown as LanguageData
+/** Словарь: ngimannit.json без изменений и несколько слов из added.ts. */
+export const data = withAdded(raw as unknown as LanguageData)
 export const core = createCore(data)
 export const meta: Record<string, WordMeta> = data.words_meta
 
@@ -15,6 +17,10 @@ export const ipa = (parts: string) =>
   parts.split(' ').map(w => core.join(stripPunct(w)).join('') + (w.match(/[.,!?:;]+$/)?.[0] ?? '')).join(' ')
 /** Русская запись с ударением. */
 export const russian = (parts: string) => core.cyStress(parts)
+
+/** Монгольская запись; запятая и точка – как в grammar.punctuation, вопрос и восклицание оставляем обычными. */
+export const mongolian = (parts: string) =>
+  parts.split(' ').map(w => core.mongolian(stripPunct(w)) + (w.match(/[.,!?:;]+$/)?.[0] ?? '').replace(/[,:;]/g, '᠂').replace(/\./g, '᠃')).join(' ')
 
 const VOWEL = /[iea]$/
 /** Присоединяет словообразующий суффикс. После согласного -m звучит как -em. */

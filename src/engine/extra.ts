@@ -39,8 +39,10 @@ export function guessOptions(item: ItemId, rng: Rng): string[] {
   const s = structureOf(w)!
   const kin = shuffle(derived.filter(x => x !== w && structureOf(x)!.root === s.root), rng)
   const alike = shuffle(derived.filter(x => structureOf(x)!.suffixes.join() === s.suffixes.join() && !kin.includes(x)), rng)
+  // Если родни мало, подойдёт любое другое слово с суффиксом.
+  const rest = shuffle(derived.filter(x => x !== w), rng)
   const out = [glossOf(item)]
-  for (const x of [...kin.slice(0, 2), ...alike]) {
+  for (const x of [...kin.slice(0, 2), ...alike, ...rest]) {
     if (out.length === 4) break
     const text = glossOf(`w:${x}`)
     if (!out.some(o => senses(o).some(q => senses(text).includes(q)))) out.push(text)

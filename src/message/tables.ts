@@ -176,6 +176,7 @@ export const WITH: Place[] = ([
 export const ABOUT: Place[] = ([
   ['me', 'обо мне', 'pʼa-θip'], ['thee', 'о тебе', 'kʼa-θip'], ['ŋaβe', 'о море', 'ŋaβe-θip'], ['mapim', 'о фильме', 'mapim-θip'], ['kʷetam', 'о книге', 'kʷetam-θip'],
   ['meθam', 'о работе', 'meθam-θip'], ['mepʰik', 'о счастье', 'mepʰik-θip'], ['eŋak', 'о доме', 'eŋak-θip'], ['tʼikim', 'о лете', 'tʼikim-θip'],
+  ['θeteθa', 'о погоде', 'θeteθa-θip'],
   ['friend', 'о моей подруге', 'pʼemi-pʼa-θip'],
 ] as const).map(([id, ru, parts]) => ({ id, ru, parts }))
 /** `tense` – с каким временем слово не спорит. */

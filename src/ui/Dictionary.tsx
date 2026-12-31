@@ -5,6 +5,7 @@ import type { ItemId } from '../core/types'
 import { anatomy, literal } from '../engine/anatomy'
 import { examples, family, formsOf, lookalikes, search, topicNames, wordsOfTopic } from '../engine/dictionary'
 import type { State } from '../engine/lesson'
+import { Voice } from './Voice'
 import { AddWord } from './AddWord'
 import { Equation, Reasons, Target } from './Phrase'
 
@@ -65,6 +66,7 @@ function WordPage({ word, state, onWord, onLearn }: { word: string; state: State
       <button className="quiet back" onClick={() => onWord(null)}>← К поиску</button>
       <Target parts={word} big />
       <p className="meaning">{core.D[word]![0]}</p>
+      {solid && <Voice parts={word} />}
       <AddWord item={id} state={state} onLearn={onLearn} />
       {solid && <section className="block"><h2>Откуда это слово</h2>{structureOf(word) ? <Equation word={word} /> : <p>Это корень: на части он не делится.</p>}<Reasons parts={word} />{needs.map(t => <p key={t}>{t}</p>)}</section>}
       {twins.length > 0 && <section className="block"><h2>Не перепутай</h2>

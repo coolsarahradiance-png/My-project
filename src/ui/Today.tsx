@@ -1,18 +1,17 @@
 import { useMemo } from 'react'
 import { canSay, preview, type State } from '../engine/lesson'
-import { rules } from '../course/rules'
+import { nextLetters } from '../engine/script'
 import { plural } from './plural'
 import { Target } from './Phrase'
-import { RuleCard } from './RuleCard'
 
-interface Props { state: State; day: number; onMinutes: (m: State['minutes']) => void; onStart: () => void }
+interface Props { state: State; day: number; onMinutes: (m: State['minutes']) => void; onStart: () => void; onScript: () => void; onSettings: () => void }
 
-export function Today({ state, day, onMinutes, onStart }: Props) {
+export function Today({ state, day, onMinutes, onStart, onScript, onSettings }: Props) {
   const plan = preview(state, day)
   const say = useMemo(() => canSay(state), [state])
   // Каждый день показываем другие три фразы.
   const three = say.length <= 3 ? say : [0, 1, 2].map(i => say[(day + Math.floor(i * say.length / 3)) % say.length]!)
-  const known = rules.filter(r => state.rules.includes(r.id))
+  const fresh = nextLetters(state.letters ?? {}).length > 0 && state.lettersDay !== day
   return (
     <main className="today">
       <h1>Сегодня</h1>
@@ -39,12 +38,8 @@ export function Today({ state, day, onMinutes, onStart }: Props) {
               <ul>{three.map(p => <li key={p.parts}><Target parts={p.parts} /><p>{p.ru}</p></li>)}</ul>
             </>}
       </section>
-      {known.length > 0 && (
-        <section className="say">
-          <h2>Правила, которые ты уже встретила</h2>
-          {known.map(r => <details key={r.id} className="why"><summary>{r.title}</summary><RuleCard rule={r} /></details>)}
-        </section>
-      )}
+      {state.view?.script && <button className="wide" onClick={onScript}>Монгольское письмо: {fresh ? 'новые буквы' : 'повторить'}</button>}
+      <button className="quiet wide" onClick={onSettings}>Настройки</button>
     </main>
   )
 }

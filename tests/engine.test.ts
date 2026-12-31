@@ -64,7 +64,7 @@ describe('одна новая вещь за раз', () => {
     expect(introduce('w:meθa', knowing('v:ni'), [ph('meθa-ŋe-ni-ap')])).toBeNull()
     expect(introduce('w:meθa', knowing('v:ni', 'v:ap', 'v:ŋe'), [ph('meθa-ŋe-ni-ap')])?.kind).toBe('new')
   })
-  it('темы 1–10 проходятся целиком, и в каждом шаге ново ровно одно', () => {
+  it('все 20 тем проходятся целиком, и в каждом шаге ново ровно одно', () => {
     const known = new Map<ItemId, number>()
     let day = 0
     for (const t of written) {

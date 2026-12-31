@@ -43,7 +43,7 @@ export function introduce(item: ItemId, known: Known, phrases: readonly Phrase[]
     }
     const phrase = phrases.filter(p => itemsOf(p).some(shows) && !novelty(p, knows).length)
       .sort((a, b) => wordsOf(a.parts).length - wordsOf(b.parts).length)[0]
-    return phrase ? { kind: 'reveal', item, phrase } : null
+    if (phrase) return { kind: 'reveal', item, phrase }
   }
   let best: Phrase | null = null
   let bestLength = Infinity

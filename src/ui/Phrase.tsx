@@ -1,15 +1,20 @@
+import { useContext } from 'react'
 import { glossOf, label, writeItem } from '../core/gloss'
-import { ipa, russian, structureOf, wordsOf } from '../core/lang'
+import { ipa, mongolian, russian, structureOf, wordsOf } from '../core/lang'
+import { readsScript } from '../engine/script'
+import { Mongol, View } from './view'
 import type { ItemId } from '../core/types'
 import { itemsOfWord } from '../engine/analyze'
 import { anatomy, DERIVED, literal, whyOf, type Part } from '../engine/anatomy'
 
 /** Русская запись крупно, транскрипция мельче. */
 export function Target({ parts, big }: { parts: string; big?: boolean }) {
+  const view = useContext(View)
   return (
     <div className={big ? 'target big' : 'target'}>
       <p className="ru">{russian(parts)}</p>
-      <p className="ipa">{ipa(parts)}</p>
+      {view.ipa && <p className="ipa">{ipa(parts)}</p>}
+      {big && readsScript(parts, view.letters) && <Mongol text={mongolian(parts)} />}
     </div>
   )
 }

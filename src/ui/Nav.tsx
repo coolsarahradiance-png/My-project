@@ -1,5 +1,5 @@
-export type Tab = 'today' | 'write' | 'read' | 'words'
-const TABS: [Tab, string][] = [['today', 'Сегодня'], ['write', 'Написать'], ['read', 'Понять'], ['words', 'Словарь']]
+export type Tab = 'today' | 'write' | 'read' | 'words' | 'rules'
+const TABS: [Tab, string][] = [['today', 'Сегодня'], ['write', 'Написать'], ['read', 'Понять'], ['words', 'Словарь'], ['rules', 'Правила']]
 
 export function Nav({ tab, onTab }: { tab: Tab; onTab: (t: Tab) => void }) {
   return (

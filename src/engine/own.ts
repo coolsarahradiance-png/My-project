@@ -1,6 +1,7 @@
 import { core, meta } from '../core/lang'
 import type { ItemId, Phrase } from '../core/types'
 import { allPhrases } from '../course/course'
+import { itemsOf } from './analyze'
 import { compose, blank } from '../message/compose'
 import { FEEL, THIS, VERBS } from '../message/tables'
 import { BARE } from './select'
@@ -44,6 +45,19 @@ export function phrasesFor(own: readonly ItemId[]): readonly Phrase[] {
   const key = own.join('|')
   if (last.key !== key) last = { key, list: [...allPhrases, ...own.flatMap(i => phrasesOfWord(i.slice(2)))] }
   return last.list
+}
+/** После всех тем новые слова берём из словаря: сначала основные и те, для которых есть готовая фраза. */
+export function nextWords(knows: (i: ItemId) => boolean, n: number): ItemId[] {
+  ranked ??= Object.keys(meta).filter(teachable).sort((a, b) => rank(a) - rank(b))
+  const out: ItemId[] = []
+  for (const w of ranked) if (!knows(`w:${w}`)) { out.push(`w:${w}`); if (out.length === n) break }
+  return out
+}
+let ranked: string[] | null = null
+let inPhrases: Set<ItemId> | null = null
+const rank = (w: string) => {
+  inPhrases ??= new Set(allPhrases.flatMap(p => [...itemsOf(p)]))
+  return meta[w]!.level * 2 + (inPhrases.has(`w:${w}`) ? 0 : 1)
 }
 /** Можно ли учить это слово отдельно: слова из двух частей разбираются иначе. */
 export const teachable = (w: string) => !w.includes(' ') && w in meta
