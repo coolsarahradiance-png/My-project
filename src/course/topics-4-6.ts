@@ -1,0 +1,115 @@
+import type { ItemId } from '../core/types'
+import type { TopicContent } from './topics'
+
+const c = (s: string): ItemId => `c:${s}`
+
+export const topic4: TopicContent = {
+  order: [
+    'v:ŋe', 'w:kimpet', 'w:takʰem', 'w:kʼaðe', 'w:kʷime', 'w:ŋaða', 'w:kaðat', 'w:mapi', 'w:iki', 'w:itʰe', 'w:pʰimi',
+    'w:tiβi', 'w:keki', 'w:neβa', 'w:tʰake', 'w:tʼiðe', 'w:kiŋe', 'w:nakʰa', 'w:ðina', 'w:en',
+  ],
+  phrases: [
+    ['kʼine-ŋe-ni-ap', 'Я хочу учиться.'], ['kʼine-ŋe-ni-ik', 'Ты хочешь учиться.'], ['βina-ŋe-ni-ap', 'Хочу гулять.'],
+    ['βina-ŋe-ni-im', 'Мы хотим гулять.'], ['ðeme-ŋe-ni-ap', 'Хочу отдохнуть.'], ['ðeme-ŋe-ni-at', 'Она хочет отдохнуть.'],
+    ['βina-ŋe-ni-ap-kʷa', 'Не хочу гулять.'],
+    ['kimpet-ŋe-ni-ap', 'Хочу есть.'], ['kimpet-ŋe-ni-ik', 'Ты хочешь есть.'], ['kimpet-ŋe-ni-ap-kʷa', 'Не хочу есть.'],
+    ['takʰem-ŋe-ni-ap', 'Хочу пить.'], ['takʰem-ŋe-ni-at', 'Она хочет пить.'],
+    ['kʷime-ŋe-ni-ap', 'Хочу играть.'], ['kʷime-ni-im', 'Мы играем.'],
+    ['ŋaða-ni-ap', 'Я свободна.'], ['ŋaða-ni-ap nakenna', 'Сегодня я свободна.'], ['ŋaða-ni-ap mekʼi-ŋa', 'Вечером я свободна.'],
+    ['ŋaða-ni-ap-kʷa nana', 'Сейчас я не свободна.'],
+    ['βina-ŋe-ni-ap kaðat', 'Завтра хочу гулять.'], ['meθa-ŋe-ni-ap-kʷa kaðat', 'Не хочу завтра работать.'],
+    ['mapi-ni-ap-kʼa', 'Я тебя вижу.'], ['mapi-ni-ik-pʼa', 'Ты меня видишь.'], ['mapi-ŋe-ni-ap-kʼa', 'Хочу тебя видеть.'],
+    ['iki-ŋe-ni-ap-kʼa', 'Хочу тебя обнять.'], ['iki-ni-ap-kʼa', 'Обнимаю тебя.'],
+    ['itʰe-ŋe-ni-ap', 'Хочу танцевать.'], ['itʰe-ni-im', 'Мы танцуем.'], ['pʰimi-ŋe-ni-ap', 'Хочу петь.'], ['pʰimi-ni-at', 'Она поёт.'],
+    ['tiβi-ni-ap', 'Я встаю.'], ['tiβi-ŋe-ni-ap-kʷa', 'Не хочу вставать.'], ['keki-ni-ap', 'Я ухожу.'], ['keki-ŋe-ni-ap-kʷa', 'Не хочу уходить.'],
+    ['neβa-ni-ap kʷaŋe-ŋa', 'Я живу в городе.'], ['neβa-ŋe-ni-ap kʷaŋe-ŋa', 'Хочу жить в городе.'],
+    ['tʰake-ni-ap-kʼa', 'Я тебя приглашаю.'], ['tʰake-ŋe-ni-ap-kʼa', 'Хочу тебя пригласить.'],
+    ['tʼiðe-ni-ap-kʼa', 'Я тебя благодарю.'], ['tʼiðe-ŋe-ni-ap-kʼa', 'Хочу тебя поблагодарить.'],
+    ['kiŋe-ŋe-ni-ap-kʷa', 'Не хочу спорить.'], ['kiŋe-ni-im', 'Мы спорим.'],
+    ['nakʰa-ni-ap', 'Я рисую.'], ['nakʰa-ŋe-ni-ap', 'Хочу рисовать.'],
+    ['ðina ðika. βeβim-ni-ik!', 'Только чай. Спасибо!'], ['en, keki-ni-ap.', 'Ну, я ухожу.'], ['en, βina-ŋe-ni-ap!', 'Ну, хочу гулять!'],
+  ],
+  talk: [
+    { who: 'friend', parts: 'βeβim mekʼi! ŋaða-ni-ap. kʼaðe nem-ni-ik?', ru: 'Добрый вечер! Я свободна. Как ты?' },
+    { who: 'me', parts: 'nem-ni-ap βeβim. mapi-ŋe-ni-ap-kʼa!', ru: 'У меня всё хорошо. Хочу тебя видеть!' },
+    { who: 'friend', parts: 'βaŋ! βina-ŋe-ni-ap. kap kʼa?', ru: 'Ого! Я хочу гулять. А ты?' },
+    { who: 'me', parts: 'βina-ŋe-ni-ap-kʷa. kimpet-ŋe-ni-ap.', ru: 'Не хочу гулять. Хочу есть.' },
+    { who: 'friend', parts: 'nem-ni-ap kimpetkam-ŋa. tʰake-ni-ap-kʼa!', ru: 'Я в кафе. Приглашаю тебя!' },
+    { who: 'me', parts: 'tʰe! tekʷe peŋ tekʷe!', ru: 'Да! Договорились!' },
+  ],
+}
+
+export const topic5: TopicContent = {
+  order: [
+    'v:te', 'w:pʼene', 'w:tʰan', 'w:teme', 'w:tʰaŋŋa', 'w:ðakim', 'w:ipap', 'w:pan', 'w:na', 'w:tʼapan', 'w:tʰantip',
+    'w:nina', 'w:ŋipʰaŋ', 'w:βipʼa', 'w:tʰammi', c('tʰan naken ŋaða-ni-ik'), 'w:niŋat', 'w:kʼimkʼi', 'w:ketʼip', 'w:ðiβa',
+  ],
+  phrases: [
+    ['kʼine-ni-ik-te', 'Ты учишься?'], ['nem-ni-ik-te eŋak-ŋa', 'Ты дома?'], ['tʼika-ni-ik-pʼa-te', 'Ты меня понимаешь?'],
+    ['kimpet-ŋe-ni-ik-te', 'Хочешь есть?'], ['ŋemi-ni-ik-te', 'Ты устала?'], ['nem-ni-ik-te ŋi-kʼat', 'У тебя есть кошка?'],
+    ['pʼene-ni-at-te', 'Правда?'], ['pʼene-ni-ik', 'Ты права.'], ['pʼene-ni-at', 'Это правда.'],
+    ['tʰan takʰem-ŋe-ni-ik', 'Что ты хочешь пить?'], ['tʰan kimpet-ŋe-ni-ik', 'Что ты хочешь съесть?'],
+    ['tʰan teme-ni-ik', 'Что ты делаешь?'], ['tʰan teme-ni-ik nana', 'Что ты сейчас делаешь?'], ['tʰan teme-ŋe-ni-ik', 'Что ты хочешь делать?'],
+    ['tʰan-ŋa nem-ni-ik', 'Где ты?'], ['tʰan-ŋa neβa-ni-ik', 'Где ты живёшь?'],
+    ['tʰan-ŋa nem-ni-at ðakim-pʼa', 'Где мой телефон?'], ['nem-ni-ap ðakim-kʼat', 'У меня есть телефон.'],
+    ['tʰan-ŋa nem-ni-at ipap-pʼa', 'Где мой ключ?'], ['nem-ni-ap-kʷa ipap-kʼat', 'У меня нет ключа.'],
+    ['pan-ni-ik', 'Кто ты?'], ['pan kʼine-ni-at', 'Кто учится?'], ['pan θimi-ni-at', 'Кто смеётся?'],
+    ['pan-ni-at na', 'Кто это?'], ['tʰan-ni-at na', 'Что это?'],
+    ['tʰan-ŋa nem-ni-at tʼapan-pʼa', 'Где моя сумка?'], ['nem-ni-ap tʼapan-kʼat', 'У меня есть сумка.'],
+    ['tʰan-tip θimi-ni-ik', 'Почему ты смеёшься?'], ['tʰan-tip tʰepe-ni-ik', 'Почему ты спешишь?'],
+    ['nina-ni-ap-kʷa', 'Я не знаю.'], ['nina-ni-ap-kʼa', 'Я тебя знаю.'], ['pan nina-ni-at', 'Кто знает?'],
+    ['kʼaðe ŋipʰaŋ-ni-im', 'Как это сказать?'], ['ŋipʰaŋ-ŋe-ni-ap kʼa-kʼat', 'Хочу с тобой поговорить.'],
+    ['βipʼa-ni-ap', 'Я иду.'], ['βipʼa-ni-ik-te', 'Ты идёшь?'], ['tʰan-mi βipʼa-ni-ik', 'Куда ты идёшь?'], ['tʰan-mi βipʼa-ni-at', 'Куда она идёт?'],
+    ['tʰan naken ŋaða-ni-ik', 'Когда ты свободна?'],
+    ['niŋat-ni-ap-kʼa', 'Я тебя слышу.'], ['niŋat-ni-ik-pʼa-te', 'Ты меня слышишь?'],
+    ['kʼimkʼi-ni-at', 'Идёт дождь.'], ['kʼimkʼi-ni-at-te', 'Идёт дождь?'], ['ketʼip-ni-at nakenna', 'Сегодня холодно.'], ['ketʼip-ni-at-te', 'Холодно?'],
+    ['ðiβa-ni-at nakenna', 'Сегодня тепло.'], ['kʼimkʼi-ni-at, θa ðiβa-ni-at.', 'Идёт дождь, но тепло.'],
+  ],
+  talk: [
+    { who: 'friend', parts: 'βeβim naken! tʰan-ŋa nem-ni-ik?', ru: 'Добрый день! Где ты?' },
+    { who: 'me', parts: 'nem-ni-ap eŋak-ŋa. tʰan teme-ni-ik?', ru: 'Я дома. Что ты делаешь?' },
+    { who: 'friend', parts: 'βina-ni-ap. ðiβa-ni-at nakenna! ŋaða-ni-ik-te?', ru: 'Гуляю. Сегодня тепло! Ты свободна?' },
+    { who: 'me', parts: 'tʰe, ŋaða-ni-ap mekʼi-ŋa. tʰan-mi βipʼa-ni-ik?', ru: 'Да, вечером я свободна. Куда ты идёшь?' },
+    { who: 'friend', parts: 'nina-ni-ap-kʷa. kimpet-ŋe-ni-ik-te?', ru: 'Не знаю. Хочешь есть?' },
+    { who: 'me', parts: 'θi, takʰem-ŋe-ni-ap. nem-ni-ik-te ðika-kʼat?', ru: 'Нет, я хочу пить. У тебя есть чай?' },
+  ],
+}
+
+export const topic6: TopicContent = {
+  order: [
+    'v:βe', 'w:kape', 'w:tʰepa', 'w:pate', 'w:kʼemi', 'w:pʰami', 'w:θapa', 'w:ŋip', 'w:tʰime', 'w:kʰime', 'w:teβi', 'w:kʷeta', 'd:m',
+    'w:ŋiman', 'w:ŋine', 'w:tʰaβe', 'w:ŋika', 'w:nape', 'w:niŋatem', 'w:mapim', 'w:pʰimim', 'w:ŋaβe',
+  ],
+  phrases: [
+    ['pʼaβi-ni-ap-βe ðika', 'Я люблю чай.'], ['pʼaβi-ni-ap-βe', 'Я её люблю.'], ['mapi-ni-ap-βe', 'Я её вижу.'],
+    ['takʰem-ni-ap-βe ðika', 'Я пью чай.'], ['takʰem-ni-at-βe pʼemi-pʼa ðika', 'Моя подруга пьёт чай.'], ['nina-ni-ap-βe-kʷa', 'Я её не знаю.'],
+    ['pʼaβi-ni-ap-βe kape', 'Я люблю кофе.'], ['pʼaβi-ni-ap-βe-kʷa kape', 'Я не люблю кофе.'], ['takʰem-ŋe-ni-ap-βe kape', 'Хочу выпить кофе.'],
+    ['kimpet-ni-ap-βe tʰepa', 'Я ем хлеб.'], ['nem-ni-ap tʰepa-kʼat', 'У меня есть хлеб.'],
+    ['takʰem-ni-ap-βe pate', 'Я пью воду.'], ['takʰem-ŋe-ni-ik-βe-te pate', 'Хочешь воды?'],
+    ['kimpet-ni-at-βe kʼemi', 'Она ест яблоко.'], ['kimpet-ŋe-ni-ap-βe kʼemi', 'Хочу съесть яблоко.'],
+    ['kimpet-ni-im-βe pʰami', 'Мы едим суп.'], ['pʼaβi-ni-ik-βe-te pʰami', 'Ты любишь суп?'],
+    ['θapa-ni-ap', 'Я готовлю.'], ['θapa-ni-ap-βe pʰami', 'Я готовлю суп.'], ['θapa-ni-at-βe neθa-pʼa pʰami', 'Моя сестра готовит суп.'],
+    ['takʰem-ŋe-ni-ik-βe-te ðika ŋip kape', 'Хочешь чай или кофе?'], ['takʰem-ŋe-ni-ik-βe-te pate ŋip ðika', 'Хочешь воду или чай?'],
+    ['tʰime-ni-ap-βe tʰepa', 'Я покупаю хлеб.'], ['tʰime-ŋe-ni-ap-βe kʼemi', 'Хочу купить яблоко.'],
+    ['pʼaβi-ni-ap-βe kʰime', 'Я люблю шоколад.'], ['kimpet-ŋe-ni-ik-βe-te kʰime', 'Хочешь шоколад?'],
+    ['tʰan teβi-ni-ik', 'Что ты читаешь?'], ['teβi-ni-ap-βe kʷetam', 'Я читаю книгу.'], ['teβi-ni-at-βe neθa-pʼa kʷetam', 'Моя сестра читает книгу.'],
+    ['kʷeta-ni-ap', 'Я пишу.'], ['tʰan kʷeta-ni-ik', 'Что ты пишешь?'], ['kʷeta-ni-ap-βe kʷetam', 'Я пишу книгу.'],
+    ['kʷeta-ni-ap-βe ŋiman', 'Я пишу слово.'], ['tʼika-ni-ap-βe-kʷa ŋiman', 'Я не понимаю слово.'],
+    ['ŋine-ni-ap-kʼa', 'Я тебя помню.'], ['ŋine-ni-ap-βe-kʷa ŋiman', 'Я не помню слово.'], ['ŋine-ni-ik-βe-te', 'Ты её помнишь?'],
+    ['tʰaβe-ni-ap-kʼa', 'Я тебя жду.'], ['tʰaβe-ni-ap-βe', 'Я её жду.'], ['pan tʰaβe-ni-ik', 'Кого ты ждёшь?'],
+    ['tʰan ŋika-ni-ik', 'Что ты ищешь?'], ['ŋika-ni-ap-βe ipap', 'Я ищу ключ.'], ['ŋika-ni-ap-βe ðakim', 'Я ищу телефон.'],
+    ['nape-ni-ap-βe-kʷa ipap', 'Я не нахожу ключ.'], ['nape-ni-ap-βe-kʷa tʼapan', 'Я не нахожу сумку.'],
+    ['pʼaβi-ni-ap-βe niŋatem', 'Я люблю музыку.'], ['niŋat-ni-ap-βe niŋatem', 'Я слышу музыку.'],
+    ['niŋat-ni-ap-βe pʰimim', 'Я слышу песню.'],
+    ['mapi-ŋe-ni-ap-βe mapim', 'Хочу посмотреть фильм.'], ['ŋine-ni-ik-βe-te mapim', 'Ты помнишь фильм?'],
+    ['pʼaβi-ni-ap-βe ŋaβe', 'Я люблю море.'], ['mapi-ŋe-ni-ap-βe ŋaβe', 'Хочу увидеть море.'],
+  ],
+  talk: [
+    { who: 'friend', parts: 'βeβim mekʼi! tʰan teme-ni-ik nana?', ru: 'Добрый вечер! Что ты сейчас делаешь?' },
+    { who: 'me', parts: 'teβi-ni-ap-βe kʷetam. tʼemi-ni-at! kap kʼa?', ru: 'Читаю книгу. Интересно! А ты?' },
+    { who: 'friend', parts: 'θapa-ni-ap-βe pʰami. kimpet-ŋe-ni-ik-te?', ru: 'Готовлю суп. Хочешь есть?' },
+    { who: 'me', parts: 'tʰe, pʼaβi-ni-ap-βe pʰami! nem-ni-ap tʰepa-kʼat.', ru: 'Да, я люблю суп! У меня есть хлеб.' },
+    { who: 'friend', parts: 'βeβim-ni-ik! takʰem-ŋe-ni-ik-βe-te ðika ŋip kape?', ru: 'Спасибо! Хочешь чай или кофе?' },
+    { who: 'me', parts: 'ðina ðika. pʼaβi-ni-ap-βe-kʷa kape.', ru: 'Только чай. Я не люблю кофе.' },
+  ],
+}

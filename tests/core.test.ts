@@ -25,11 +25,11 @@ describe('данные языка', () => {
   })
   it('разбор находит нужные части в каждой фразе, в том числе в составленных', () => {
     const lines = topics.flatMap(t => t.content?.talk ?? [])
-    for (const p of [...allPhrases, ...lines]) for (const w of wordsOf(p.parts)) {
+    for (const w of new Set([...allPhrases, ...lines].flatMap(p => wordsOf(p.parts)))) {
       const found = core.parse(core.join(w)).map(r => r.map(x => x[0]).join('-'))
-      expect(found, `${w} – ${p.ru}`).toContain(w.replace('~', ''))
+      expect(found, w).toContain(w.replace('~', ''))
     }
-  })
+  }, 30000)
   it('поправки применены: после k и ŋ нет суффикса -na', () => {
     for (const p of library) for (const w of wordsOf(p.parts)) expect(w).not.toMatch(/(k|kʼ|kʰ|ŋ)-na(-|$)/)
   })

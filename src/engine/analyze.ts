@@ -1,4 +1,4 @@
-import { core, meta, wordsOf } from '../core/lang'
+import { core, meta, structureOf, wordsOf } from '../core/lang'
 import type { ItemId, Phrase } from '../core/types'
 
 const has = (slots: Record<string, string>[], from: number, s: string) => {
@@ -84,6 +84,18 @@ export function itemsOf(p: Phrase): readonly ItemId[] {
   return items
 }
 const phraseCache = new WeakMap<Phrase, readonly ItemId[]>()
+
+/** Всё, что тренирует фраза: части, она сама целиком и суффиксы внутри производных слов. */
+export function withinOf(p: Phrase): readonly ItemId[] {
+  let items = withinCache.get(p)
+  if (!items) withinCache.set(p, items = [...new Set([...itemsOf(p), chunkId(p.parts), ...itemsOf(p).flatMap(derivations)])])
+  return items
+}
+const withinCache = new WeakMap<Phrase, readonly ItemId[]>()
+export function derivations(i: ItemId): ItemId[] {
+  const s = i.startsWith('w:') ? structureOf(i.slice(2)) : null
+  return s ? [...derivations(`w:${s.root}`), ...s.suffixes.map(deriv)] : []
+}
 
 export type Knows = (id: ItemId) => boolean
 

@@ -1,24 +1,26 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { russian } from '../core/lang'
+import { glossOf, writeItem } from '../core/gloss'
+import { ipa, russian } from '../core/lang'
 import type { ItemId, Phrase } from '../core/types'
 import { allPhrases } from '../course/course'
 import { rules } from '../course/rules'
 import { topics } from '../course/topics'
 import { checkBuilt, checkTyped, explainChoice, type Verdict } from '../engine/check'
-import type { State, Task } from '../engine/lesson'
+import { gapTiles } from '../engine/extra'
+import type { Reply, State, Task } from '../engine/lesson'
 import { assembled, type Tile } from '../engine/tiles'
-import { Focus, Parts, Reasons, Target } from './Phrase'
+import { Equation, Focus, Parts, Reasons, Target } from './Phrase'
 import { RuleCard } from './RuleCard'
 
-interface Props { state: State; onClose: () => void; onAnswer: (ok: boolean, ms: number) => void; done: ReactNode }
+interface Props { state: State; onClose: () => void; onAnswer: (reply: Reply, ms: number) => void; done: ReactNode }
 type Held = { task: Task; verdict: Verdict; n: number }
 
 const SEE = {
-  phrase: 'Новая фраза', new: 'Новое', reveal: 'Смотри, из чего это сделано', guess: 'Догадайся',
+  phrase: 'Новая фраза', new: 'Новое', reveal: 'Смотри, из чего это сделано', guess: 'Новое',
 }
 const talkOf = (id: number) => topics.find(t => t.id === id)!.content!.talk
 const phraseOf = (t: Task): Phrase | null =>
-  t.kind === 'rule' ? null : t.kind === 'talk' ? { ...talkOf(t.topic)[t.line]!, source: '' } : t.phrase
+  t.kind === 'rule' || t.kind === 'pair' ? null : t.kind === 'talk' ? { ...talkOf(t.topic)[t.line]!, source: '' } : t.phrase
 
 export function Lesson({ state, onClose, onAnswer, done }: Props) {
   const x = state.session!
@@ -33,9 +35,9 @@ export function Lesson({ state, onClose, onAnswer, done }: Props) {
   const knows = (i: ItemId) => i in state.items
   const reply = (verdict: Verdict) => {
     setHeld({ task, verdict, n })
-    onAnswer(verdict.ok, performance.now() - began.current)
+    onAnswer(verdict, performance.now() - began.current)
   }
-  const pass = () => onAnswer(true, performance.now() - began.current)
+  const pass = () => onAnswer({ ok: true }, performance.now() - began.current)
 
   return (
     <main className="lesson">
@@ -45,12 +47,16 @@ export function Lesson({ state, onClose, onAnswer, done }: Props) {
       </header>
       {task.kind === 'see' ? <See key={n} task={task} onNext={pass} />
         : task.kind === 'rule' ? <Learn key={n} id={task.rule} onNext={pass} />
+        : held && task.kind === 'pair' ? <PairFeedback task={task} verdict={held.verdict} onNext={() => setHeld(null)} />
         : held ? <Feedback task={task} verdict={held.verdict} state={state} onNext={() => setHeld(null)} />
         : task.kind === 'choose' ? <Choose key={n} task={task} knows={knows} onReply={reply} />
         : task.kind === 'build' ? <Build key={n} phrase={task.phrase} tiles={task.tiles} knows={knows} onReply={reply}
             head={<><h1>Собери фразу</h1><p className="prompt">{task.phrase.ru}</p></>} />
         : task.kind === 'type' ? <Type key={n} phrase={task.phrase} knows={knows} onReply={reply}
             head={<><h1>Напиши сама</h1><p className="prompt">{task.phrase.ru}</p></>} />
+        : task.kind === 'gap' ? <Gap key={n} task={task} knows={knows} onReply={reply} />
+        : task.kind === 'guess' ? <Guess key={n} task={task} onReply={reply} />
+        : task.kind === 'pair' ? <Pair key={n} task={task} onReply={reply} />
         : <Talk key={n} task={task} knows={knows} onReply={reply} />}
     </main>
   )
@@ -92,6 +98,82 @@ function Choose({ task, knows, onReply }: { task: Extract<Task, { kind: 'choose'
         ))}
         <button className="quiet" onClick={() => onReply(FORGOT)}>Не помню</button>
       </footer>
+    </>
+  )
+}
+
+type Of<K extends Task['kind']> = { task: Extract<Task, { kind: K }>; onReply: (v: Verdict) => void }
+const named = (i: ItemId) => `${writeItem(i)} «${glossOf(i)}»`
+
+/** Вставить одну часть на своё место. */
+function Gap({ task, knows, onReply }: Of<'gap'> & { knows: (i: ItemId) => boolean }) {
+  const tiles = gapTiles(task.phrase, knows)
+  return (
+    <>
+      <div className="stage">
+        <h1>Какой части не хватает?</h1>
+        <p className="prompt">{task.phrase.ru}</p>
+        <p className="gap">{tiles.map((t, i) => (
+          <span key={i} className={i === task.hole ? 'hole' : t.kind}>{i === task.hole ? <span aria-label="пропуск">?</span> : t.text}</span>
+        ))}</p>
+      </div>
+      <footer>
+        <div className="pick">
+          {task.options.map(o => (
+            <button key={o} className="tile" onClick={() => onReply(o === task.item
+              ? { ok: true } : { ok: false, item: task.item, hint: `Здесь нужно ${named(task.item)}, а у тебя ${named(o)}.` })}>{writeItem(o)}</button>
+          ))}
+        </div>
+        <button className="quiet" onClick={() => onReply(FORGOT)}>Не помню</button>
+      </footer>
+    </>
+  )
+}
+/** Слово, о котором можно догадаться: корень и суффикс уже знакомы. */
+function Guess({ task, onReply }: Of<'guess'>) {
+  const right = glossOf(task.item)
+  return (
+    <>
+      <div className="stage">
+        <h1>Догадайся</h1>
+        <p className="target big"><span className="ru">{writeItem(task.item)}</span></p>
+        <Equation word={task.item.slice(2)} hidden />
+      </div>
+      <footer className="options">
+        {task.options.map(o => (
+          <button key={o} onClick={() => onReply(o === right ? { ok: true } : { ok: false, hint: `${writeItem(task.item)} – это «${right}». Теперь ты знаешь это слово.` })}>{o}</button>
+        ))}
+      </footer>
+    </>
+  )
+}
+const written = (i: ItemId) => ipa(i.slice(2))
+/** Два похожих слова рядом: выбрать нужное. */
+function Pair({ task, onReply }: Of<'pair'>) {
+  return (
+    <>
+      <div className="stage"><h1>Не перепутай</h1><p className="prompt">Где здесь «{glossOf(task.item)}»?</p></div>
+      <footer className="options">
+        {task.pair.map(i => (
+          <button key={i} onClick={() => onReply(i === task.item ? { ok: true } : { ok: false, hint: 'Эти слова отличаются одним звуком. Посмотри на них рядом.' })}>
+            <b>{writeItem(i)}</b> <span className="soft">{i.startsWith('w:') ? '' : '-'}{written(i)}</span>
+          </button>
+        ))}
+        <button className="quiet" onClick={() => onReply(FORGOT)}>Не помню</button>
+      </footer>
+    </>
+  )
+}
+function PairFeedback({ task, verdict, onNext }: { task: Extract<Task, { kind: 'pair' }>; verdict: Verdict; onNext: () => void }) {
+  return (
+    <>
+      <div className="stage" role="status">
+        <h1>{verdict.ok ? 'Верно' : 'Почти. Смотри, как надо'}</h1>
+        {!verdict.ok && <p className="hint">{verdict.hint}</p>}
+        <ul className="learned">{task.pair.map(i => <li key={i}><b>{writeItem(i)}</b> – {glossOf(i)}</li>)}</ul>
+        <p>Знак ъ – короткий щелчок, х – выдох. Без них звук простой.</p>
+      </div>
+      <footer><button className="primary" autoFocus onClick={onNext}>Дальше</button></footer>
     </>
   )
 }
@@ -192,6 +274,7 @@ function Feedback({ task, verdict, state, onNext }: { task: Task; verdict: Verdi
         <Target parts={p.parts} big />
         <p className="meaning">{p.ru}</p>
         {!verdict.ok && <p className="hint">{verdict.hint}</p>}
+        {task.kind === 'guess' && <Equation word={task.item.slice(2)} />}
         <Parts parts={p.parts} />
         <details className="why"><summary>Почему так: каждая часть</summary><Reasons parts={p.parts} /></details>
         {rule && <RuleCard rule={rule} short />}

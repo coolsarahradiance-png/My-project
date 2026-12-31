@@ -1,6 +1,6 @@
 import { structureOf, wordsOf } from '../core/lang'
 import type { ItemId, Phrase } from '../core/types'
-import { chunkId, itemsOf, novelty } from './analyze'
+import { chunkId, itemsOf, novelty, withinOf } from './analyze'
 import { similarAllows } from './similar'
 
 /** Что выучено: вещь → номер дня первой встречи. */
@@ -18,9 +18,10 @@ export function guessable(id: ItemId, known: Known): boolean {
   if (!id.startsWith('w:')) return false
   const s = structureOf(id.slice(2))
   if (!s) return false
-  const root: ItemId = `w:${s.root}`
-  return (known.has(root) || guessable(root, known)) && s.suffixes.every(x => known.has(`d:${x}`))
+  return knowsRoot(s.root, known) && s.suffixes.every(x => known.has(`d:${x}`))
 }
+const knowsRoot = (w: string, known: Known) =>
+  known.has(`w:${w}`) || known.has('i:mima:mi') && w === 'mima' || guessable(`w:${w}`, known)
 /** Догадки и разбор знакомых фраз не занимают место среди новых слов дня. */
 export const countsAsNew = (step: Step) => step.kind === 'phrase' || step.kind === 'new'
 
@@ -30,6 +31,16 @@ export function introduce(item: ItemId, known: Known, phrases: readonly Phrase[]
   if (item.startsWith('c:')) {
     const phrase = phrases.find(p => chunkId(p.parts) === item)
     return phrase ? { kind: 'phrase', item, phrase } : null
+  }
+  if (item.startsWith('d:')) {
+    // Суффикс слова открываем на знакомом слове, корень которого тоже знаком.
+    const shows = (w: ItemId) => {
+      const s = w.startsWith('w:') ? structureOf(w.slice(2)) : null
+      return !!s && s.suffixes.join() === item.slice(2) && knowsRoot(s.root, known)
+    }
+    const phrase = phrases.filter(p => itemsOf(p).some(shows) && !novelty(p, knows).length)
+      .sort((a, b) => wordsOf(a.parts).length - wordsOf(b.parts).length)[0]
+    return phrase ? { kind: 'reveal', item, phrase } : null
   }
   let best: Phrase | null = null
   let bestLength = Infinity
@@ -66,5 +77,5 @@ export function nextStep(order: readonly ItemId[], known: Known, phrases: readon
 /** Фразы, в которых уже всё знакомо. `focus` – сначала те, где есть эта вещь. */
 export function practicePhrases(known: Known, phrases: readonly Phrase[], focus?: ItemId): Phrase[] {
   const ready = phrases.filter(p => novelty(p, id => known.has(id)).length === 0)
-  return focus ? ready.filter(p => chunkId(p.parts) === focus || itemsOf(p).includes(focus)) : ready
+  return focus ? ready.filter(p => withinOf(p).includes(focus)) : ready
 }

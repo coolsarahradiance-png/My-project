@@ -1,6 +1,7 @@
 import { core, russian } from '../core/lang'
 import type { ItemId, Phrase } from '../core/types'
 import { novelty } from '../engine/analyze'
+import { rules4to10 } from './rules-4-10'
 import type { Known } from '../engine/select'
 
 /**
@@ -124,6 +125,7 @@ export const rules: Rule[] = [
   { id: 'order', topic: 3, title: 'Порядок слов', after: ['n:pʼa', 'f:nat', 'n:ŋa', 'w:neθa'],
     text: 'Сначала глагол, потом кто, потом где.',
     examples: [['nem-ni-at neθa-pʼa eŋak-ŋa', 'Моя сестра дома.'], ['ŋemi-ni-at neθa-pʼa', 'Моя сестра устала.']] },
+  ...rules4to10,
 ]
 
 export const ruleText = (r: Rule) =>

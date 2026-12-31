@@ -22,7 +22,7 @@ export function tilesOfWord(word: string, knows: Knows): Tile[] {
   const irregular = items[0]!.startsWith('f:')
   const head = irregular ? m.slice(0, 3).join('-') : m[0]!
   const rest = irregular ? m.slice(3) : m.slice(1)
-  if (!irregular && items[0] !== `w:${head}` || rest.length !== items.length - 1) return [whole]
+  if (!irregular && items[0] !== `w:${head}` && !items[0]!.startsWith(`i:${head}:`) || rest.length !== items.length - 1) return [whole]
   return [{ kind: 'word', parts: head, text: russian(head), item: items[0] }, ...items.slice(1).map(suffixTile)]
 }
 

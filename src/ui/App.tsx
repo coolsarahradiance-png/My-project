@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { answer, dayOf, finish, newState, start, type State } from '../engine/lesson'
+import { answer, dayOf, finish, newState, start, upgrade, type State } from '../engine/lesson'
 import { load, save } from '../storage'
 import { Done } from './Done'
 import { Lesson } from './Lesson'
@@ -13,7 +13,7 @@ export function App() {
 
   useEffect(() => {
     load().then(
-      s => setState(s ? (s.session && !s.session.current ? finish(s) : s) : newState()),
+      s => setState(s ? (s.session && !s.session.current ? finish(upgrade(s)) : upgrade(s)) : newState()),
       () => { setTrouble(true); setState(newState()) },
     )
     void navigator.storage?.persist?.().catch(() => false)
@@ -35,7 +35,7 @@ export function App() {
         ? <Today state={state} day={today()} onMinutes={minutes => update({ ...state, minutes })}
             onStart={() => { update(start(state, today(), Math.random)); setOpen(true) }} />
         : <Lesson state={state} onClose={() => setOpen(false)}
-            onAnswer={(ok, ms) => update(answer(state, ok, ms, today(), Math.random))}
+            onAnswer={(reply, ms) => update(answer(state, reply, ms, today(), Math.random))}
             done={<Done state={state} onFinish={() => { update(finish(state)); setOpen(false) }} />} />}
     </>
   )

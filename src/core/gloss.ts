@@ -4,7 +4,9 @@ import type { ItemId } from './types'
 /** Короткие значения там, где словарное сбивает новичка. */
 const SHORT: Partial<Record<ItemId, string>> = {
   'w:epiŋ': 'человек', 'w:kap': 'и, а', 'g:pred': 'слово само становится сказуемым',
-  'f:nap': 'я есть', 'f:nik': 'ты есть', 'f:nat': 'он, она есть',
+  'f:nap': 'я есть', 'f:nik': 'ты есть', 'f:nat': 'он или она есть',
+  'f:nim': 'мы есть', 'f:nikak': 'вы есть', 'f:natak': 'они есть',
+  'i:mima:mi': 'дать', 'w:na': 'этот, это', 'n:mi': 'к, в (куда)', 'w:tʰantip': 'почему, откуда', 'w:naken': 'день, солнце', 'w:ðiβa': 'тёплый, горячий', 'w:kapʼam': 'билет', 'w:taβap': 'два',
 }
 export function glossOf(item: ItemId): string {
   if (SHORT[item]) return SHORT[item]
@@ -18,6 +20,7 @@ export function writeItem(item: ItemId): string {
   const id = item.slice(2)
   if (item.startsWith('w:') || item.startsWith('c:')) return russian(id)
   if (item.startsWith('f:')) return russian(`nem-ni-${id.slice(1)}`)
+  if (item.startsWith('i:')) return russian(id.split(':')[0]!)
   return `-${core.cy(id)}`
 }
 /** «-ап – я»; у готовых фраз и приёмов подписи нет или она одна. */

@@ -27,7 +27,7 @@ const kinOf = (() => {
 
 const quote = (w: string) => `${russian(w)} «${core.D[w]![0]}»`
 
-function whyOf(item: ItemId): string {
+export function whyOf(item: ItemId): string {
   if (REASONS[item]) return REASONS[item]
   const w = item.slice(2)
   if (!item.startsWith('w:')) return ''
@@ -35,7 +35,7 @@ function whyOf(item: ItemId): string {
   if (s) return `Складывается из ${quote(s.root)} и ${s.suffixes.map(x => `${writeItem(`d:${x}`)} «${DERIVED[x] ?? glossOf(`d:${x}`)}»`).join(', ')}.`
   return meta[w]?.pos === 'v' ? 'Корень глагола: само действие. С него глагол начинается.' : ''
 }
-const DERIVED: Record<string, string> = { m: 'то, что получилось', kam: 'место', piŋ: 'кто делает', mik: 'маленький' }
+export const DERIVED: Record<string, string> = { m: 'то, что получилось', kam: 'место', piŋ: 'кто делает', mik: 'маленький' }
 
 /** Слияние на стыках: сравниваем части по отдельности с готовым словом. */
 function soundsOf(word: string): string[] {
