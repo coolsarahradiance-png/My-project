@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { label } from '../core/gloss'
 import { russian } from '../core/lang'
 import type { ItemId, Phrase } from '../core/types'
 import { allPhrases } from '../course/course'
@@ -8,7 +7,7 @@ import { topics } from '../course/topics'
 import { checkBuilt, checkTyped, explainChoice, type Verdict } from '../engine/check'
 import type { State, Task } from '../engine/lesson'
 import { assembled, type Tile } from '../engine/tiles'
-import { Parts, Target } from './Phrase'
+import { Focus, Parts, Reasons, Target } from './Phrase'
 import { RuleCard } from './RuleCard'
 
 interface Props { state: State; onClose: () => void; onAnswer: (ok: boolean, ms: number) => void; done: ReactNode }
@@ -44,9 +43,9 @@ export function Lesson({ state, onClose, onAnswer, done }: Props) {
         <button className="close" onClick={onClose} aria-label="Прервать занятие">✕</button>
         <progress max={x.size} value={Math.min(x.done, x.size)} aria-label="Сколько пройдено" />
       </header>
-      {task.kind === 'see' ? <See key={n} task={task} knows={knows} onNext={pass} />
+      {task.kind === 'see' ? <See key={n} task={task} onNext={pass} />
         : task.kind === 'rule' ? <Learn key={n} id={task.rule} onNext={pass} />
-        : held ? <Feedback task={task} verdict={held.verdict} state={state} knows={knows} onNext={() => setHeld(null)} />
+        : held ? <Feedback task={task} verdict={held.verdict} state={state} onNext={() => setHeld(null)} />
         : task.kind === 'choose' ? <Choose key={n} task={task} knows={knows} onReply={reply} />
         : task.kind === 'build' ? <Build key={n} phrase={task.phrase} tiles={task.tiles} knows={knows} onReply={reply}
             head={<><h1>Собери фразу</h1><p className="prompt">{task.phrase.ru}</p></>} />
@@ -57,16 +56,16 @@ export function Lesson({ state, onClose, onAnswer, done }: Props) {
   )
 }
 
-function See({ task, knows, onNext }: { task: Extract<Task, { kind: 'see' }>; knows: (i: ItemId) => boolean; onNext: () => void }) {
-  const text = label(task.item)
+function See({ task, onNext }: { task: Extract<Task, { kind: 'see' }>; onNext: () => void }) {
   return (
     <>
       <div className="stage">
         <h1>{SEE[task.step]}</h1>
         <Target parts={task.phrase.parts} big />
         <p className="meaning">{task.phrase.ru}</p>
-        {text && <p className="fresh">{text}</p>}
-        <Parts parts={task.phrase.parts} knows={i => knows(i) || i === task.item} />
+        <Focus parts={task.phrase.parts} item={task.item} />
+        <Reasons parts={task.phrase.parts} shown={task.item} />
+        {task.step === 'phrase' && <p className="note">Части заучивать не нужно: запомни фразу целиком, а к каждой части мы ещё вернёмся.</p>}
       </div>
       <footer><button className="primary" onClick={onNext}>Дальше</button></footer>
     </>
@@ -180,7 +179,7 @@ function Talk({ task, knows, onReply }: { task: Extract<Task, { kind: 'talk' }>;
     : <Build phrase={phrase} knows={knows} tiles={task.tiles} head={head} onReply={onReply} extra={extra} />
 }
 
-function Feedback({ task, verdict, state, knows, onNext }: { task: Task; verdict: Verdict; state: State; knows: (i: ItemId) => boolean; onNext: () => void }) {
+function Feedback({ task, verdict, state, onNext }: { task: Task; verdict: Verdict; state: State; onNext: () => void }) {
   const p = phraseOf(task)!
   const next = useRef<HTMLButtonElement>(null)
   useEffect(() => { next.current?.focus({ preventScroll: true }) }, [])
@@ -193,7 +192,8 @@ function Feedback({ task, verdict, state, knows, onNext }: { task: Task; verdict
         <Target parts={p.parts} big />
         <p className="meaning">{p.ru}</p>
         {!verdict.ok && <p className="hint">{verdict.hint}</p>}
-        <Parts parts={p.parts} knows={knows} />
+        <Parts parts={p.parts} />
+        <details className="why"><summary>Почему так: каждая часть</summary><Reasons parts={p.parts} /></details>
         {rule && <RuleCard rule={rule} short />}
       </div>
       <footer><button ref={next} className="primary" onClick={onNext}>Дальше</button></footer>

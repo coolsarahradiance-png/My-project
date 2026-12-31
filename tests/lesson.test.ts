@@ -83,6 +83,13 @@ describe('проверка ответа', () => {
     const typed = checkTyped(p('βeβim naken'), 'вэвим меки', allPhrases, () => false)
     expect(typed.ok ? '' : typed.hint).not.toContain('«солнце')
   })
+  it('в сборке из слогов отличает нехватку от порядка', () => {
+    const t = tilesOf('βeβim-ni-ik', () => false)
+    const say = (list: typeof t) => { const v = checkBuilt(p('βeβim-ni-ik'), assembled(list), allPhrases, true, all); return v.ok ? '' : v.hint }
+    expect(say(t)).toBe('')
+    expect(say(t.slice(0, -1))).toBe('Не хватает слога.')
+    expect(say([...t].reverse())).toBe('Слоги стоят в другом порядке.')
+  })
   it('верное по смыслу, но другое – засчитывает', () => {
     const list: Phrase[] = [{ parts: 'kʼine-ni-ap', ru: 'Я учусь.', source: '' }, { parts: 'kʼine-ni-ap nana', ru: 'Я учусь', source: '' }]
     expect(checkTyped(list[0]!, 'къинэниап нана', list, all)).toEqual({ ok: true, note: 'other' })

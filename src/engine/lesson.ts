@@ -1,6 +1,6 @@
 import type { ItemId, Phrase } from '../core/types'
 import { allPhrases } from '../course/course'
-import { dueRule, examplePhrases, rules } from '../course/rules'
+import { dueRule, examplePhrases, rules, type Rule } from '../course/rules'
 import { topics } from '../course/topics'
 import { chunkId, itemsOf, novelty } from './analyze'
 import { choose, shuffle } from './options'
@@ -162,6 +162,10 @@ function make(s: State, rung: Rung, item: ItemId | null, phrase: Phrase, rng: Rn
 /** Возвращаем задание заново: за это время слово могло разобраться на части. */
 const again = (s: State, t: Task, rng: Rng): Task => t.kind === 'build' ? make(s, 2, t.item, t.phrase, rng) : t
 
+/** Правило, и сразу попробовать его на деле – на последнем примере. */
+const ruleTasks = (s: State, rule: Rule, rng: Rng): Task[] =>
+  [{ kind: 'rule', rule: rule.id }, make(s, 2, null, examplePhrases(rule).at(-1)!, rng)]
+
 /** Реплики темы, на которые отвечаю я. */
 function talkTasks(s: State, topicId: number, rng: Rng): Task[] {
   return topics.find(t => t.id === topicId)!.content!.talk.flatMap((l, line) => l.who === 'me'
@@ -180,6 +184,13 @@ export function advance(s: State, day: number, rng: Rng): State {
   if (due >= 0 && left > -5) return put(again(s, x.retry[due]!.task, rng), { retry: x.retry.filter((_, i) => i !== due) })
   if (left <= 0) return put(null)
 
+  // Правила, до которых не дошла очередь сразу после новой вещи.
+  const rule = !x.easy && left >= 2 && (x.done - x.lastNew >= 3 || canTalk(s))
+    && dueRule(currentTopic(s)?.id ?? ready.at(-1)!.id, firstSeen(s), new Set(s.rules))
+  if (rule) {
+    const [card, drill] = ruleTasks(s, rule, rng)
+    return put(card!, { queue: [drill!], lastNew: x.done })
+  }
   if (canTalk(s) && !x.easy) {
     const topic = currentTopic(s)!.id
     const [first, ...rest] = talkTasks(s, topic, rng)
@@ -225,17 +236,14 @@ export function answer(s: State, ok: boolean, ms: number, day: number, rng: Rng)
     session.learned = [...x.learned, t.item]
     used[t.phrase.parts] = count
     const topic = currentTopic(s)
-    const rule = topic && dueRule(topic.id, new Map(Object.entries(items).map(([k, v]) => [k as ItemId, v.day])), new Set(seenRules))
-    if (rule) {
-      seenRules = [...seenRules, rule.id]
-      // После правила – сразу попробовать его на деле, на другом примере.
-      const drill = examplePhrases(rule).at(-1)!
-      session.queue = [{ kind: 'rule', rule: rule.id }, make({ ...s, items }, 2, null, drill, rng), ...session.queue]
-    }
+    const rule = topic && dueRule(topic.id, firstSeen({ ...s, items }), new Set(seenRules))
+    if (rule) session.queue = [...ruleTasks({ ...s, items }, rule, rng), ...session.queue]
+  } else if (t.kind === 'rule') {
+    seenRules = [...seenRules, t.rule]
   } else if (t.kind === 'talk') {
     const last = topics.find(q => q.id === t.topic)!.content!.talk.findLastIndex(l => l.who === 'me')
     if (t.line === last) { talks = [...talks, t.topic]; session.talked = [...x.talked, t.topic] }
-  } else if (t.kind !== 'rule') {
+  } else {
     used[t.phrase.parts] = count
     const rung = t.kind === 'choose' ? 1 : t.kind === 'build' ? 2 : 3
     const inside = itemsOf(t.phrase)

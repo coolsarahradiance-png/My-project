@@ -2,7 +2,7 @@ import type { ItemId, Phrase } from '../core/types'
 import { stripPunct } from '../core/lang'
 import { countsAsNew, nextStep, type Step } from '../engine/select'
 import { library } from './library'
-import { dueRule, type Rule } from './rules'
+import { dueRule, rules, type Rule } from './rules'
 import { topics } from './topics'
 
 /** Фразы курса идут первыми: они составлены под порядок тем. */
@@ -19,10 +19,10 @@ export const allPhrases: Phrase[] = [
 export type CourseStep = Step & { day: number; rule?: Rule }
 
 /** Проходит тему от начала до конца; `perDay` – сколько новых вещей в день. */
-export function walkTopic(topicId: number, known: Map<ItemId, number>, startDay: number, perDay = 7): { steps: CourseStep[]; day: number } {
+export function walkTopic(topicId: number, known: Map<ItemId, number>, startDay: number, perDay = 7): { steps: CourseStep[]; day: number; later: Rule[] } {
   const order = topics.find(t => t.id === topicId)?.content?.order ?? []
   const steps: CourseStep[] = []
-  const shown = new Set<string>()
+  const shown = new Set(rules.filter(r => r.topic < topicId).map(r => r.id))
   let day = startDay
   let today = 0
   while (order.some(i => !known.has(i))) {
@@ -39,5 +39,8 @@ export function walkTopic(topicId: number, known: Map<ItemId, number>, startDay:
     if (rule) shown.add(rule.id)
     steps.push(rule ? { ...step, day, rule } : { ...step, day })
   }
-  return { steps, day }
+  // Карточки, которые не поместились сразу после своей вещи, показываем в конце темы.
+  const later: Rule[] = []
+  for (let r = dueRule(topicId, known, shown); r; r = dueRule(topicId, known, shown)) { shown.add(r.id); later.push(r) }
+  return { steps, day, later }
 }

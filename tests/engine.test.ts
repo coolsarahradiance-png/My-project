@@ -135,7 +135,7 @@ describe('правила', () => {
         for (const i of s.rule.after) expect(sofar.has(i)).toBe(true)
         for (const p of examplePhrases(s.rule)) expect(novelty(p, i => sofar.has(i)), `${s.rule.id}: ${p.ru}`).toEqual([])
       }
-      expect(r.steps.flatMap(s => s.rule?.id ?? []).sort()).toEqual(rules.filter(x => x.topic === t.id).map(x => x.id).sort())
+      expect([...r.steps.flatMap(s => s.rule?.id ?? []), ...r.later.map(x => x.id)].sort()).toEqual(rules.filter(x => x.topic === t.id).map(x => x.id).sort())
       day = r.day + 1
     }
   })

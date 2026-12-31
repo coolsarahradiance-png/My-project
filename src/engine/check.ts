@@ -68,7 +68,7 @@ export function checkBuilt(p: { parts: string; ru: string }, built: { parts: str
   const good = accepted(p, phrases)
   if (built.surface === good[0] || syllabic && built.surface === good[0]!.replace(/ /g, '')) return { ok: true }
   if (good.includes(built.surface)) return { ok: true, note: 'other' }
-  if (syllabic) return { ok: false, hint: 'Слоги стоят в другом порядке.' }
+  if (syllabic) return { ok: false, hint: built.surface.length < good[0]!.replace(/ /g, '').length ? 'Не хватает слога.' : 'Слоги стоят в другом порядке.' }
   if (!built.parts) return { ok: false, hint: 'Начни со слова: части с чёрточкой прицепляются к нему сзади.' }
   try { return explain(p.parts, built.parts, knows) }
   catch { return { ok: false, hint: 'Эти части так не соединяются.' } }

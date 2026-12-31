@@ -1,4 +1,4 @@
-import { glossOf, surface, writeItem } from '../core/gloss'
+import { surface, writeItem } from '../core/gloss'
 import { core, russian, wordsOf } from '../core/lang'
 import type { ItemId } from '../core/types'
 import { itemsOfWord, type Knows } from './analyze'
@@ -58,12 +58,4 @@ export function assembled(tiles: readonly Tile[]): { parts: string; surface: str
   for (const t of tiles) parts += t.kind === 'suffix' ? (parts ? `-${t.parts}` : '') : `${parts ? ' ' : ''}${t.parts}`
   if (!parts || tiles[0]!.kind === 'suffix') return { parts: '', surface: '', text: tiles.map(t => t.text).join(' ') }
   return { parts, surface: surface(parts), text: russian(parts) }
-}
-
-export interface Piece { text: string; gloss: string }
-/** Разбор фразы по частям – только тех слов, где всё уже знакомо. */
-export function breakdown(parts: string, knows: Knows): Piece[][] {
-  return wordsOf(parts).map(w => tilesOfWord(w, knows))
-    .filter(ts => ts.every(t => t.item))
-    .map(ts => ts.map(t => ({ text: t.text, gloss: glossOf(t.item!) })))
 }
