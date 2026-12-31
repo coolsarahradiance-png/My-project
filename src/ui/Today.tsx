@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { canSay, preview, type State } from '../engine/lesson'
 import { nextLetters } from '../engine/script'
+import { Install } from './Install'
 import { plural } from './plural'
 import { Target } from './Phrase'
 
@@ -29,6 +30,7 @@ export function Today({ state, day, onMinutes, onStart, onScript, onSettings }: 
           ))}
         </fieldset>
       )}
+      {state.sessions === 0 && <Install title="Сначала поставь на экран «Домой»" />}
       <section className="say">
         <h2>Что ты уже можешь сказать</h2>
         {say.length === 0

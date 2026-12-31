@@ -17,3 +17,22 @@ async function run<T>(mode: IDBTransactionMode, ask: (s: IDBObjectStore) => IDBR
 export const loadVoice = (key: string) => run<Blob | undefined>('readonly', s => s.get(key))
 export const saveVoice = (key: string, b: Blob) => run('readwrite', s => s.put(b, key))
 export const dropVoice = (key: string) => run('readwrite', s => s.delete(key))
+
+/** Все записи для файла с прогрессом: ключ → data:URL. */
+export async function exportVoices(): Promise<Record<string, string>> {
+  const [keys, blobs] = await Promise.all([run('readonly', s => s.getAllKeys()), run<Blob[]>('readonly', s => s.getAll())])
+  const urls = await Promise.all(blobs.map(b => new Promise<string>((ok, no) => {
+    const r = new FileReader()
+    r.onload = () => ok(r.result as string)
+    r.onerror = () => no(r.error)
+    r.readAsDataURL(b)
+  })))
+  return Object.fromEntries(keys.map((k, i) => [String(k), urls[i]!]))
+}
+/** Добавляет записи из файла; для той же фразы берётся запись из файла. */
+export async function importVoices(all: Record<string, string>): Promise<void> {
+  for (const [key, url] of Object.entries(all)) {
+    const [head, body] = [url.slice(5, url.indexOf(';base64,')), url.slice(url.indexOf(';base64,') + 8)]
+    await saveVoice(key, new Blob([Uint8Array.from(atob(body), c => c.charCodeAt(0))], { type: head }))
+  }
+}

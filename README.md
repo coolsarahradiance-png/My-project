@@ -12,4 +12,4 @@
 - `src/engine/script.ts` – дорожка монгольского письма.
 - `src/ui/` – экраны, `src/storage.ts` – прогресс в IndexedDB, `src/voice.ts` – записи голоса, тоже только на телефоне.
 
-Команды: `npm install`, `npm run dev` (запуск), `npm test` (проверки), `npm run build` (сборка).
+Команды: `npm install`, `npm run dev` (запуск), `npm test` (проверки), `npm run build` (сборка), `npm run site` (сборка и готовый сайт в `docs/` для GitHub Pages).

@@ -6,5 +6,8 @@ import '@fontsource/gentium-plus/700.css'
 import '@fontsource/noto-sans-mongolian/mongolian-400.css'
 import './styles.css'
 import { App } from './ui/App'
+import { keepOffline } from './ui/install'
+
+keepOffline()
 
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)

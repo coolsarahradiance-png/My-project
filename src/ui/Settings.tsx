@@ -1,6 +1,7 @@
 import type { State } from '../engine/lesson'
+import { Backup } from './Backup'
+import { Install } from './Install'
 
-/** Экспорт и импорт появятся вместе с установкой на телефон. */
 export function Settings({ state, onChange, onClose }: { state: State; onChange: (s: State) => void; onClose: () => void }) {
   const view = state.view ?? {}
   return (
@@ -28,6 +29,8 @@ export function Settings({ state, onChange, onClose }: { state: State; onChange:
         <label className="switch"><input type="checkbox" checked={view.script ?? false} onChange={e => onChange({ ...state, view: { ...view, script: e.target.checked } })} /><span>Монгольское письмо</span></label>
         <p className="note">Монгольское письмо учится отдельно, по 2–3 буквы в день. Кнопка появится на экране «Сегодня», а в занятиях это письмо видно только там, где все буквы уже знакомы.</p>
       </section>
+      <Backup state={state} onChange={onChange} />
+      <Install title="На экран «Домой»" />
     </main>
   )
 }
