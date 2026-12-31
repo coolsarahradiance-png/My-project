@@ -1,0 +1,43 @@
+import type { ItemId } from '../core/types'
+import { topic1, topic2, topic3 } from './topics-1-3'
+
+export interface Line { who: 'friend' | 'me'; parts: string; ru: string }
+export interface TopicContent {
+  /** Порядок знакомства. */
+  order: ItemId[]
+  /** Фразы, составленные для курса: [части, перевод]. */
+  phrases: [parts: string, ru: string][]
+  /** Разговор в конце темы: всё в нём уже знакомо. */
+  talk: Line[]
+}
+export interface Topic {
+  id: number
+  title: string
+  /** Суффиксы и приёмы, которые открывает тема. */
+  grammar: ItemId[]
+  content?: TopicContent
+}
+const g = (s: string) => s.split(/\s+/) as ItemId[]
+
+export const topics: Topic[] = [
+  { id: 1, title: 'Привет, спасибо, да, нет, имя', grammar: [], content: topic1 },
+  { id: 2, title: 'Я и ты', grammar: g('v:ap v:ni v:ik'), content: topic2 },
+  { id: 3, title: '«Я человек», «я дома», «у меня есть»', grammar: g('g:pred f:nap f:nik n:ŋa n:kʼat'), content: topic3 },
+  { id: 4, title: 'Хочу и не хочу', grammar: g('v:ŋe v:kʷa') },
+  { id: 5, title: 'Вопросы', grammar: g('v:te') },
+  { id: 6, title: 'Кого и что', grammar: g('v:βe v:pʼa v:kʼa') },
+  { id: 7, title: 'Он, мы, вы, они', grammar: g('v:at v:im v:ikak v:atak v:nit v:kʰe v:pʰe f:nat f:nim f:nikak f:natak') },
+  { id: 8, title: 'Мой, твой, этот, много', grammar: g('n:pʼa n:kʼa n:na n:ak v:me i:mima:mi') },
+  { id: 9, title: 'Где, куда, откуда, с кем', grammar: g('n:mi n:tip n:nam n:kit n:pim n:θip n:pʼi n:ðam') },
+  { id: 10, title: 'Слияние звуков; его, наш, ваш', grammar: g('g:sandhi n:pa n:nit n:kʰe n:kʷa') },
+  { id: 11, title: 'Было; их', grammar: g('n:pʰa v:a v:ðe v:ki') },
+  { id: 12, title: 'Будет, давай, сделай', grammar: g('v:βi v:θe v:ða v:ak v:tʼi') },
+  { id: 13, title: 'Могу и надо', grammar: g('v:tʼa v:kʰi') },
+  { id: 14, title: 'Числа, время, дни', grammar: g('g:count n:ðem') },
+  { id: 15, title: 'Новые слова из старых', grammar: g('d:piŋ d:m d:kam d:θa d:tʼak d:ðaŋ d:kʷe d:mik') },
+  { id: 16, title: 'Три неправильных глагола', grammar: g('i:nem:me i:mima:man i:βipʼa:ŋe i:βipʼa:βi') },
+  { id: 17, title: 'Потому что, если, что, когда', grammar: g('v:mati v:pʼat v:kem v:mem v:ŋi n:nek n:tʰam') },
+  { id: 18, title: 'Сравнение, говорят, возможно', grammar: g('g:compare g:superlative v:tʰa v:θap r:redup v:ke') },
+  { id: 19, title: '«Который», другой «он», свой', grammar: g('g:relative v:atʼe v:tʼe n:ði v:ði n:ðek v:ta v:pʰi') },
+  { id: 20, title: 'Если бы, чтобы, хотя', grammar: g('g:would v:θea v:ðin v:ŋap v:tem v:tʰi v:men v:kip v:kʼi v:pʼe') },
+]
