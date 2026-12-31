@@ -20,14 +20,14 @@ export interface Topic {
 const g = (s: string) => s.split(/\s+/) as ItemId[]
 
 export const topics: Topic[] = [
-  { id: 1, title: 'Привет, спасибо, да, нет, имя', grammar: [], content: topic1 },
-  { id: 2, title: 'Я и ты', grammar: g('v:ap v:ni v:ik'), content: topic2 },
-  { id: 3, title: '«Я человек», «я дома», «у меня есть»', grammar: g('g:pred f:nap f:nik n:ŋa n:kʼat'), content: topic3 },
-  { id: 4, title: 'Хочу и не хочу', grammar: g('v:ŋe v:kʷa') },
+  { id: 1, title: 'Привет, спасибо, да, нет, имя', grammar: g('f:nap f:nik'), content: topic1 },
+  { id: 2, title: 'Я и ты, мы; не; меня и тебя', grammar: g('v:ap v:ni v:ik v:im v:kʷa v:kʼa v:pʼa'), content: topic2 },
+  { id: 3, title: '«Я человек», «я дома», «у меня есть», мой и твой', grammar: g('g:pred v:at f:nat n:ŋa n:kʼat n:pʼa n:kʼa'), content: topic3 },
+  { id: 4, title: 'Хочу и не хочу', grammar: g('v:ŋe') },
   { id: 5, title: 'Вопросы', grammar: g('v:te') },
-  { id: 6, title: 'Кого и что', grammar: g('v:βe v:pʼa v:kʼa') },
-  { id: 7, title: 'Он, мы, вы, они', grammar: g('v:at v:im v:ikak v:atak v:nit v:kʰe v:pʰe f:nat f:nim f:nikak f:natak') },
-  { id: 8, title: 'Мой, твой, этот, много', grammar: g('n:pʼa n:kʼa n:na n:ak v:me i:mima:mi') },
+  { id: 6, title: 'Кого и что', grammar: g('v:βe') },
+  { id: 7, title: 'Он, мы, вы, они', grammar: g('v:ikak v:atak v:nit v:kʰe v:pʰe f:nim f:nikak f:natak') },
+  { id: 8, title: 'Мой, твой, этот, много', grammar: g('n:na n:ak v:me i:mima:mi') },
   { id: 9, title: 'Где, куда, откуда, с кем', grammar: g('n:mi n:tip n:nam n:kit n:pim n:θip n:pʼi n:ðam') },
   { id: 10, title: 'Слияние звуков; его, наш, ваш', grammar: g('g:sandhi n:pa n:nit n:kʰe n:kʷa') },
   { id: 11, title: 'Было; их', grammar: g('n:pʰa v:a v:ðe v:ki') },

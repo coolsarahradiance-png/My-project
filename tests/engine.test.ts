@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { core, meta } from '../src/core/lang'
 import type { ItemId, Phrase } from '../src/core/types'
 import { allPhrases, walkTopic } from '../src/course/course'
+import { examplePhrases, rules, ruleText } from '../src/course/rules'
 import { topics } from '../src/course/topics'
 import { itemsOf, itemsOfWord, novelty } from '../src/engine/analyze'
 import { guessable, introduce, nextStep, practicePhrases } from '../src/engine/select'
@@ -110,6 +111,37 @@ describe('одна новая вещь за раз', () => {
         day = r.day + 1
       }
     }
+  })
+})
+
+describe('правила', () => {
+  it('не больше двух предложений и двух примеров', () => {
+    for (const r of rules) {
+      expect(ruleText(r).split(/[.!?](?:\s|$)/).filter(Boolean).length, r.id).toBeLessThanOrEqual(2)
+      expect(r.examples.length).toBeLessThanOrEqual(2)
+      expect(ruleText(r)).not.toMatch(/[[\]{}]/)
+    }
+    expect(new Set(rules.map(r => r.id)).size).toBe(rules.length)
+  })
+  it('каждое правило появляется в своей теме, и всё в нём уже знакомо', () => {
+    const known = new Map<ItemId, number>()
+    let day = 0
+    for (const t of written) {
+      const sofar = new Map(known)
+      const r = walkTopic(t.id, known, day)
+      for (const s of r.steps) {
+        sofar.set(s.item, s.day)
+        if (!s.rule) continue
+        for (const i of s.rule.after) expect(sofar.has(i)).toBe(true)
+        for (const p of examplePhrases(s.rule)) expect(novelty(p, i => sofar.has(i)), `${s.rule.id}: ${p.ru}`).toEqual([])
+      }
+      expect(r.steps.flatMap(s => s.rule?.id ?? []).sort()).toEqual(rules.filter(x => x.topic === t.id).map(x => x.id).sort())
+      day = r.day + 1
+    }
+  })
+  it('у каждого суффикса готовых тем есть правило', () => {
+    const covered = new Set(rules.flatMap(r => r.after))
+    for (const t of written) expect(t.grammar.filter(i => !covered.has(i)), `тема ${t.id}`).toEqual([])
   })
 })
 

@@ -4,12 +4,14 @@ import type { ItemId } from './core/types'
 import { walkTopic } from './course/course'
 import { topics } from './course/topics'
 import type { Step } from './engine/select'
+import { ruleText } from './course/rules'
+import type { CourseStep } from './course/course'
 
 const LABEL: Record<Step['kind'], string> = {
   phrase: 'Новая фраза', new: 'Новое', reveal: 'Разбираем знакомое', guess: 'Догадайся',
 }
 const PRED: Partial<Record<ItemId, string>> = {
-  'g:pred': 'слово само становится сказуемым', 'f:nap': 'nap – я есть', 'f:nik': 'nik – ты есть',
+  'g:pred': 'слово само становится сказуемым', 'f:nap': 'nap – я есть', 'f:nik': 'nik – ты есть', 'f:nat': 'nat – он, она есть',
 }
 function describe(item: ItemId): string | null {
   if (item.startsWith('c:')) return null
@@ -28,7 +30,7 @@ export function Preview() {
     return topics.filter(t => t.content).map(t => {
       const r = walkTopic(t.id, known, day)
       day = r.day + 1
-      const days = new Map<number, Step[]>()
+      const days = new Map<number, CourseStep[]>()
       for (const s of r.steps) days.set(s.day, [...(days.get(s.day) ?? []), s])
       return { topic: t, days: [...days] }
     })
@@ -36,7 +38,7 @@ export function Preview() {
   return (
     <main>
       <h1>Нгиманнит</h1>
-      <p className="lead">Черновик: в каком порядке программа ведёт тебя по первым темам. В каждой строке ново только одно.</p>
+      <p className="lead">Черновик: в каком порядке программа ведёт тебя по первым темам. В каждой строке ново только одно, правило – сразу после встречи с ним.</p>
       {plan.map(({ topic, days }) => (
         <section key={topic.id}>
           <h2>{topic.id}. {topic.title}</h2>
@@ -50,6 +52,13 @@ export function Preview() {
                     <p className="ipa">{ipa(s.phrase.parts)}</p>
                     <p>{s.phrase.ru}</p>
                     <p className="hint">{[LABEL[s.kind], describe(s.item)].filter(Boolean).join(': ')}</p>
+                    {s.rule && (
+                      <aside>
+                        <h4>{s.rule.title}</h4>
+                        <p>{ruleText(s.rule)}</p>
+                        {s.rule.examples.map(([parts, ru]) => <p key={parts}><b>{russian(parts)}</b> – {ru}</p>)}
+                      </aside>
+                    )}
                   </li>
                 ))}
               </ol>

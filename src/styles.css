@@ -23,3 +23,5 @@ ol li { padding: 12px 0; border-bottom: 1px solid var(--line); }
 .talk li { max-width: 88%; width: fit-content; margin: 8px 0; padding: 8px 14px; border: 1px solid var(--line); border-radius: 14px; }
 .talk .target { font-size: 20px; }
 .talk .me { margin-left: auto; border-color: var(--blue); }
+aside { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--blue); border-radius: 12px; }
+h4 { margin: 0 0 4px; font: 400 18px/1.3 Prata, Georgia, serif; color: var(--blue); }
