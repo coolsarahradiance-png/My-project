@@ -710,6 +710,70 @@
       <p class="about">Процент под звуком: в какой доле языков он есть. Описано ${plural(both(base, base), 'язык', 'языка', 'языков')}.</p>
       ${part('C', 'Согласные', 'Ещё согласные: абруптивные, придыхательные, мягкие, огублённые, долгие и другие')}${part('V', 'Гласные', 'Ещё гласные: долгие, носовые, дифтонги, с особым голосом')}<h3 class="sub">Признаки звуковой системы</h3>`;
   }
+  // ---------- звуки и фонология по образцу настоящего языка ----------
+  const PHONO = F.filter(f => f.sec === 'fonol').map(f => f.id), sounding = window.KNOWN.filter(i => invOf[i]).sort((a, b) => LANGS[a].localeCompare(LANGS[b], 'ru'));
+  const LIKE0 = ['Русский', 'Английский', 'Французский', 'Испанский', 'Немецкий', 'Финский', 'Турецкий', 'Грузинский', 'Арабский (египетский)', 'Хинди', 'Китайский', 'Японский', 'Вьетнамский', 'Гавайский', 'Суахили', 'Зулу', 'Навахо', 'Кечуа (Куско)'];
+  let likeQ = '', like = null, likeN = 24, likeOpen = false;
+  // Чего в базе нет, берём у большинства родственных языков: сначала по ветви, потом по семье
+  function phonoOf(i) {
+    const own = {}, kin = {}, [fam, genus] = window.INFO[i] || [], solo = !fam || fam.startsWith('изолят');
+    for (const id of PHONO) { const v = at(id, i); if (v) own[id] = v; }
+    if (!own['13A'] && window.TONED[i]?.length > 1) own['13A'] = window.TONED[i].length > 2 ? 3 : 2;
+    for (const id of PHONO) if (!own[id]) for (const [k, x] of solo ? [] : [[1, genus], [0, fam]]) {
+      if (!x || kin[id]) continue;
+      const n = {}; let all = 0; for (const j of window.KNOWN) if (j !== i && window.INFO[j]?.[k] === x && at(id, j)) { n[at(id, j)] = (n[at(id, j)] || 0) + 1; all++; }
+      const best = Object.keys(n).sort((a, b) => n[b] - n[a])[0]; if (all > 1 && n[best] * 2 > all) kin[id] = +best;
+    }
+    return { own, kin };
+  }
+  function likeCard() {
+    const list = sortSounds(invOf[like].map(n => PH_LIST[n].s)), { own, kin } = phonoOf(like), fam = window.INFO[like], tn = sortTones([...(window.TONED[like] || '')]), lost = PHONO.filter(id => !own[id]);
+    const part = k => list.filter(s => PH_LIST[PH_NUM[s]].k === k), C = part('C'), V = part('V'), same = list.join(' ') === st.ph.join(' ');
+    return `<div class="likec"><h4>${esc(LANGS[like])}</h4><p class="set"><span>Согласные (${C.length}): <b>${C.map(esc).join(' ')}</b></span><span>Гласные (${V.length}): <b>${V.map(esc).join(' ')}</b></span></p>
+      <dl>${PHONO.filter(id => own[id]).map(id => `<div><dt>${esc(byId[id].title)}</dt><dd>${esc(valOf(byId[id], own[id]).label)}${id === '13A' && tn.length && own[id] > 1 ? `: ${tn.map(t => TONE[t].title).join(', ')}` : ''}</dd></div>`).join('')}</dl>
+      ${lost.length ? `<p class="about">${lost.length === PHONO.length ? 'Слог, тон и ударение в базе не описаны' : `В базе не описано: ${lost.map(id => byId[id].title.toLowerCase()).join(', ')}`}. ${lost.every(id => kin[id]) ? 'Возьмём то, что обычно у родственных языков.' : 'Подберём правдоподобный ответ, где можно – по родственным языкам.'}</p>` : ''}
+      <div class="row"><button data-like="all">Взять звуки и фонологию</button><button data-like="near">Похоже, но не копия</button><button data-like="snd"${same ? ' disabled' : ''}>Только звуки</button></div>
+      <p class="about">«Похоже, но не копия» заменит несколько звуков${fam && !fam[0].startsWith('изолят') ? ', по возможности на звуки родственных языков' : ''}. Грамматика и письмо не изменятся.</p></div>`;
+  }
+  function drawLike() {
+    const box = $('like'); if (!box) return;
+    const q = low(likeQ), all = q ? sounding.filter(i => low([LANGS[i], ...(window.INFO[i] || []).slice(0, 2), ...(window.INFO[i]?.[2] || '').split(' ').filter(Boolean).map(x => lands.of(x))].join(' ')).includes(q)) : [...LIKE0.map(n => sounding.find(i => LANGS[i] === n)).filter(i => i != null), ...sounding.filter(i => !LIKE0.includes(LANGS[i]))];
+    $('likelist').innerHTML = all.slice(0, likeN).map(i => `<button data-lang="${i}" aria-pressed="${i === like}">${esc(LANGS[i])}</button>`).join('') + (all.length > likeN ? `<button class="link" id="likemore">Ещё языки: ${all.length - likeN}</button>` : '');
+    $('liken').textContent = q ? (all.length ? `Нашлось языков: ${all.length}` : 'Такого языка с описанными звуками нет. Попробуйте название семьи или страны.') : `Языков с описанными звуками: ${sounding.length}. Сначала самые известные.`;
+    $('likecard').innerHTML = like == null ? '' : likeCard();
+  }
+  const likeBlock = () => `<details class="mph" id="like"${likeOpen || !st.ph.length ? ' open' : ''}><summary>Сделать как в настоящем языке</summary><p class="about">Выберите язык-образец: от него можно взять набор звуков, строение слога, тоны и ударение.</p>
+    <input type="search" id="likeq" placeholder="Язык, семья или страна" aria-label="Найти язык-образец" value="${esc(likeQ)}"><p class="about" id="liken" role="status"></p><div class="row" id="likelist"></div><div id="likecard"></div></details>`;
+  // Несколько звуков меняем на звуки родственников, а если их нет – на частые в мире
+  function similarSet(list, i) {
+    const [fam, genus] = window.INFO[i] || [], near = {}, l = [...list], n = Math.min(4, Math.max(2, Math.round(list.length / 10)));
+    if (fam && !fam.startsWith('изолят')) for (const j of sounding) if (j !== i && window.INFO[j]?.[0] === fam) for (const x of invOf[j]) near[PH_LIST[x].s] = (near[PH_LIST[x].s] || 0) + (genus && window.INFO[j][1] === genus ? 4 : 1);
+    const kind = s => PH_LIST[PH_NUM[s]].k, pool = PH_LIST.filter(p => !list.includes(p.s) && (near[p.s] || p.n > 250)), share = s => PH_LIST[PH_NUM[s]].n;
+    for (let t = 0; t < n; t++) {
+      const out = draw1(l.filter(s => list.includes(s) && share(s) < 1500 && l.filter(x => kind(x) === kind(s)).length > (kind(s) === 'V' ? 3 : 6)), s => -Math.log(share(s)) / 2), can = out && pool.filter(p => p.k === kind(out) && !l.includes(p.s));
+      if (can?.length) l.splice(l.indexOf(out), 1, draw1(can, p => Math.log((near[p.s] || 0.2) * p.n)).s);
+    }
+    return l;
+  }
+  function takeLike(how) {
+    const i = like, list = invOf[i].map(n => PH_LIST[n].s), pin = id => st.keep.includes(id) && st.ch[id] != null; let n = 0;
+    change(() => {
+      for (const f of F) if (f.sec === 'fonet') delete st.ch[f.id];
+      st.op = st.op.filter(id => byId[id].sec !== 'fonet');
+      setSounds(how === 'near' ? similarSet(list, i) : list); st.wl = {};
+      if (how !== 'snd') {
+        const { own, kin } = phonoOf(i), ids = PHONO.filter(id => !pin(id));
+        for (const id of ids) { delete st.ch[id]; delete st.im[id]; const v = own[id] || kin[id]; if (v) st.ch[id] = v; }
+        st.op = st.op.filter(id => !ids.includes(id)); st.sy = null;
+        if (!pin('13A')) { st.tn = own['13A'] > 1 ? sortTones([...(window.TONED[i] || '')]) : []; st.tm = ''; st.ts = {}; }
+        settle(st);
+        const rest = new Set(ids.filter(id => st.ch[id] == null && !shut(id))); if (rest.size) fill(st, rest);
+      }
+      if (st.auto.length || !Object.keys(st.lex).length) n = newWords(st);
+    });
+    likeOpen = true; draw(true); document.querySelector(`[data-like="${how}"]:not(:disabled), #like summary`)?.focus({ preventScroll: true });
+    toast(`${LANGS[i]}: ${count(st.ph)}${how === 'snd' ? '' : ', фонология тоже взята'}.${n ? ' Слова придуманы из этих звуков.' : ''} Вернуть можно кнопкой «Отменить».`);
+  }
   // Обновить набор на месте, чтобы не терять фокус и прокрутку
   function syncSounds() {
     if (!$('sounds')) return;
@@ -924,7 +988,8 @@
     $('view').innerHTML = `<h2>${s.title}</h2><p class="lead">${s.about}</p>${['fonet', 'pismo'].includes(view) ? '' : '<div class="row again"><button id="again"></button><span id="pins"></span></div>'}
       <div class="filters"><input type="search" id="q" placeholder="Искать по всем разделам" aria-label="Поиск по признакам" value="${esc(query)}">
       <select id="filter" aria-label="Какие признаки показать">${[['all', 'Все признаки'], ['key', 'Языкообразующие и важные'], ['open', 'Без выбора'], ['done', 'Уже выбранные']].map(([v, t]) => `<option value="${v}"${v === filter ? ' selected' : ''}>${t}</option>`).join('')}</select></div><div id="list"></div>${view === 'fonol' ? more2.phonology() : ''}`;
-    if (view === 'fonet') { $('view').querySelector('.filters').insertAdjacentHTML('beforebegin', '<div id="sounds"></div>'); drawSounds(); }
+    if (view === 'fonet') { $('view').querySelector('.filters').insertAdjacentHTML('beforebegin', `${likeBlock()}<div id="sounds"></div>`); drawSounds(); drawLike(); }
+    if (view === 'fonol') { $('view').querySelector('.again').insertAdjacentHTML('beforebegin', likeBlock()); drawLike(); }
     if (view === 'pismo') { $('view').querySelector('.filters').insertAdjacentHTML('beforebegin', '<div id="writing"></div>'); drawWriting(); }
     drawList();
   }
@@ -1387,6 +1452,9 @@
     else if (b.dataset.take) { const [id, v] = b.dataset.take.split('-'); change(() => { st.ch[id] = +v; st.sample = false; }, id); drawNav(); drawSentence(); drawType(); }
     else if (b.id === 'dropbad') { const l = alien().filter(id => derive(st)[id] == null); if (!l.length) return toast('Эти решения следуют из набора звуков или письма. Измените их в разделах «Фонетика» и «Письменность».'); change(() => l.forEach(id => delete st.ch[id])); draw(); toast(`Снято: ${plural(l.length, 'решение', 'решения', 'решений')}`); }
     else if (b.dataset.snd) { const sc = scriptById[st.scr], l = scriptSounds(sc).list; takeSounds(b.dataset.snd === 'all' ? l : commonSounds(l), sc.title); }
+    else if (b.dataset.lang) { const y = b.getBoundingClientRect().top; like = +b.dataset.lang; drawLike(); const x = document.querySelector(`[data-lang="${like}"]`); x.focus({ preventScroll: true }); scrollBy({ top: x.getBoundingClientRect().top - y, behavior: 'instant' }); $('likecard').scrollIntoView({ block: 'nearest' }); }
+    else if (b.id === 'likemore') { const n = likeN; likeN += 72; drawLike(); $('likelist').querySelectorAll('button')[n]?.focus({ preventScroll: true }); }
+    else if (b.dataset.like) takeLike(b.dataset.like);
     else if (b.id === 'phrand') { const l = pickSounds({}); change(() => setSounds(l)); drawNav(); drawSentence(); syncSounds(); }
     else if (b.id === 'phclear') { change(() => { for (const id in deriveSounds(st.ph)) delete st.ch[id]; st.ph = []; }); drawNav(); drawSentence(); syncSounds(); }
     else if (b.dataset.ssnd) { const s = b.dataset.ssnd; scrS = scrS.includes(s) ? scrS.filter(x => x !== s) : [...scrS, s]; sift(); [...document.querySelectorAll('[data-ssnd]')].find(x => x.dataset.ssnd === s)?.focus({ preventScroll: true }); }
@@ -1446,10 +1514,10 @@
     const b = e.target.closest?.('[data-ph]');
     if (b && seen !== b.dataset.ph && $('phinfo')) { seen = b.dataset.ph; $('phinfo').innerHTML = soundInfo(); }
   });
-  document.addEventListener('input', e => { if (e.target.id === 'scrq') { scrQ = e.target.value; sift(); } else if (e.target.id === 'langq') { langQ = e.target.value; langN = 20; drawLangs(); } });
+  document.addEventListener('input', e => { if (e.target.id === 'likeq') { likeQ = e.target.value; likeN = 24; drawLike(); } else if (e.target.id === 'scrq') { scrQ = e.target.value; sift(); } else if (e.target.id === 'langq') { langQ = e.target.value; langN = 20; drawLangs(); } });
   document.addEventListener('change', e => { if (e.target.id === 'scrg') { scrG = e.target.value; sift(); } });
   narrow.addEventListener('change', () => drawNav());
-  document.addEventListener('toggle', e => { if (e.target.dataset?.bysnd != null) sndOpen = e.target.open; if (e.target.dataset?.sndmore != null) sndMore = e.target.open; if (e.target.matches?.('details.np')) navOpen = narrow.matches && e.target.open; if (e.target.dataset?.fold) { const k = view + e.target.dataset.fold; if (e.target.open) folds.add(k); else folds.delete(k); } if (e.target.matches?.('details.shut')) shutOpen = e.target.open; if (e.target.dataset?.scr != null) moreScr = e.target.open; if (e.target.dataset?.sgn != null) moreSgn = e.target.open; if (e.target.matches?.('details.odds')) oddOpen = e.target.open; if (e.target.matches?.('details.take')) takeOpen = e.target.open; if (e.target.dataset?.more) more[e.target.dataset.more] = e.target.open; }, true);
+  document.addEventListener('toggle', e => { if (e.target.id === 'like') likeOpen = e.target.open; if (e.target.dataset?.bysnd != null) sndOpen = e.target.open; if (e.target.dataset?.sndmore != null) sndMore = e.target.open; if (e.target.matches?.('details.np')) navOpen = narrow.matches && e.target.open; if (e.target.dataset?.fold) { const k = view + e.target.dataset.fold; if (e.target.open) folds.add(k); else folds.delete(k); } if (e.target.matches?.('details.shut')) shutOpen = e.target.open; if (e.target.dataset?.scr != null) moreScr = e.target.open; if (e.target.dataset?.sgn != null) moreSgn = e.target.open; if (e.target.matches?.('details.odds')) oddOpen = e.target.open; if (e.target.matches?.('details.take')) takeOpen = e.target.open; if (e.target.dataset?.more) more[e.target.dataset.more] = e.target.open; }, true);
   let ty = null;   // одна отмена на одно редактирование поля
   document.addEventListener('focusin', e => { if (e.target.matches('[data-note],[data-lex],[data-wl],[data-ts],#langname')) ty = JSON.stringify(st); if (e.target.dataset?.lex) lastLex = e.target.id; });
   // Кнопка тона не должна отбирать курсор у слова
