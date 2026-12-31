@@ -291,7 +291,7 @@ export function advance(s: State, day: number, rng: Rng): State {
   // Повторение и закрепление свежего чередуются.
   const list = reviews(s, day)
   if (list.length && (x.done % 2 === 0 || x.easy || !active.length)) return put(reviewTask(s, list, x.easy, rng))
-  const pick = rested(2, false) ?? rested(2, true) ?? rested(0, true)
+  const pick = rested(2, false) ?? rested(2, true) ?? rested(0, true) ?? rested(-1, true)
   if (pick) return put(make(s, pick[1].rung, pick[0], phraseFor(s, pick[0], rng), rng))
   if (list.length) return put(reviewTask(s, list, x.easy, rng))
 

@@ -21,6 +21,12 @@ describe('занятия', () => {
     const seen = Object.keys(s.items) as ItemId[]
     expect(seen.filter(i => !['f:nap', 'f:nik'].includes(i))).toHaveLength(3)
   })
+  it('после самой первой фразы – выбор перевода, а не сборка', () => {
+    for (let n = 1; n < 20; n++) {
+      const s = answer(start(newState(), 1, seeded(n)), true, 9000, 1, seeded(n))
+      expect(s.session!.current!.kind).toBe('choose')
+    }
+  })
   it('ошибка возвращает задание через несколько шагов', () => {
     const rng = seeded(6)
     let s = start(newState(), 1, rng)
