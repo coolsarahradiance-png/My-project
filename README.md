@@ -7,6 +7,7 @@
 - `src/course/` – темы, составленные фразы, разговоры, поправки к готовым фразам.
 - `src/engine/` – подбор: что показать дальше, чтобы ново было только одно.
 - `src/engine/lesson.ts` – занятие: какое задание следующее и что делать с ответом; `check.ts` – проверка ответа и подсказки, `memory.ts` – повторение по ts-fsrs, `extra.ts` – пропуски, догадки и похожие пары.
+- `src/message/` – «Написать подруге» (`compose.ts`, `tables.ts`) и «Понять сообщение» (`read.ts`); `src/engine/dictionary.ts` – поиск и семья слова, `src/engine/own.ts` – слова, добавленные вручную.
 - `src/ui/` – экраны, `src/storage.ts` – прогресс в IndexedDB.
 
 Команды: `npm install`, `npm run dev` (запуск), `npm test` (проверки), `npm run build` (сборка).

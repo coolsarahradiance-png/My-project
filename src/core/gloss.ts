@@ -6,7 +6,7 @@ const SHORT: Partial<Record<ItemId, string>> = {
   'w:epiŋ': 'человек', 'w:kap': 'и, а', 'g:pred': 'слово само становится сказуемым',
   'f:nap': 'я есть', 'f:nik': 'ты есть', 'f:nat': 'он или она есть',
   'f:nim': 'мы есть', 'f:nikak': 'вы есть', 'f:natak': 'они есть',
-  'i:mima:mi': 'дать', 'w:na': 'этот, это', 'n:mi': 'к, в (куда)', 'w:tʰantip': 'почему, откуда', 'w:naken': 'день, солнце', 'w:ðiβa': 'тёплый, горячий', 'w:kapʼam': 'билет', 'w:taβap': 'два',
+  'i:mima:mi': 'дать', 'i:mima:man': 'дать', 'i:nem:me': 'быть', 'i:βipʼa:ŋe': 'идти', 'i:βipʼa:βi': 'идти', 'r:redup': 'часто', 'w:na': 'этот, это', 'n:mi': 'к, в (куда)', 'w:tʰantip': 'почему, откуда', 'w:naken': 'день, солнце', 'w:ðiβa': 'тёплый, горячий', 'w:kapʼam': 'билет', 'w:taβap': 'два',
 }
 export function glossOf(item: ItemId): string {
   if (SHORT[item]) return SHORT[item]

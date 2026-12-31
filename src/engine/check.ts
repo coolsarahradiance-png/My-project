@@ -17,13 +17,15 @@ export function accepted(p: { parts: string; ru: string }, phrases: readonly Phr
 }
 
 /** Ввод русскими буквами или транскрипцией → звуки по словам. null – есть чужие знаки. */
+export const bareWords = (text: string) =>
+  text.normalize('NFC').replace(/[.,!?:;…"«»()–—-]/g, ' ').replace(/[ʼ’‘`´]/g, "'").split(/\s+/).filter(Boolean)
 export function readInput(text: string): string[][] | null {
-  const words = text.normalize('NFC').replace(/[.,!?:;…"«»()–—-]/g, ' ').replace(/[ʼ’‘`´]/g, "'").split(/\s+/).filter(Boolean)
+  const words = bareWords(text)
   const out = words.map(w => core.parseCyrillicOrIpa(w))
   return out.every(w => w !== null) ? out as string[][] : null
 }
 
-function distance(a: readonly string[], b: readonly string[]): number {
+export function distance(a: readonly string[], b: readonly string[]): number {
   let row = b.map((_, i) => i + 1)
   a.forEach((x, i) => {
     let prev = i, left = i + 1

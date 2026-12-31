@@ -8,6 +8,7 @@ import { rules } from '../src/course/rules'
 import { topics } from '../src/course/topics'
 import { checkBuilt, checkTyped } from '../src/engine/check'
 import { answer, canSay, finish, newState, start, taskNovelty, type State } from '../src/engine/lesson'
+import { phrasesFor } from '../src/engine/own'
 import { novelty } from '../src/engine/analyze'
 import { gapTiles } from '../src/engine/extra'
 import { guessable } from '../src/engine/select'
@@ -17,12 +18,13 @@ import { assembled, tilesOf } from '../src/engine/tiles'
 
 export const all = () => true
 export const seeded = (n: number) => () => { n = (n * 1664525 + 1013904223) >>> 0; return n / 2 ** 32 }
-const byRu = (ru: string) => allPhrases.filter(p => p.ru === ru)
 export const written = topics.filter(t => t.content)
 export const p = (parts: string) => allPhrases.find(x => stripPunct(x.parts) === parts)!
 
 /** Проверяет текущее задание так, как его увидит ученица. */
-function inspect(s: State) {
+export function inspect(s: State) {
+  const allPhrases = phrasesFor(s.own)
+  const byRu = (ru: string) => allPhrases.filter(p => p.ru === ru)
   const t = s.session!.current!
   const fresh = taskNovelty(s, t)
   if (t.kind === 'guess') {

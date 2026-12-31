@@ -1,10 +1,12 @@
 import type { ItemId } from '../core/types'
+import { REASONS_REST } from './reasons-rest'
 
 /**
  * Зачем часть стоит в слове. Значение и место берём из грамматики ngimannit.json
  * (affixes, verb_template, noun_template), здесь только объяснение простыми словами.
  */
 export const REASONS: Partial<Record<ItemId, string>> = {
+  ...REASONS_REST,
   // глагол: корень – время – кто – кого – не
   'v:ni': 'Время: это происходит сейчас. Стоит перед тем, кто делает.',
   'v:ap': 'Кто делает: я. Отдельное слово «я» уже не нужно.',

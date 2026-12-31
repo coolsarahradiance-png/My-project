@@ -1,12 +1,12 @@
 import type { ItemId, Phrase } from '../core/types'
-import { allPhrases } from '../course/course'
 import { dueRule, examplePhrases, rules, type Rule } from '../course/rules'
 import { topics } from '../course/topics'
 import { chunkId, itemsOf, novelty, withinOf } from './analyze'
 import { gap, guessOptions, pairKey, similarPairs } from './extra'
 import { grade, isDue, type Memo } from './memory'
+import { phrasesFor } from './own'
 import { choose, shuffle } from './options'
-import { countsAsNew, nextStep, practicePhrases, type StepKind } from './select'
+import { BARE, countsAsNew, nextStep, practicePhrases, type StepKind } from './select'
 import { tilesOf, type Tile } from './tiles'
 
 /** Ступени: выбрать перевод → собрать → ввести самой → готово (дальше разговор). */
@@ -54,6 +54,8 @@ export interface State {
   items: Record<string, ItemState>
   rules: string[]
   talks: number[]
+  /** Слова, которые я добавила сама: идут первыми в очереди нового. */
+  own: ItemId[]
   /** Похожие слова, которые я уже различала: пара → карточка. */
   pairs: Record<string, Memo>
   /** День, когда повторений больше, чем на занятие: нового не даём. */
@@ -70,7 +72,7 @@ export interface State {
 export type Rng = () => number
 
 export const newState = (): State => ({
-  version: 2, pairs: {}, restDay: null, minutes: 10, perDay: 7, items: {}, rules: [], talks: [], used: {},
+  version: 2, own: [], pairs: {}, restDay: null, minutes: 10, perDay: 7, items: {}, rules: [], talks: [], used: {},
   count: 0, sessions: 0, lastDay: null, pace: 13000, session: null,
 })
 /** Номер местного дня. */
@@ -83,35 +85,41 @@ const knowsIn = (s: State) => (i: ItemId) => i in s.items
 const newToday = (s: State, day: number) => Object.values(s.items).filter(v => v.day === day && !v.free).length
 
 /** Прогресс, сохранённый до появления карточек, переносим без потерь. */
-export function upgrade(old: State | (Omit<State, 'version' | 'pairs' | 'restDay'> & { version: 1 })): State {
-  if (old.version === 2) return old
+export function upgrade(old: State | (Omit<State, 'version' | 'pairs' | 'restDay' | 'own'> & { version: 1 }) | (Omit<State, 'own'> & { own?: ItemId[] })): State {
+  if (old.version === 2) return old.own ? old as State : { ...old, own: [] }
   const items = Object.fromEntries(Object.entries(old.items).map(([k, v]): [string, ItemState] => [k, {
     ...v,
     ...(v.rung >= 2 ? { u: grade(undefined, v.day, 'good') } : {}),
     ...(v.rung >= 4 ? { s: grade(undefined, v.day, 'good') } : {}),
   }]))
-  return { ...old, version: 2, items, pairs: {}, restDay: null }
+  return { ...old, version: 2, own: [], items, pairs: {}, restDay: null }
 }
+
+/** Что ещё предстоит узнать: сначала добавленное мной, потом тема. */
+const queueOf = (s: State): ItemId[] => [...s.own.filter(i => !(i in s.items)), ...currentTopic(s)?.content!.order ?? []]
+/** Добавить слово в обучение. */
+export const adopt = (s: State, i: ItemId): State => s.own.includes(i) || i in s.items ? s : { ...s, own: [...s.own, i] }
 
 const canTalk = (s: State) => {
   const t = currentTopic(s)
   return !!t && t.content!.order.every(i => (s.items[i]?.rung ?? 0) >= 3)
 }
-const leftToSee = (s: State) => currentTopic(s)?.content!.order.filter(i => !(i in s.items)) ?? []
+const leftToSee = (s: State) => queueOf(s).filter(i => !(i in s.items))
 
 /** Фразы для упражнений: всё знакомо, переносный смысл – только если фразу учили целиком. */
-const speakable = (known: ReadonlyMap<ItemId, number>) =>
-  practicePhrases(known, allPhrases).filter(p => !p.ru.includes('(') || known.has(chunkId(p.parts)))
+const speakable = (known: ReadonlyMap<ItemId, number>, phrases: readonly Phrase[]) =>
+  practicePhrases(known, phrases).filter(p => !p.ru.includes('(') || known.has(chunkId(p.parts)))
 /** Список меняется, только когда появляется новая вещь, поэтому последний помним. */
 let cache: { key: string; list: Phrase[] } = { key: '', list: [] }
 function usable(s: State, focus?: ItemId): Phrase[] {
-  const key = Object.keys(s.items).join('|')
-  if (cache.key !== key) cache = { key, list: speakable(firstSeen(s)) }
+  const key = `${Object.keys(s.items).join('|')}#${s.own.join('|')}`
+  if (cache.key !== key) cache = { key, list: speakable(firstSeen(s), phrasesFor(s.own)) }
   return focus ? cache.list.filter(p => withinOf(p).includes(focus)) : cache.list
 }
 /** «Что ты уже можешь сказать»: каждая часть хотя бы дважды верно собрана самой. */
 export const canSay = (s: State): Phrase[] =>
-  speakable(new Map(Object.entries(s.items).filter(([, v]) => v.rung >= 3).map(([k, v]) => [k as ItemId, v.day])))
+  speakable(new Map(Object.entries(s.items).filter(([, v]) => v.rung >= 3).map(([k, v]) => [k as ItemId, v.day])), phrasesFor(s.own))
+    .filter(p => p.source !== BARE)
 
 interface Review { item: ItemId; side: 'u' | 's'; due: number }
 /** Что пора повторить. Если пора сказать, отдельно спрашивать «понимаю» не нужно. */
@@ -151,13 +159,14 @@ export function preview(s: State, day: number): Preview {
   const topic = currentTopic(s)
   const quota = s.perDay - newToday(s, day)
   const load = reviewTasks(s, day, size + 1)
+  const where = topic ? `Тема ${topic.id}: ${topic.title}.` : 'Слова, которые ты добавила.'
   let line: string
   if (s.lastDay !== null && day - s.lastDay >= 7) line = 'Давно не виделись! Сегодня только знакомое, без нового.'
-  else if (!topic) line = `Темы 1–${ready.at(-1)!.id} пройдены. Повторим то, что ты уже умеешь.`
+  else if (!topic && !leftToSee(s).length) line = `Темы 1–${ready.at(-1)!.id} пройдены. Повторим то, что ты уже умеешь.`
   else if (load > size || s.restDay === day) line = 'Сегодня только повторение: накопилось знакомое, нового не будет.'
-  else if (canTalk(s)) line = `Маленький разговор: ${topic.title.toLowerCase()}.`
-  else if (leftToSee(s).length && quota > 0) line = `${!s.count ? 'Первые фразы' : load ? 'Повторим знакомое и добавим немного нового' : 'Немного нового и закрепление'}. Тема ${topic.id}: ${topic.title}.`
-  else line = `Закрепим то, что уже встречалось. Тема ${topic.id}: ${topic.title}.`
+  else if (canTalk(s)) line = `Маленький разговор: ${topic!.title.toLowerCase()}.`
+  else if (leftToSee(s).length && quota > 0) line = `${!s.count ? 'Первые фразы' : load ? 'Повторим знакомое и добавим немного нового' : 'Немного нового и закрепление'}. ${where}`
+  else line = `Закрепим то, что уже встречалось. ${where}`
   return { resume: false, minutes: minutesFor(size), line }
 }
 const sizeFor = (s: State) => Math.max(8, Math.round(s.minutes * 60000 / s.pace))
@@ -176,7 +185,7 @@ const least = (s: State, list: Phrase[], rng: Rng) =>
   shuffle(list, rng).sort((a, b) => (s.used[a.parts] ?? -1) - (s.used[b.parts] ?? -1))[0]
 
 function phraseFor(s: State, item: ItemId, rng: Rng): Phrase {
-  if (item.startsWith('c:')) return allPhrases.find(p => chunkId(p.parts) === item)!
+  if (item.startsWith('c:')) return phrasesFor(s.own).find(p => chunkId(p.parts) === item)!
   // Лучше та фраза, где видна каждая часть: -ик упражняем на «ты учишься», а не на «спасибо».
   const list = usable(s, item)
   const clear = list.filter(p => itemsOf(p).every(knowsIn(s)))
@@ -190,7 +199,7 @@ function reviewTask(s: State, list: Review[], easy: boolean, rng: Rng): Task {
   const most = Math.max(0, ...options.map(covers))
   const phrase = item.startsWith('c:') ? phraseFor(s, item, rng) : least(s, options.filter(p => covers(p) === most), rng) ?? phraseFor(s, item, rng)
   if (side === 'u' && /^[vn]:/.test(item) && rng() < 0.5) {
-    const g = gap(phrase, item, Object.keys(s.items) as ItemId[], allPhrases, rng)
+    const g = gap(phrase, item, Object.keys(s.items) as ItemId[], phrasesFor(s.own), rng)
     if (g) return { kind: 'gap', item, phrase, ...g }
   }
   return make(s, side === 'u' ? 1 : easy || rng() < 0.4 ? 2 : 3, item, phrase, rng)
@@ -217,13 +226,13 @@ function distractors(s: State, tiles: Tile[], rng: Rng): Tile[] {
 function make(s: State, rung: Rung, item: ItemId | null, phrase: Phrase, rng: Rng): Task {
   if (rung === 1) {
     const topic = (currentTopic(s) ?? ready.at(-1)!).content!
-    const pool = [...topic.order.filter(i => i.startsWith('c:')).map(i => allPhrases.find(p => chunkId(p.parts) === i)!),
+    const pool = [...topic.order.filter(i => i.startsWith('c:')).map(i => phrasesFor(s.own).find(p => chunkId(p.parts) === i)!),
       ...topic.phrases.map(([parts, ru]) => ({ parts, ru, source: '' })), ...usable(s)]
     return { kind: 'choose', item, phrase, options: choose(phrase, pool, rng) }
   }
   if (rung === 2 && item && s.items[item]?.rung === 2 && s.items[item]!.ok === 0) {
     // Суффикс сначала вставляем на место, потом собираем с ним всю фразу.
-    const g = /^[vn]:/.test(item) && gap(phrase, item, Object.keys(s.items) as ItemId[], allPhrases, rng)
+    const g = /^[vn]:/.test(item) && gap(phrase, item, Object.keys(s.items) as ItemId[], phrasesFor(s.own), rng)
     if (g) return { kind: 'gap', item, phrase, ...g }
   }
   const tiles = tilesOf(phrase.parts, knowsIn(s))
@@ -275,8 +284,8 @@ export function advance(s: State, day: number, rng: Rng): State {
   const pairs = x.easy ? [] : pairTasks(s, day, rng)
   if (pairs.length) return put(pairs[0]!, { queue: pairs.slice(1) })
   if (!x.easy && s.restDay !== day && left >= 6 && fresh < 5 && x.done - x.lastNew >= 3) {
-    const order = currentTopic(s)?.content!.order ?? []
-    const step = nextStep(order, firstSeen(s), allPhrases, day)
+    const order = queueOf(s)
+    const step = nextStep(order, firstSeen(s), phrasesFor(s.own), day)
     if (step && (!countsAsNew(step) || newToday(s, day) < s.perDay))
       return put(step.kind === 'guess'
         ? { kind: 'guess', item: step.item, phrase: step.phrase, options: guessOptions(step.item, rng) }

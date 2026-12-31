@@ -1,7 +1,7 @@
 import { label } from '../core/gloss'
-import { allPhrases } from '../course/course'
 import { topics } from '../course/topics'
 import { chunkId } from '../engine/analyze'
+import { phrasesFor } from '../engine/own'
 import { canSay, type State } from '../engine/lesson'
 import { russian } from '../core/lang'
 import { plural } from './plural'
@@ -11,7 +11,7 @@ export function Done({ state, onFinish }: { state: State; onFinish: () => void }
   const n = canSay(state).length
   const learned = x.learned.map(i => {
     if (!i.startsWith('c:')) return label(i)!
-    const p = allPhrases.find(q => chunkId(q.parts) === i)!
+    const p = phrasesFor(state.own).find(q => chunkId(q.parts) === i)!
     return `${russian(p.parts)} – ${p.ru}`
   })
   return (

@@ -2,11 +2,11 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { glossOf, writeItem } from '../core/gloss'
 import { ipa, russian } from '../core/lang'
 import type { ItemId, Phrase } from '../core/types'
-import { allPhrases } from '../course/course'
 import { rules } from '../course/rules'
 import { topics } from '../course/topics'
 import { checkBuilt, checkTyped, explainChoice, type Verdict } from '../engine/check'
 import { gapTiles } from '../engine/extra'
+import { phrasesFor } from '../engine/own'
 import type { Reply, State, Task } from '../engine/lesson'
 import { assembled, type Tile } from '../engine/tiles'
 import { Equation, Focus, Parts, Reasons, Target } from './Phrase'
@@ -33,6 +33,7 @@ export function Lesson({ state, onClose, onAnswer, done }: Props) {
 
   if (!task) return done
   const knows = (i: ItemId) => i in state.items
+  const phrases = phrasesFor(state.own)
   const reply = (verdict: Verdict) => {
     setHeld({ task, verdict, n })
     onAnswer(verdict, performance.now() - began.current)
@@ -49,15 +50,15 @@ export function Lesson({ state, onClose, onAnswer, done }: Props) {
         : task.kind === 'rule' ? <Learn key={n} id={task.rule} onNext={pass} />
         : held && task.kind === 'pair' ? <PairFeedback task={task} verdict={held.verdict} onNext={() => setHeld(null)} />
         : held ? <Feedback task={task} verdict={held.verdict} state={state} onNext={() => setHeld(null)} />
-        : task.kind === 'choose' ? <Choose key={n} task={task} knows={knows} onReply={reply} />
-        : task.kind === 'build' ? <Build key={n} phrase={task.phrase} tiles={task.tiles} knows={knows} onReply={reply}
+        : task.kind === 'choose' ? <Choose key={n} phrases={phrases} task={task} knows={knows} onReply={reply} />
+        : task.kind === 'build' ? <Build key={n} phrases={phrases} phrase={task.phrase} tiles={task.tiles} knows={knows} onReply={reply}
             head={<><h1>Собери фразу</h1><p className="prompt">{task.phrase.ru}</p></>} />
-        : task.kind === 'type' ? <Type key={n} phrase={task.phrase} knows={knows} onReply={reply}
+        : task.kind === 'type' ? <Type key={n} phrases={phrases} phrase={task.phrase} knows={knows} onReply={reply}
             head={<><h1>Напиши сама</h1><p className="prompt">{task.phrase.ru}</p></>} />
         : task.kind === 'gap' ? <Gap key={n} task={task} knows={knows} onReply={reply} />
         : task.kind === 'guess' ? <Guess key={n} task={task} onReply={reply} />
         : task.kind === 'pair' ? <Pair key={n} task={task} onReply={reply} />
-        : <Talk key={n} task={task} knows={knows} onReply={reply} />}
+        : <Talk key={n} phrases={phrases} task={task} knows={knows} onReply={reply} />}
     </main>
   )
 }
@@ -88,13 +89,13 @@ function Learn({ id, onNext }: { id: string; onNext: () => void }) {
 
 const FORGOT: Verdict = { ok: false, hint: 'Ничего страшного, посмотри ещё раз. Скоро вернёмся к этой фразе.' }
 
-function Choose({ task, knows, onReply }: { task: Extract<Task, { kind: 'choose' }>; knows: (i: ItemId) => boolean; onReply: (v: Verdict) => void }) {
+function Choose({ task, phrases, knows, onReply }: { phrases: readonly Phrase[]; task: Extract<Task, { kind: 'choose' }>; knows: (i: ItemId) => boolean; onReply: (v: Verdict) => void }) {
   return (
     <>
       <div className="stage"><h1>Что это значит?</h1><Target parts={task.phrase.parts} big /></div>
       <footer className="options">
         {task.options.map(o => (
-          <button key={o} onClick={() => onReply(o === task.phrase.ru ? { ok: true } : { ok: false, ...explainChoice(task.phrase, o, allPhrases, knows) })}>{o}</button>
+          <button key={o} onClick={() => onReply(o === task.phrase.ru ? { ok: true } : { ok: false, ...explainChoice(task.phrase, o, phrases, knows) })}>{o}</button>
         ))}
         <button className="quiet" onClick={() => onReply(FORGOT)}>Не помню</button>
       </footer>
@@ -178,9 +179,9 @@ function PairFeedback({ task, verdict, onNext }: { task: Extract<Task, { kind: '
   )
 }
 
-interface Work { phrase: Phrase; knows: (i: ItemId) => boolean; head: ReactNode; onReply: (v: Verdict) => void; extra?: ReactNode }
+interface Work { phrase: Phrase; phrases: readonly Phrase[]; knows: (i: ItemId) => boolean; head: ReactNode; onReply: (v: Verdict) => void; extra?: ReactNode }
 
-function Build({ phrase, knows, tiles, head, onReply, extra }: Work & { tiles: Tile[] }) {
+function Build({ phrase, phrases, knows, tiles, head, onReply, extra }: Work & { tiles: Tile[] }) {
   const [picked, setPicked] = useState<number[]>([])
   const made = assembled(picked.map(i => tiles[i]!))
   const syllabic = tiles[0]!.kind === 'syl'
@@ -209,16 +210,16 @@ function Build({ phrase, knows, tiles, head, onReply, extra }: Work & { tiles: T
             <button key={i} className="tile" disabled={picked.includes(i)} onClick={() => setPicked([...picked, i])}>{t.text}</button>
           ))}
         </div>
-        <button className="primary" disabled={!picked.length} onClick={() => onReply(checkBuilt(phrase, made, allPhrases, syllabic, knows))}>Проверить</button>
+        <button className="primary" disabled={!picked.length} onClick={() => onReply(checkBuilt(phrase, made, phrases, syllabic, knows))}>Проверить</button>
         <div className="more">{extra}<button className="quiet" onClick={() => onReply(FORGOT)}>Не помню</button></div>
       </footer>
     </>
   )
 }
 
-function Type({ phrase, knows, head, onReply, extra }: Work) {
+function Type({ phrase, phrases, knows, head, onReply, extra }: Work) {
   const [text, setText] = useState('')
-  const submit = (e: FormEvent) => { e.preventDefault(); if (text.trim()) onReply(checkTyped(phrase, text, allPhrases, knows)) }
+  const submit = (e: FormEvent) => { e.preventDefault(); if (text.trim()) onReply(checkTyped(phrase, text, phrases, knows)) }
   return (
     <form onSubmit={submit}>
       <div className="stage">
@@ -235,7 +236,7 @@ function Type({ phrase, knows, head, onReply, extra }: Work) {
   )
 }
 
-function Talk({ task, knows, onReply }: { task: Extract<Task, { kind: 'talk' }>; knows: (i: ItemId) => boolean; onReply: (v: Verdict) => void }) {
+function Talk({ task, phrases, knows, onReply }: { phrases: readonly Phrase[]; task: Extract<Task, { kind: 'talk' }>; knows: (i: ItemId) => boolean; onReply: (v: Verdict) => void }) {
   const [typing, setTyping] = useState(false)
   const talk = talkOf(task.topic)
   const line = talk[task.line]!
@@ -257,8 +258,8 @@ function Talk({ task, knows, onReply }: { task: Extract<Task, { kind: 'talk' }>;
   const phrase = { parts: line.parts, ru: line.ru, source: '' }
   const extra = <button type="button" className="quiet" onClick={() => setTyping(!typing)}>{typing ? 'Собрать из частей' : 'Написать самой'}</button>
   return typing
-    ? <Type phrase={phrase} knows={knows} head={head} onReply={onReply} extra={extra} />
-    : <Build phrase={phrase} knows={knows} tiles={task.tiles} head={head} onReply={onReply} extra={extra} />
+    ? <Type phrase={phrase} phrases={phrases} knows={knows} head={head} onReply={onReply} extra={extra} />
+    : <Build phrase={phrase} phrases={phrases} knows={knows} tiles={task.tiles} head={head} onReply={onReply} extra={extra} />
 }
 
 function Feedback({ task, verdict, state, onNext }: { task: Task; verdict: Verdict; state: State; onNext: () => void }) {

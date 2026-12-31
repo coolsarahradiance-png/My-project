@@ -90,12 +90,12 @@ describe('повторение', () => {
     for (const i of ['w:βina', 'v:ŋe', 'v:ni', 'v:ap', 'v:kʷa']) expect(right.items[i]!.s!.due, i).toBeGreaterThan(20)
   })
   it('прежний прогресс переносится: ничего не теряется', () => {
-    const { pairs: _p, restDay: _r, ...rest } = newState()
+    const { pairs: _p, restDay: _r, own: _o, ...rest } = newState()
     const old = { ...rest, version: 1 as const, talks: [1], count: 90, items: {
       'v:ap': { day: 5, session: 1, rung: 4 as const, ok: 0, last: 3 }, 'v:ik': { day: 5, session: 1, rung: 1 as const, ok: 1, last: 4 },
     } }
     const s = upgrade(old)
-    expect(s).toMatchObject({ version: 2, talks: [1], count: 90, pairs: {}, items: { 'v:ap': { rung: 4, day: 5 }, 'v:ik': { rung: 1, ok: 1 } } })
+    expect(s).toMatchObject({ version: 2, talks: [1], count: 90, pairs: {}, own: [], items: { 'v:ap': { rung: 4, day: 5 }, 'v:ik': { rung: 1, ok: 1 } } })
     expect(s.items['v:ap']!.u!.due).toBeGreaterThan(5)
     expect(s.items['v:ap']!.s).toBeDefined()
     expect(s.items['v:ik']!.u).toBeUndefined()

@@ -3,6 +3,9 @@ import type { ItemId, Phrase } from '../core/types'
 import { chunkId, itemsOf, novelty, withinOf } from './analyze'
 import { similarAllows } from './similar'
 
+/** Источник «фразы» из одного слова: для слов, которым не нашлось фразы. */
+export const BARE = 'слово'
+
 /** Что выучено: вещь → номер дня первой встречи. */
 export type Known = ReadonlyMap<ItemId, number>
 
@@ -47,9 +50,10 @@ export function introduce(item: ItemId, known: Known, phrases: readonly Phrase[]
   for (const p of phrases) {
     const length = wordsOf(p.parts).length
     // Перевод с пояснением в скобках – это выражение. Для первой встречи оно только запутает.
-    if (length >= bestLength || p.ru.includes('(')) continue
+    // Слово без фразы – только если лучше ничего нет.
+    if ((p.source === BARE ? 9 : length) >= bestLength || p.ru.includes('(')) continue
     const fresh = novelty(p, knows)
-    if (fresh.length === 1 && fresh[0] === item) { best = p; bestLength = length }
+    if (fresh.length === 1 && fresh[0] === item) { best = p; bestLength = p.source === BARE ? 9 : length }
   }
   if (best) return { kind: guessable(item, known) ? 'guess' : 'new', item, phrase: best }
   // Разбираем самую понятную из выученных фраз: где меньше всего необъяснённых частей.
