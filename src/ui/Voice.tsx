@@ -3,7 +3,8 @@ import { surface } from '../core/gloss'
 import { core, stripPunct } from '../core/lang'
 import { dropVoice, loadVoice, saveVoice } from '../voice'
 
-const canRecord = () => typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia
+/** Внутри чужой страницы (пробная версия) микрофон запрещён, там кнопку не показываем. */
+const canRecord = () => window.self === window.top && typeof MediaRecorder !== 'undefined' && !!navigator.mediaDevices?.getUserMedia
 const canSpeak = () => 'speechSynthesis' in window
 /** Дольше записывать незачем: это слово или фраза. */
 const LIMIT = 15000
