@@ -44,6 +44,10 @@ img.ph{display:block;max-width:100%;max-height:340px;border-radius:8px;margin-bo
 .seg{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}.seg button{padding:4px 10px;flex:1 1 auto}.seg [aria-pressed=true]{background:var(--mine);border-color:var(--acc)}
 .keys{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-top:8px}.keys button{height:58px;padding:2px;display:flex;align-items:center;justify-content:center;gap:5px;font-size:16px}
 .keys .vow{background:var(--bg)}.keys .k{font:24px/1.3 "Noto Sans Mongolian";writing-mode:vertical-lr}.keys .wide{grid-column:span 4}
+.av{width:38px;height:38px;flex:none;border-radius:50%;object-fit:cover;background:var(--mine);display:grid;place-items:center;font-weight:700;overflow:hidden}.av.big{width:96px;height:96px;font-size:40px}.av.sm{width:28px;height:28px;font-size:14px}
+.side{display:flex;gap:8px;align-items:flex-start;max-width:94%;align-self:flex-start}.side .msg{max-width:none}
+.form{display:grid;gap:10px;max-width:440px}.form label{display:grid;gap:4px}.form textarea{resize:vertical;min-height:80px}.form button{justify-self:start}
+.person .row{flex-wrap:nowrap}.person .soft{overflow-wrap:anywhere}
 #toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:8px;max-width:90vw;z-index:9}
 </style></head><body>
 <div id="gate"><h1>Чат ŋimannit</h1><p class="soft">Загружаю…</p></div>
@@ -81,7 +85,7 @@ function human(e){const m=String(e&&e.message||e);
   if(/Invalid login/i.test(m))return 'Почта или пароль не подходят.';if(/already registered/i.test(m))return 'Такая почта уже есть. Нажмите «Войти».';
   if(/bad invite/i.test(m))return 'Код приглашения не подошёл.';if(/not confirmed/i.test(m))return 'Почта ещё не подтверждена. Хозяйке чата нужно выключить Confirm email в Supabase.';
   if(/rate limit/i.test(m))return 'Слишком много писем подтверждения. Выключите Confirm email в Supabase и попробуйте позже.';
-  if(/password/i.test(m))return 'Пароль слишком простой: нужно хотя бы 6 символов.';if(/fetch|network|load failed/i.test(m))return 'Страница не может связаться с сервером. Если файл открыт прямо в Claude или как вложение, вход не сработает: откройте чат по ссылке в браузере. Если вы уже в браузере, проверьте интернет.';return 'Не получилось: '+m}
+  if(/different from the old/i.test(m))return 'Новый пароль совпадает со старым.';if(/password/i.test(m))return 'Пароль слишком простой: нужно хотя бы 6 символов.';if(/fetch|network|load failed/i.test(m))return 'Страница не может связаться с сервером. Если файл открыт прямо в Claude или как вложение, вход не сработает: откройте чат по ссылке в браузере. Если вы уже в браузере, проверьте интернет.';return 'Не получилось: '+m}
 
 /* ───── состояние ───── */
 const S={uid:null,tab:'chat',peer:null,people:{},msgs:[],posts:[],comments:[],likes:[],open:null};
@@ -115,11 +119,11 @@ let ch=null,timer=null;
 function stop(){if(ch){sb.removeChannel(ch);ch=null}}
 async function start(){
   const {data:{session}}=await sb.auth.getSession();if(!session)return gate(ls.get('had')?'in':'up');
-  S.uid=session.user.id;S.people=Object.fromEntries(ok(await sb.from('profiles').select('id,name')).map(p=>[p.id,p]));
+  S.uid=session.user.id;S.people=Object.fromEntries(ok(await sb.from('profiles').select('id,name,avatar,about')).map(p=>[p.id,p]));
   if(!S.people[S.uid])return gate('join');
   await load();ls.set('had','1');$('gate').hidden=true;$('app').hidden=false;listen();go(S.tab)}
 async function load(){
-  const [p,m,o]=await Promise.all([sb.from('profiles').select('id,name'),sb.from('messages').select('*').order('id',{ascending:false}).limit(400),sb.from('posts').select('*').order('id',{ascending:false}).limit(50)]);
+  const [p,m,o]=await Promise.all([sb.from('profiles').select('id,name,avatar,about'),sb.from('messages').select('*').order('id',{ascending:false}).limit(400),sb.from('posts').select('*').order('id',{ascending:false}).limit(50)]);
   S.people=Object.fromEntries(ok(p).map(x=>[x.id,x]));S.msgs=ok(m).reverse();S.posts=ok(o);const ids=S.posts.map(x=>x.id);
   if(ids.length){const [c,l]=await Promise.all([sb.from('comments').select('*').in('post_id',ids).order('id'),sb.from('reactions').select('post_id,author').in('post_id',ids)]);S.comments=ok(c);S.likes=ok(l)}else S.comments=S.likes=[]}
 async function refresh(){try{await load();$('net').hidden=true;draw()}catch(e){$('net').hidden=false}}
@@ -134,9 +138,16 @@ addEventListener('online',()=>S.uid&&later());addEventListener('offline',()=>$('
 
 /* ───── фото ───── */
 async function shrink(file){const u=URL.createObjectURL(file);try{const i=new Image();i.src=u;await i.decode();const k=Math.min(1,1600/Math.max(i.naturalWidth,i.naturalHeight)),c=el('canvas');c.width=Math.round(i.naturalWidth*k);c.height=Math.round(i.naturalHeight*k);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);return await new Promise((y,n)=>c.toBlob(b=>b?y(b):n(Error('фото не читается')),'image/jpeg',.85))}finally{URL.revokeObjectURL(u)}}
+async function square(file){const u=URL.createObjectURL(file);try{const i=new Image();i.src=u;await i.decode();const a=Math.min(i.naturalWidth,i.naturalHeight),c=el('canvas');c.width=c.height=400;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,400,400);x.drawImage(i,(i.naturalWidth-a)/2,(i.naturalHeight-a)/2,a,a,0,0,400,400);return await new Promise((y,n)=>c.toBlob(b=>b?y(b):n(Error('фото не читается')),'image/jpeg',.88))}finally{URL.revokeObjectURL(u)}}
+async function setAvatar(file){const old=S.people[S.uid].avatar;let path=null;
+  if(file){path=`all/${S.uid}/avatar-${Date.now()}.jpg`;ok(await sb.storage.from('photos').upload(path,await square(file),{contentType:'image/jpeg'}))}
+  const q=await sb.from('profiles').update({avatar:path}).eq('id',S.uid);if(q.error){if(path)await sb.storage.from('photos').remove([path]);throw q.error}
+  if(old)await sb.storage.from('photos').remove([old]);S.people[S.uid].avatar=path}
 async function upload(file,to){const b=await shrink(file),r=Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.jpg',path=to?`dm/${S.uid}/${to}/${r}`:`all/${S.uid}/${r}`;ok(await sb.storage.from('photos').upload(path,b,{contentType:'image/jpeg'}));return path}
 const urls={};
-function photo(path){const i=el('img',{class:'ph',alt:'Фото'});(async()=>{try{const c=urls[path];if(!c||c.t<Date.now())urls[path]={t:Date.now()+3e6,u:ok(await sb.storage.from('photos').createSignedUrl(path,3600)).signedUrl};i.onload=()=>{const v=$('view');if(S.tab!=='feed'&&v.scrollHeight-v.scrollTop-v.clientHeight<400)v.scrollTop=v.scrollHeight};i.src=urls[path].u}catch(e){i.alt='Фото не загрузилось'}})();return i}
+function avatar(id,size=''){const p=S.people[id]||{},c='av '+size,letter=()=>el('span',{class:c,'aria-hidden':'true',text:(p.name||'?').trim().charAt(0).toUpperCase()});
+  if(!p.avatar)return letter();const i=photo(p.avatar,c);i.alt='';i.onerror=()=>i.replaceWith(letter());return i}
+function photo(path,cls='ph'){const i=el('img',{class:cls,alt:'Фото'});if(urls[path]&&urls[path].t>Date.now()){i.src=urls[path].u;return i}(async()=>{try{const c=urls[path];if(!c||c.t<Date.now())urls[path]={t:Date.now()+3e6,u:ok(await sb.storage.from('photos').createSignedUrl(path,3600)).signedUrl};i.onload=()=>{const v=$('view');if(S.tab!=='feed'&&v.scrollHeight-v.scrollTop-v.clientHeight<400)v.scrollTop=v.scrollHeight};i.src=urls[path].u}catch(e){i.alt='Фото не загрузилось'}})();return i}
 
 /* ───── текст: монгольский вертикально, остальное обычно ───── */
 function body(t){if(!t)return null;return isMon(t)?el('div',{class:'scroll'},el('div',{class:'v',lang:'mn-Mong',text:t})):el('div',{class:'h',text:t})}
@@ -180,17 +191,29 @@ function go(t,peer=null){S.tab=t;S.peer=peer;S.open=null;S.reply=null;replies.cl
 $('nav').onclick=e=>{const b=e.target.closest('[data-t]');if(b)go(b.dataset.t)};
 const replies=new Map();
 function thread(c){const l=S.msgs.filter(m=>conv(m)===c);if(!l.length)return el('p',{class:'soft',text:'Здесь пока пусто. Напишите первое сообщение.'});
-  return el('div',{class:'list'},...l.map(m=>{const k='m'+m.id;return el('div',{class:'msg'+(m.author===S.uid?' me':'')},el('div',{class:'who',text:(m.author===S.uid?'':nameOf(m.author)+', ')+timeOf(m.created_at)}),
-    el('div',{class:'bub',role:'button',tabindex:0,onclick:()=>toggle(k),onkeydown:e=>{if(e.key==='Enter')toggle(k)}},m.image?photo(m.image):null,body(m.body)),extra(k,m,'messages'))}))}
+  return el('div',{class:'list'},...l.map(m=>{const k='m'+m.id;const box=el('div',{class:'msg'+(m.author===S.uid?' me':'')},el('div',{class:'who',text:(m.author===S.uid?'':nameOf(m.author)+', ')+timeOf(m.created_at)}),
+    el('div',{class:'bub',role:'button',tabindex:0,onclick:()=>toggle(k),onkeydown:e=>{if(e.key==='Enter')toggle(k)}},m.image?photo(m.image):null,body(m.body)),extra(k,m,'messages'));return m.author===S.uid?box:el('div',{class:'side'},avatar(m.author),box)}))}
 function post(p){const k='p'+p.id,cs=S.comments.filter(c=>c.post_id===p.id),ls_=S.likes.filter(x=>x.post_id===p.id),mine=ls_.some(x=>x.author===S.uid);
   const like=el('button',{'aria-pressed':mine,text:(mine?'♥ ':'♡ ')+(ls_.length||''),'aria-label':'Нравится: '+ls_.length,onclick:async()=>{like.disabled=true;try{ok(mine?await sb.from('reactions').delete().eq('post_id',p.id).eq('author',S.uid):await sb.from('reactions').insert({post_id:p.id}))}catch(e){toast(human(e))}refresh()}});
   if(S.reply===p.id&&!replies.has(p.id))replies.set(p.id,el('div',{class:'foot'},composer({hint:'Комментарий',pics:false,send:async b=>{ok(await sb.from('comments').insert({post_id:p.id,body:b}));await refresh()}})));
-  return el('article',{class:'post'},el('div',{class:'row'},el('b',{text:nameOf(p.author)}),el('span',{class:'soft',text:timeOf(p.created_at)})),
+  return el('article',{class:'post'},el('div',{class:'row'},avatar(p.author),el('b',{text:nameOf(p.author)}),el('span',{class:'soft',text:timeOf(p.created_at)})),
     el('div',{class:'tap',onclick:()=>toggle(k)},p.image?photo(p.image):null,body(p.body)),extra(k,p,'posts'),
     el('div',{class:'row'},like,el('button',{text:S.reply===p.id?'Скрыть ответ':'Ответить',onclick:()=>{S.reply=S.reply===p.id?null:p.id;draw(true)}})),
-    cs.length||S.reply===p.id?el('div',{class:'cm'},...cs.map(c=>{const q='c'+c.id;return el('div',{},el('div',{class:'soft',text:nameOf(c.author)+', '+timeOf(c.created_at)}),el('div',{class:'tap',onclick:()=>toggle(q)},body(c.body)),extra(q,c,'comments'))}),S.reply===p.id?replies.get(p.id):null):null)}
-function me(){const i=el('input',{value:nameOf(S.uid),maxlength:40,'aria-label':'Имя в чате'});
-  return el('div',{class:'list'},el('h2',{text:'Имя в чате'}),el('form',{class:'row',onsubmit:async e=>{e.preventDefault();if(!i.value.trim())return;try{ok(await sb.from('profiles').update({name:i.value.trim()}).eq('id',S.uid));await refresh();toast('Имя сохранено')}catch(x){toast(human(x))}}},i,el('button',{class:'main',text:'Сохранить'})),
+    cs.length||S.reply===p.id?el('div',{class:'cm'},...cs.map(c=>{const q='c'+c.id;return el('div',{},el('div',{class:'row soft'},avatar(c.author,'sm'),nameOf(c.author)+', '+timeOf(c.created_at)),el('div',{class:'tap',onclick:()=>toggle(q)},body(c.body)),extra(q,c,'comments'))}),S.reply===p.id?replies.get(p.id):null):null)}
+function me(){const p=S.people[S.uid],busy=(b,f)=>async e=>{if(e)e.preventDefault();b.disabled=true;try{await f()}catch(x){toast(human(x))}b.disabled=false};
+  const i=el('input',{value:p.name,maxlength:40,required:true,autocomplete:'nickname'}),ab=el('textarea',{maxlength:300,rows:3});ab.value=p.about||'';
+  const pic=el('div',{class:'row'}),fi=el('input',{type:'file',accept:'image/*',hidden:true});
+  const show=()=>{const set=el('button',{text:p2().avatar?'Сменить фото':'Поставить фото',onclick:()=>fi.click()}),rm=p2().avatar?el('button',{class:'link bad',text:'Убрать'}):null;
+    if(rm)rm.onclick=busy(rm,async()=>{await setAvatar(null);show()});pic.replaceChildren(avatar(S.uid,'big'),set,...(rm?[rm]:[]),fi);
+    fi.onchange=()=>{const f=fi.files[0];fi.value='';if(f)busy(set,async()=>{set.textContent='Загружаю…';try{await setAvatar(f);toast('Аватарка обновлена')}finally{show()}})()}};
+  const p2=()=>S.people[S.uid]||p;show();
+  const sv=el('button',{class:'main',type:'submit',text:'Сохранить'}),cur=el('input',{type:'password',required:true,autocomplete:'current-password'}),nw=el('input',{type:'password',required:true,minlength:6,autocomplete:'new-password'}),pb=el('button',{type:'submit',text:'Сменить пароль'}),mail=el('p',{class:'soft'});
+  sb.auth.getSession().then(r=>{const u=r.data.session&&r.data.session.user;if(u)mail.textContent='Почта для входа: '+(u.email||'')});
+  return el('div',{class:'list'},el('h2',{text:'Аккаунт'}),pic,
+    el('form',{class:'form',onsubmit:busy(sv,async()=>{const name=i.value.trim(),about=ab.value.trim();if(!name)return toast('Имя не может быть пустым.');ok(await sb.from('profiles').update({name,about}).eq('id',S.uid));await refresh();toast('Сохранено')})},el('label',{},'Имя в чате',i),el('label',{},'О себе',ab),sv),
+    el('h2',{text:'Вход'}),mail,
+    el('form',{class:'form',onsubmit:busy(pb,async()=>{const {data}=await sb.auth.getSession();const c=await sb.auth.signInWithPassword({email:data.session.user.email,password:cur.value});if(c.error){if(/Invalid login/i.test(c.error.message))return toast('Текущий пароль не подходит.');throw c.error}
+      ok(await sb.auth.updateUser({password:nw.value,current_password:cur.value}));cur.value=nw.value='';toast('Пароль изменён')})},el('label',{},'Текущий пароль',cur),el('label',{},'Новый пароль, от 6 символов',nw),pb),
     el('h2',{text:'Как набирать'}),el('p',{text:'Пишите чтение обычной клавиатурой, латиницей или русскими буквами. Знаки со значками набираются так:'}),
     el('p',{class:'h',text:'ng или нг → ŋ\nv или в → β\ns или с → θ\nz или з → ð\nph, th, kh или пх, тх, кх → pʰ, tʰ, kʰ\np’, t’, k’ или пъ, тъ, къ → pʼ, tʼ, kʼ\nkw или ку → kʷ'}),
     el('p',{class:'soft',text:'Звуки сами не сливаются: пишите уже слитую форму, например eŋaŋŋa. Чтобы увидеть чтение сообщения, нажмите на него.'}),el('div',{},el('button',{text:'Выйти из аккаунта',onclick:out})))}
@@ -199,8 +222,8 @@ function draw(keep){const v=$('view'),near=v.scrollHeight-v.scrollTop-v.clientHe
   if(c&&!document.hidden)markSeen(c);
   if(S.tab==='chat')v.replaceChildren(thread('chat'));
   else if(S.tab==='feed')v.replaceChildren(S.posts.length?el('div',{class:'list'},...S.posts.map(post)):el('p',{class:'soft',text:'Записей пока нет. Напишите первую внизу.'}));
-  else if(S.tab==='dm'){if(S.peer)v.replaceChildren(el('div',{class:'row',style:'margin-bottom:12px'},el('button',{text:'← Все',onclick:()=>go('dm')}),el('h2',{text:nameOf(S.peer)})),thread(S.peer));
-    else{const o=Object.values(S.people).filter(p=>p.id!==S.uid);v.replaceChildren(o.length?el('div',{class:'list'},...o.map(p=>el('button',{class:'person',onclick:()=>go('dm',p.id)},el('b',{text:p.name}),el('span',{class:'soft',text:unread(p.id)?'новое':''})))):el('p',{class:'soft',text:'Пока вы здесь одна. Когда подруга вступит по коду, она появится в этом списке.'}))}}
+  else if(S.tab==='dm'){if(S.peer)v.replaceChildren(el('div',{class:'row',style:'margin-bottom:12px'},el('button',{text:'← Все',onclick:()=>go('dm')}),avatar(S.peer),el('h2',{text:nameOf(S.peer)})),S.people[S.peer]&&S.people[S.peer].about?el('p',{class:'soft h',style:'margin-bottom:12px',text:S.people[S.peer].about}):'',thread(S.peer));
+    else{const o=Object.values(S.people).filter(p=>p.id!==S.uid);v.replaceChildren(o.length?el('div',{class:'list'},...o.map(p=>el('button',{class:'person',onclick:()=>go('dm',p.id)},el('span',{class:'row'},avatar(p.id),el('span',{},el('b',{text:p.name}),p.about?el('div',{class:'soft',text:p.about}):null)),el('span',{class:'soft',text:unread(p.id)?'новое':''})))):el('p',{class:'soft',text:'Пока вы здесь одна. Когда подруга вступит по коду, она появится в этом списке.'}))}}
   else if(!S.meDrawn){v.replaceChildren(me());S.meDrawn=true}
   if(c&&!keep&&(S.stick||near))v.scrollTop=v.scrollHeight;else v.scrollTop=top;S.stick=false;
   if(inView&&inView[0].isConnected){inView[0].focus({preventScroll:true});inView[0].setSelectionRange(inView[1],inView[2])}
