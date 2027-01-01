@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="robots" content="noindex"><meta name="theme-color" content="#efe8f5">
+<title>Чат ŋimannit</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Gentium+Plus:wght@400;700&family=Noto+Sans+Mongolian&display=swap">
+<style>
+:root{color-scheme:light;--bg:#efe8f5;--paper:#fffdfa;--mine:#dfd2ec;--ink:#33263f;--soft:#6d5c7c;--line:#d2c4e0;--acc:#68498f;--bad:#9b2f43}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:17px/1.45 "Gentium Plus",Georgia,serif;-webkit-text-size-adjust:100%}
+h1,h2{font-family:"Cormorant Garamond",Georgia,serif;font-weight:600;margin:0;line-height:1.1}h1{font-size:34px}h2{font-size:25px}p{margin:0}
+button,input,textarea{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;background:var(--paper);min-height:44px;padding:8px 12px}
+button{cursor:pointer;touch-action:manipulation}button.main{background:var(--acc);border-color:var(--acc);color:#fff}button:disabled{opacity:.45}
+button.link{background:none;border:0;padding:4px 8px;color:var(--acc);text-decoration:underline;text-underline-offset:3px}button.link.bad{color:var(--bad)}
+:focus-visible{outline:3px solid var(--acc);outline-offset:1px}
+.soft{color:var(--soft);font-size:15px}.err{color:var(--bad)}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#gate{max-width:420px;margin:auto;padding:36px 20px;display:grid;gap:16px}#gate form{display:grid;gap:12px}#gate label{display:grid;gap:4px}
+#app{height:100dvh;max-width:760px;margin:auto;display:flex;flex-direction:column}
+nav{display:flex;border-bottom:1px solid var(--line);padding:env(safe-area-inset-top) 6px 0}
+nav button{flex:1;background:none;border:0;border-bottom:3px solid transparent;border-radius:0;padding:10px 2px;color:var(--soft)}
+nav button[aria-current=page]{color:var(--ink);border-color:var(--acc);font-weight:700}nav .new::after{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--acc);margin-left:5px;vertical-align:middle}
+#net{background:var(--bad);color:#fff;text-align:center;font-size:15px;padding:4px}
+#view{flex:1;overflow-y:auto;padding:14px;overscroll-behavior:contain}
+#foot{border-top:1px solid var(--line);background:var(--paper);padding-bottom:env(safe-area-inset-bottom)}
+.list{display:flex;flex-direction:column;gap:12px}
+.msg{align-self:flex-start;max-width:88%}.msg.me{align-self:flex-end}
+.msg .who{font-size:14.5px;color:var(--soft);padding:0 4px 2px}.msg.me .who{text-align:right}
+.bub{display:block;width:fit-content;max-width:100%;text-align:left;background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer}
+.msg.me .bub{background:var(--mine);margin-left:auto}
+.h{white-space:pre-wrap;overflow-wrap:anywhere}
+.scroll{overflow-x:auto;max-width:100%}
+.v{writing-mode:vertical-lr;text-orientation:mixed;font-family:"Noto Sans Mongolian","Gentium Plus",serif;font-size:27px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;max-height:min(340px,46vh);width:max-content}
+.more{font-size:16px;color:var(--soft);padding:4px}
+img.ph{display:block;max-width:100%;max-height:340px;border-radius:8px;margin-bottom:6px}
+.post{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:14px;display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}
+.post .cm{border-top:1px solid var(--line);padding-top:10px;display:grid;gap:10px;grid-template-columns:minmax(0,1fr)}.cm .v{font-size:23px;max-height:200px}
+.tap{cursor:pointer}.post .foot{border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.person{width:100%;text-align:left;display:flex;justify-content:space-between;padding:14px}
+.comp{padding:8px 10px}.comp .pv{border:1px dashed var(--line);border-radius:8px;padding:8px;margin-bottom:8px;min-height:64px;background:var(--bg)}.comp .pv .v{max-height:min(190px,26vh)}
+.comp .in{display:flex;gap:6px;align-items:flex-end}.comp textarea{flex:1;resize:none;max-height:120px;line-height:1.35}
+.comp .ic{width:44px;padding:0;flex:none;font-size:20px;display:grid;place-items:center}.comp .ic svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8}
+.seg{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}.seg button{padding:4px 10px;flex:1 1 auto}.seg [aria-pressed=true]{background:var(--mine);border-color:var(--acc)}
+.keys{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin-top:8px}.keys button{height:58px;padding:2px;display:flex;align-items:center;justify-content:center;gap:5px;font-size:16px}
+.keys .vow{background:var(--bg)}.keys .k{font:24px/1.3 "Noto Sans Mongolian";writing-mode:vertical-lr}.keys .wide{grid-column:span 4}
+#toast{position:fixed;left:50%;bottom:110px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:8px;max-width:90vw;z-index:9}
+</style></head><body>
+<div id="gate"><h1>Чат ŋimannit</h1><p class="soft">Загружаю…</p></div>
+<div id="app" hidden>
+<nav id="nav"><button data-t="chat">Чат</button><button data-t="feed">Лента</button><button data-t="dm">Личные</button><button data-t="me">Я</button></nav>
+<div id="net" hidden>Нет связи. Новые сообщения появятся, когда она вернётся.</div>
+<main id="view"></main><div id="foot"></div></div>
+<div id="toast" role="status" hidden></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js"></script>
+<script>
+'use strict';
+/* ───── письмо ŋimannit: 19 букв, те же, что в тренажёре ───── */
+const LET=[['p','ᠫ'],['t','ᠲ'],['k','ᠺ'],['pʰ','ᠹ'],['tʰ','ᠼ'],['kʰ','ᠻ'],['pʼ','ᠯ'],['tʼ','ᠴ'],['kʼ','ᠷ'],['kʷ','ᠾ'],['m','ᠮ'],['n','ᠨ'],['ŋ','ᠩ'],['β','ᠪ'],['θ','ᠰ'],['ð','ᠵ'],['i','ᠢ'],['e','ᠧ'],['a','ᠠ']];
+const TO=Object.fromEntries(LET),FROM=Object.fromEntries(LET.map(x=>[x[1],x[0]]));
+TO[',']='᠂';TO['.']='᠃';FROM['᠂']=',';FROM['᠃']='.';
+const CYR={'п':'p','т':'t','к':'k','м':'m','н':'n','в':'β','с':'θ','з':'ð','и':'i','й':'i','э':'e','е':'e','а':'a'};
+function norm(s){return s.toLowerCase()
+  .replace(/н?нг/g,m=>m.length>2?'ŋŋ':'ŋ').replace(/ку/g,'kʷ').replace(/([птк])х/g,(m,c)=>CYR[c]+'ʰ').replace(/([птк])ъ/g,(m,c)=>CYR[c]+'ʼ')
+  .replace(/[а-я]/g,c=>CYR[c]||c)
+  .replace(/n?ng/g,m=>m.length>2?'ŋŋ':'ŋ').replace(/([ptk])h/g,'$1ʰ').replace(/([ptk])['’‘`]/g,'$1ʼ').replace(/kw/g,'kʷ')
+  .replace(/[vb]/g,'β').replace(/s/g,'θ').replace(/[zd]/g,'ð')}
+const toMon=s=>norm(s).replace(/[ptk][ʰʼ]|kʷ|[^]/g,x=>TO[x]||x);
+const toLat=s=>s.replace(/[^]/g,x=>FROM[x]||x);
+const isMon=s=>/[\u1800-\u18af]/.test(s);
+const alien=s=>[...new Set(toMon(s).match(/[a-zа-яёʰʼʷ]/g)||[])];
+
+/* ───── подключение ───── */
+const sb=window.supabase&&window.supabase.createClient('https://wbkcvhqenccoslistent.supabase.co','sb_publishable_GZTnqEaXcvAoHeeNfUBSUw_EeCNhxIR');
+const $=i=>document.getElementById(i);
+function el(tag,attrs={},...kids){const e=document.createElement(tag);for(const k in attrs){const v=attrs[k];if(v==null||v===false)continue;if(k.startsWith('on'))e[k]=v;else if(k==='text')e.textContent=v;else e.setAttribute(k,v===true?'':v)}e.append(...kids.filter(x=>x!=null&&x!==false));return e}
+const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+let toastT;function toast(t){$('toast').textContent=t;$('toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>$('toast').hidden=true,5000)}
+const ok=r=>{if(r.error)throw r.error;return r.data};
+function human(e){const m=String(e&&e.message||e);
+  if(/Invalid login/i.test(m))return 'Почта или пароль не подходят.';if(/already registered/i.test(m))return 'Такая почта уже есть. Нажмите «Войти».';
+  if(/bad invite/i.test(m))return 'Код приглашения не подошёл.';if(/not confirmed/i.test(m))return 'Почта ещё не подтверждена. Хозяйке чата нужно выключить Confirm email в Supabase.';
+  if(/rate limit/i.test(m))return 'Слишком много писем подтверждения. Выключите Confirm email в Supabase и попробуйте позже.';
+  if(/password/i.test(m))return 'Пароль слишком простой: нужно хотя бы 6 символов.';if(/fetch|network|load failed/i.test(m))return 'Страница не может связаться с сервером. Если файл открыт прямо в Claude или как вложение, вход не сработает: откройте чат по ссылке в браузере. Если вы уже в браузере, проверьте интернет.';return 'Не получилось: '+m}
+
+/* ───── состояние ───── */
+const S={uid:null,tab:'chat',peer:null,people:{},msgs:[],posts:[],comments:[],likes:[],open:null};
+const nameOf=id=>S.people[id]?S.people[id].name:'Кто-то';
+const timeOf=t=>{const d=new Date(t),n=new Date();return d.toLocaleString('ru',d.toDateString()===n.toDateString()?{hour:'2-digit',minute:'2-digit'}:{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})};
+const conv=m=>!m.recipient?'chat':m.author===S.uid?m.recipient:m.author;
+const seenKey=c=>'seen:'+S.uid+':'+c;
+const unread=c=>S.msgs.some(m=>conv(m)===c&&m.author!==S.uid&&m.id>+(ls.get(seenKey(c))||0));
+function markSeen(c){const l=S.msgs.filter(m=>conv(m)===c);if(l.length)ls.set(seenKey(c),l[l.length-1].id)}
+
+/* ───── вход ───── */
+function field(label,a){const i=el('input',Object.assign({required:true},a));return [el('label',{},label,i),i]}
+function gate(mode,note){stop();$('app').hidden=true;const g=$('gate');g.hidden=false;const err=el('p',{class:'err',role:'alert',text:note||''});
+  const code=new URLSearchParams(location.hash.slice(1)).get('code')||'';
+  const [lm,mail]=field('Почта',{type:'email',autocomplete:'email'}),[lp,pass]=field('Пароль',{type:'password',minlength:6,autocomplete:mode==='in'?'current-password':'new-password'});
+  const [ln,nm]=field('Имя в чате',{maxlength:40,autocomplete:'nickname'}),[lc,cd]=field('Код приглашения',{autocapitalize:'none',autocomplete:'off',value:code});
+  const title={in:'Войти',up:'Создать аккаунт',join:'Вступить в чат'}[mode],b=el('button',{class:'main',type:'submit',text:title});
+  const f=el('form',{onsubmit:async e=>{e.preventDefault();b.disabled=true;err.textContent='';
+    try{if(mode==='in')ok(await sb.auth.signInWithPassword({email:mail.value.trim(),password:pass.value}));
+      if(mode==='up'){const d=ok(await sb.auth.signUp({email:mail.value.trim(),password:pass.value}));if(!d.session)throw Error('Email not confirmed')}
+      if(mode!=='in')ok(await sb.rpc('join_chat',{code:cd.value,display_name:nm.value}));
+      await start()}catch(x){err.textContent=human(x);
+        if(mode==='up'){const {data}=await sb.auth.getSession();if(data.session)gate('join',human(x))}}
+    b.disabled=false}},...(mode==='in'?[lm,lp]:mode==='up'?[lm,lp,ln,lc]:[ln,lc]),err,b);
+  const sw=mode==='join'?el('button',{class:'link',text:'Выйти',onclick:out}):el('button',{class:'link',text:mode==='in'?'Я здесь впервые, создать аккаунт':'У меня уже есть аккаунт',onclick:()=>gate(mode==='in'?'up':'in')});
+  g.replaceChildren(el('h1',{text:'Чат ŋimannit'}),el('div',{class:'v',lang:'mn-Mong',text:toMon('ŋiman')}),f,sw)}
+async function out(){await sb.auth.signOut();S.uid=null;gate('in')}
+
+/* ───── данные ───── */
+let ch=null,timer=null;
+function stop(){if(ch){sb.removeChannel(ch);ch=null}}
+async function start(){
+  const {data:{session}}=await sb.auth.getSession();if(!session)return gate(ls.get('had')?'in':'up');
+  S.uid=session.user.id;S.people=Object.fromEntries(ok(await sb.from('profiles').select('id,name')).map(p=>[p.id,p]));
+  if(!S.people[S.uid])return gate('join');
+  await load();ls.set('had','1');$('gate').hidden=true;$('app').hidden=false;listen();go(S.tab)}
+async function load(){
+  const [p,m,o]=await Promise.all([sb.from('profiles').select('id,name'),sb.from('messages').select('*').order('id',{ascending:false}).limit(400),sb.from('posts').select('*').order('id',{ascending:false}).limit(50)]);
+  S.people=Object.fromEntries(ok(p).map(x=>[x.id,x]));S.msgs=ok(m).reverse();S.posts=ok(o);const ids=S.posts.map(x=>x.id);
+  if(ids.length){const [c,l]=await Promise.all([sb.from('comments').select('*').in('post_id',ids).order('id'),sb.from('reactions').select('post_id,author').in('post_id',ids)]);S.comments=ok(c);S.likes=ok(l)}else S.comments=S.likes=[]}
+async function refresh(){try{await load();$('net').hidden=true;draw()}catch(e){$('net').hidden=false}}
+const later=()=>{clearTimeout(timer);timer=setTimeout(refresh,250)};
+function addMsg(m){if(S.msgs.some(x=>x.id===m.id))return;S.msgs.push(m);S.msgs.sort((a,b)=>a.id-b.id);draw()}
+function listen(){stop();let first=true;ch=sb.channel('all').on('postgres_changes',{event:'*',schema:'public'},p=>{
+    if(p.table==='messages'&&p.eventType==='INSERT')return addMsg(p.new);
+    if(p.table==='messages'&&p.eventType==='DELETE'){S.msgs=S.msgs.filter(x=>x.id!==p.old.id);return draw()}later()})
+  .subscribe(s=>{if(s==='SUBSCRIBED'){$('net').hidden=true;if(!first)later();first=false}else if(s==='CHANNEL_ERROR'||s==='TIMED_OUT')$('net').hidden=false})}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.uid&&!$('app').hidden)later()});
+addEventListener('online',()=>S.uid&&later());addEventListener('offline',()=>$('net').hidden=!S.uid);
+
+/* ───── фото ───── */
+async function shrink(file){const u=URL.createObjectURL(file);try{const i=new Image();i.src=u;await i.decode();const k=Math.min(1,1600/Math.max(i.naturalWidth,i.naturalHeight)),c=el('canvas');c.width=Math.round(i.naturalWidth*k);c.height=Math.round(i.naturalHeight*k);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);return await new Promise((y,n)=>c.toBlob(b=>b?y(b):n(Error('фото не читается')),'image/jpeg',.85))}finally{URL.revokeObjectURL(u)}}
+async function upload(file,to){const b=await shrink(file),r=Date.now()+'-'+Math.random().toString(36).slice(2,8)+'.jpg',path=to?`dm/${S.uid}/${to}/${r}`:`all/${S.uid}/${r}`;ok(await sb.storage.from('photos').upload(path,b,{contentType:'image/jpeg'}));return path}
+const urls={};
+function photo(path){const i=el('img',{class:'ph',alt:'Фото'});(async()=>{try{const c=urls[path];if(!c||c.t<Date.now())urls[path]={t:Date.now()+3e6,u:ok(await sb.storage.from('photos').createSignedUrl(path,3600)).signedUrl};i.onload=()=>{const v=$('view');if(S.tab!=='feed'&&v.scrollHeight-v.scrollTop-v.clientHeight<400)v.scrollTop=v.scrollHeight};i.src=urls[path].u}catch(e){i.alt='Фото не загрузилось'}})();return i}
+
+/* ───── текст: монгольский вертикально, остальное обычно ───── */
+function body(t){if(!t)return null;return isMon(t)?el('div',{class:'scroll'},el('div',{class:'v',lang:'mn-Mong',text:t})):el('div',{class:'h',text:t})}
+function toggle(k){S.open=S.open===k?null:k;draw(true)}
+function extra(k,x,table){if(S.open!==k)return null;const r=el('div',{class:'more'});if(isMon(x.body))r.append(el('div',{class:'h',text:toLat(x.body)}));
+  if(x.author===S.uid)r.append(el('button',{class:'link bad',text:'Удалить',onclick:()=>del(table,x)}));return r.childNodes.length?r:null}
+async function del(table,x){if(!confirm('Удалить насовсем?'))return;try{ok(await sb.from(table).delete().eq('id',x.id));if(x.image)await sb.storage.from('photos').remove([x.image]);S.open=null;await refresh()}catch(e){toast(human(e))}}
+
+/* ───── поле ввода ───── */
+const svg=d=>{const t=document.createElement('template');t.innerHTML=`<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;return t.content.firstChild};
+function composer({send,pics=true,hint}){
+  let mon=ls.get('mode')!=='ru',keys=false,file=null,busy=false;
+  const ta=el('textarea',{rows:1,'aria-label':'Сообщение'}),pv=el('div',{class:'v',lang:'mn-Mong'}),pvb=el('div',{class:'pv scroll'},pv),warn=el('p',{class:'soft'}),pic=el('div',{class:'row'}),kb=el('div',{class:'keys'});
+  const bm=el('button',{text:'Монгольский',onclick:()=>{mon=true;ls.set('mode','mn');upd()}}),br=el('button',{text:'Обычный',onclick:()=>{mon=false;keys=false;ls.set('mode','ru');upd()}});
+  const bk=el('button',{text:'Клавиатура',onclick:()=>{keys=!keys;upd();ta.blur()}});
+  const fi=el('input',{type:'file',accept:'image/*',hidden:true,onchange:()=>{file=fi.files[0]||null;fi.value='';upd()}});
+  const bs=el('button',{class:'main ic','aria-label':'Отправить',onclick:fire},svg('<path d="M12 20V5M5 12l7-7 7 7"/>'));
+  const value=()=>mon?toMon(ta.value).trim():ta.value.trim();
+  function put(s){let a=ta.selectionStart,b=ta.selectionEnd;if(s===null){if(a===b){const t=norm(ta.value.slice(0,a));const m=ta.value.slice(0,a)===t?t.match(/([ptk][ʰʼʷ]|[^])$/):null;a=Math.max(0,a-(m?m[0].length:1))}s=''}ta.setRangeText(s,a,b,'end');upd()}
+  for(const [l,c] of LET)kb.append(el('button',{class:'iea'.includes(l)?'vow':null,'aria-label':l,onclick:()=>put(l)},el('span',{class:'k',lang:'mn-Mong',text:c}),l));
+  kb.append(el('button',{text:'᠂','aria-label':'Запятая',onclick:()=>put(',')}),el('button',{text:'᠃','aria-label':'Точка',onclick:()=>put('.')}),el('button',{text:'?',onclick:()=>put('?')}),el('button',{text:'!',onclick:()=>put('!')}),el('button',{class:'wide',text:'пробел',onclick:()=>put(' ')}),el('button',{text:'⌫','aria-label':'Стереть',onclick:()=>put(null)}));
+  kb.onpointerdown=e=>e.preventDefault();
+  function upd(){bm.setAttribute('aria-pressed',mon);br.setAttribute('aria-pressed',!mon);bk.setAttribute('aria-pressed',keys);bk.hidden=!mon;kb.hidden=!(mon&&keys);
+    ta.inputMode=keys?'none':'text';ta.placeholder=mon?'Чтение: βeβim naken':hint;ta.autocapitalize=mon?'none':'sentences';ta.spellcheck=!mon;ta.setAttribute('autocorrect',mon?'off':'on');
+    pvb.hidden=!mon||!ta.value.trim();pv.textContent=toMon(ta.value);pvb.scrollLeft=1e5;
+    const q=mon?alien(ta.value):[];warn.textContent=q.length?'Таких букв в ŋimannit нет: '+q.join(', '):'';warn.hidden=!q.length;
+    pic.replaceChildren(...(file?[el('span',{class:'soft',text:'Фото: '+file.name}),el('button',{class:'link',text:'Убрать',onclick:()=>{file=null;upd()}})]:[]));
+    bs.disabled=busy||(!value()&&!file);ta.style.height='auto';ta.style.height=Math.min(120,ta.scrollHeight+2)+'px'}
+  async function fire(){if(busy)return;busy=true;upd();try{await send(value(),file);ta.value='';file=null}catch(e){toast(human(e))}busy=false;upd()}
+  ta.oninput=upd;ta.onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey))fire()};
+  const root=el('div',{class:'comp'},el('div',{class:'seg'},bm,br,bk),pvb,warn,pic,el('div',{class:'in'},pics?el('button',{class:'ic','aria-label':'Добавить фото',onclick:()=>fi.click()},svg('<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 18l5-5 4 4 3-3 4 4"/>')):null,ta,bs),kb,fi);
+  requestAnimationFrame(upd);upd();return root}
+
+/* ───── экраны ───── */
+function go(t,peer=null){S.tab=t;S.peer=peer;S.open=null;S.reply=null;replies.clear();
+  const foot=$('foot');
+  if(t==='chat'||peer)foot.replaceChildren(composer({hint:'Сообщение',send:async(b,f)=>{const image=f?await upload(f,peer):null;const r=ok(await sb.from('messages').insert({body:b,image,recipient:peer}).select().single());S.stick=true;addMsg(r)}}));
+  else if(t==='feed')foot.replaceChildren(composer({hint:'Новая запись',send:async(b,f)=>{const image=f?await upload(f):null;ok(await sb.from('posts').insert({body:b,image}));await refresh();$('view').scrollTop=0}}));
+  else foot.replaceChildren();
+  S.stick=t==='chat'||!!peer;if(!S.stick)$('view').scrollTop=0;S.meDrawn=false;draw()}
+$('nav').onclick=e=>{const b=e.target.closest('[data-t]');if(b)go(b.dataset.t)};
+const replies=new Map();
+function thread(c){const l=S.msgs.filter(m=>conv(m)===c);if(!l.length)return el('p',{class:'soft',text:'Здесь пока пусто. Напишите первое сообщение.'});
+  return el('div',{class:'list'},...l.map(m=>{const k='m'+m.id;return el('div',{class:'msg'+(m.author===S.uid?' me':'')},el('div',{class:'who',text:(m.author===S.uid?'':nameOf(m.author)+', ')+timeOf(m.created_at)}),
+    el('div',{class:'bub',role:'button',tabindex:0,onclick:()=>toggle(k),onkeydown:e=>{if(e.key==='Enter')toggle(k)}},m.image?photo(m.image):null,body(m.body)),extra(k,m,'messages'))}))}
+function post(p){const k='p'+p.id,cs=S.comments.filter(c=>c.post_id===p.id),ls_=S.likes.filter(x=>x.post_id===p.id),mine=ls_.some(x=>x.author===S.uid);
+  const like=el('button',{'aria-pressed':mine,text:(mine?'♥ ':'♡ ')+(ls_.length||''),'aria-label':'Нравится: '+ls_.length,onclick:async()=>{like.disabled=true;try{ok(mine?await sb.from('reactions').delete().eq('post_id',p.id).eq('author',S.uid):await sb.from('reactions').insert({post_id:p.id}))}catch(e){toast(human(e))}refresh()}});
+  if(S.reply===p.id&&!replies.has(p.id))replies.set(p.id,el('div',{class:'foot'},composer({hint:'Комментарий',pics:false,send:async b=>{ok(await sb.from('comments').insert({post_id:p.id,body:b}));await refresh()}})));
+  return el('article',{class:'post'},el('div',{class:'row'},el('b',{text:nameOf(p.author)}),el('span',{class:'soft',text:timeOf(p.created_at)})),
+    el('div',{class:'tap',onclick:()=>toggle(k)},p.image?photo(p.image):null,body(p.body)),extra(k,p,'posts'),
+    el('div',{class:'row'},like,el('button',{text:S.reply===p.id?'Скрыть ответ':'Ответить',onclick:()=>{S.reply=S.reply===p.id?null:p.id;draw(true)}})),
+    cs.length||S.reply===p.id?el('div',{class:'cm'},...cs.map(c=>{const q='c'+c.id;return el('div',{},el('div',{class:'soft',text:nameOf(c.author)+', '+timeOf(c.created_at)}),el('div',{class:'tap',onclick:()=>toggle(q)},body(c.body)),extra(q,c,'comments'))}),S.reply===p.id?replies.get(p.id):null):null)}
+function me(){const i=el('input',{value:nameOf(S.uid),maxlength:40,'aria-label':'Имя в чате'});
+  return el('div',{class:'list'},el('h2',{text:'Имя в чате'}),el('form',{class:'row',onsubmit:async e=>{e.preventDefault();if(!i.value.trim())return;try{ok(await sb.from('profiles').update({name:i.value.trim()}).eq('id',S.uid));await refresh();toast('Имя сохранено')}catch(x){toast(human(x))}}},i,el('button',{class:'main',text:'Сохранить'})),
+    el('h2',{text:'Как набирать'}),el('p',{text:'Пишите чтение обычной клавиатурой, латиницей или русскими буквами. Знаки со значками набираются так:'}),
+    el('p',{class:'h',text:'ng или нг → ŋ\nv или в → β\ns или с → θ\nz или з → ð\nph, th, kh или пх, тх, кх → pʰ, tʰ, kʰ\np’, t’, k’ или пъ, тъ, къ → pʼ, tʼ, kʼ\nkw или ку → kʷ'}),
+    el('p',{class:'soft',text:'Звуки сами не сливаются: пишите уже слитую форму, например eŋaŋŋa. Чтобы увидеть чтение сообщения, нажмите на него.'}),el('div',{},el('button',{text:'Выйти из аккаунта',onclick:out})))}
+function draw(keep){const v=$('view'),near=v.scrollHeight-v.scrollTop-v.clientHeight<120,top=v.scrollTop,c=S.tab==='chat'?'chat':S.peer;
+  const act=document.activeElement,inView=v.contains(act)&&act.tagName==='TEXTAREA'?[act,act.selectionStart,act.selectionEnd]:null;
+  if(c&&!document.hidden)markSeen(c);
+  if(S.tab==='chat')v.replaceChildren(thread('chat'));
+  else if(S.tab==='feed')v.replaceChildren(S.posts.length?el('div',{class:'list'},...S.posts.map(post)):el('p',{class:'soft',text:'Записей пока нет. Напишите первую внизу.'}));
+  else if(S.tab==='dm'){if(S.peer)v.replaceChildren(el('div',{class:'row',style:'margin-bottom:12px'},el('button',{text:'← Все',onclick:()=>go('dm')}),el('h2',{text:nameOf(S.peer)})),thread(S.peer));
+    else{const o=Object.values(S.people).filter(p=>p.id!==S.uid);v.replaceChildren(o.length?el('div',{class:'list'},...o.map(p=>el('button',{class:'person',onclick:()=>go('dm',p.id)},el('b',{text:p.name}),el('span',{class:'soft',text:unread(p.id)?'новое':''})))):el('p',{class:'soft',text:'Пока вы здесь одна. Когда подруга вступит по коду, она появится в этом списке.'}))}}
+  else if(!S.meDrawn){v.replaceChildren(me());S.meDrawn=true}
+  if(c&&!keep&&(S.stick||near))v.scrollTop=v.scrollHeight;else v.scrollTop=top;S.stick=false;
+  if(inView&&inView[0].isConnected){inView[0].focus({preventScroll:true});inView[0].setSelectionRange(inView[1],inView[2])}
+  for(const b of $('nav').children){const t=b.dataset.t;if(t===S.tab)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');
+    b.classList.toggle('new',t!==S.tab&&(t==='chat'?unread('chat'):t==='dm'?Object.keys(S.people).some(i=>i!==S.uid&&unread(i)):false))}}
+{let pin=true,v=$('view');v.addEventListener('scroll',()=>{pin=v.scrollHeight-v.scrollTop-v.clientHeight<120});let h=0;new ResizeObserver(()=>{if(v.clientHeight!==h&&pin&&(S.tab==='chat'||S.peer))v.scrollTop=v.scrollHeight;h=v.clientHeight}).observe(v)}
+if(!sb)$('gate').querySelector('p').textContent='Не загрузилась библиотека Supabase. Проверьте интернет и обновите страницу.';
+else start().catch(e=>gate('in',human(e)));
+</script></body></html>
