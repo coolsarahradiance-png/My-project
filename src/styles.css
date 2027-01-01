@@ -166,3 +166,4 @@ dd { font-size: 17px; line-height: 1.4; color: var(--soft); }
 .switch input { flex: none; width: 26px; height: 26px; margin: 0; accent-color: var(--blue); }
 .order { margin: 0; padding: 4px 0 12px 28px; display: grid; gap: 10px; }
 .today .block { margin-top: 28px; }
+.step { padding: 8px 0 0; color: var(--blue); }

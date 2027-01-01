@@ -47,6 +47,7 @@ export function Lesson({ state, onClose, onAnswer, done }: Props) {
         <button className="close" onClick={onClose} aria-label="Прервать занятие">✕</button>
         <progress max={x.size} value={Math.min(x.done, x.size)} aria-label="Сколько пройдено" />
       </header>
+      {x.recap && <p className="step"><b>Повторить</b> – то, что было сегодня</p>}
       {task.kind === 'see' ? <See key={n} task={task} onNext={pass} />
         : task.kind === 'rule' ? <Learn key={n} id={task.rule} onNext={pass} />
         : held && task.kind === 'pair' ? <PairFeedback task={task} verdict={held.verdict} onNext={() => setHeld(null)} />

@@ -46,6 +46,10 @@ export interface Session {
   talked: number[]
   /** После долгого перерыва – без нового. */
   easy: boolean
+  /** Части, в которых сегодня была ошибка. */
+  missed?: ItemId[]
+  /** Начался последний шаг занятия – «Повторить». */
+  recap?: boolean
 }
 export interface State {
   version: 2
@@ -256,6 +260,21 @@ const again = (s: State, t: Task, rng: Rng): Task => t.kind === 'build' ? make(s
 const ruleTasks = (s: State, rule: Rule, rng: Rng): Task[] =>
   [{ kind: 'rule', rule: rule.id }, make(s, 2, null, examplePhrases(rule).at(-1)!, rng)]
 
+const RECAP = 5
+/** Что повторить в конце: сначала то, где была ошибка, потом новое за сегодня. */
+const recapItems = (x: Session) => [...new Set([...x.missed ?? [], ...x.learned])].slice(0, RECAP)
+function recapTasks(s: State, rng: Rng): Task[] {
+  const taken = new Set<string>()
+  return recapItems(s.session!).flatMap(item => {
+    const phrase = phraseFor(s, item, rng)
+    if (taken.has(phrase.parts)) return []
+    taken.add(phrase.parts)
+    const t = make(s, 2, item, phrase, rng)
+    // Вводить руками в день знакомства рано: тогда просто вспоминаем перевод.
+    return [t.kind === 'type' ? make(s, 1, item, phrase, rng) : t]
+  })
+}
+
 /** Реплики темы, на которые отвечаю я. */
 function talkTasks(s: State, topicId: number, rng: Rng): Task[] {
   return topics.find(t => t.id === topicId)!.content!.talk.flatMap((l, line) => l.who === 'me'
@@ -270,6 +289,11 @@ export function advance(s: State, day: number, rng: Rng): State {
   const left = x.size - x.done
 
   if (x.queue.length) return put(x.queue[0]!, { queue: x.queue.slice(1) })
+  if (!x.recap && left <= recapItems(x).length) {
+    const [first, ...rest] = recapTasks(s, rng)
+    // Шаг входит в выбранные минуты, поэтому занятие им и заканчивается.
+    if (first) return put(first, { recap: true, queue: rest, size: x.done + 1 + rest.length })
+  }
   const due = x.retry.findIndex(r => r.at <= x.done || left <= 0)
   if (due >= 0 && left > -5) return put(again(s, x.retry[due]!.task, rng), { retry: x.retry.filter((_, i) => i !== due) })
   if (left <= 0) return put(null)
@@ -364,6 +388,7 @@ export function answer(s: State, reply: boolean | Reply, ms: number, day: number
     seenRules = [...seenRules, t.rule]
   } else if (t.kind === 'pair') {
     const key = pairKey(t.pair)
+    if (!ok) session.missed = [...x.missed ?? [], t.item]
     pairs = { ...pairs, [key]: grade(pairs[key], day, ok ? 'good' : 'again') }
     if (!ok) session.retry = [...x.retry, { task: t, at: x.done + 4 }]
   } else if (t.kind === 'talk') {
@@ -387,6 +412,7 @@ export function answer(s: State, reply: boolean | Reply, ms: number, day: number
       const lost = culprit && culprit in items ? culprit : t.item
       const side = t.kind === 'choose' || t.kind === 'gap' ? 'u' : 's'
       const v = lost && items[lost]
+      if (v) session.missed = [...x.missed ?? [], lost]
       if (v?.[side]) items[lost!] = { ...v, [side]: grade(v[side], day, 'again') }
       session.retry = [...x.retry, { task: t, at: x.done + 4 }]
     }
